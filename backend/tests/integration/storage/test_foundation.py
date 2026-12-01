@@ -64,7 +64,7 @@ def test_schema_matches_tables_and_upgrade_preserves_data(migrated):
     with owner.connect() as connection:
         assert (
             connection.scalar(sa.text("SELECT version_num FROM smartregression.alembic_version"))
-            == "20261119_16"
+            == "20261201_24"
         )
         assert set(sa.inspect(connection).get_table_names(schema="smartregression")) == {
             "repositories",
@@ -92,6 +92,19 @@ def test_schema_matches_tables_and_upgrade_preserves_data(migrated):
             "web_explorer_snapshots",
             "web_notes",
             "web_view_states",
+            "web_diagrams",
+            "web_diagram_states",
+            "web_repository_jobs",
+            "web_repository_files",
+            "web_architectures",
+            "web_repository_metadata",
+            "web_repository_sync_checks",
+            "web_github_rate_limits",
+            "web_architecture_jobs",
+            "web_architecture_sources",
+            "web_architecture_documents",
+            "web_architecture_job_steps",
+            "web_architecture_consents",
             "web_scenarios",
             "web_reporting_views",
             "web_assistant_threads",
@@ -120,7 +133,7 @@ def test_schema_matches_tables_and_upgrade_preserves_data(migrated):
         ("comparison_mode", "merge_base"),
         ("configuration", []),
         ("configuration_sha256", "invalid"),
-        ("run_id", "đ" * 257),
+        ("run_id", "Ä‘" * 257),
     ],
 )
 def test_invalid_run_values_rejected_and_transaction_rolls_back(migrated, column, value):

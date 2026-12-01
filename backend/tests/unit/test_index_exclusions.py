@@ -21,6 +21,8 @@ from smartregression.core.retrieval.exclusions import exclusion_reason
         ("docs/notes.md", b'{"reference_outcomes": [1]}', "evaluation_content"),
         ("src/config.py", b'password = "synthetic-fixture-only"\n', "recognized_secret"),
         ("docs/key.md", b"-----BEGIN PRIVATE KEY-----\nsynthetic\n", "recognized_secret"),
+        ("docs/google-key.md", b"AQ." + b"x" * 44, "recognized_secret"),
+        ("docs/google-ai.md", b"AIza" + b"x" * 35, "recognized_secret"),
         ("src/blob.py", b"x\x00y", "unsupported_content"),
         ("docs/bad.md", b"\xff", "unsupported_content"),
         ("archive.zip", b"fixture", "unsupported_path"),

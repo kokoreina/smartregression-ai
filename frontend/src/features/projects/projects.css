@@ -17,4 +17,22 @@
 .activity-card ul { list-style: none; padding: 0; }
 .activity-card li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--sr-border); font-size: 14px; }
 .activity-card time { color: var(--sr-muted); }
+.project-status-tabs, .project-card-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.project-status-tabs { margin: 24px 0 12px; }
+.project-status-tabs button[aria-pressed="true"] { background: var(--selected-surface); border-color: var(--primary); color: var(--primary); }
+.project-card .project-card-actions { margin-top: auto; padding-top: 16px; width: 100%; }
+.project-card-actions .text-link { padding-top: 0; margin-top: 0; }
+.project-card-actions button, .project-card-actions .secondary-action { font-size: 13px; padding: 9px 12px; }
+.project-lifecycle { max-width: 760px; margin: 24px 0; padding: 26px; }
+.project-lifecycle h2 { margin-top: 0; }
+.project-lifecycle p { color: var(--sr-muted); line-height: 1.7; }
+.project-delete-zone { border-color: var(--danger); }
+.project-danger { color: var(--danger); border-color: var(--danger); background: var(--surface); }
+.project-danger:hover { background: var(--danger-bg); }
+.project-feedback { position: sticky; top: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-overlay); margin: 12px 0; }
+.project-feedback .form-notice { flex: 1; margin: 0; }
+.project-feedback > button { margin-right: 8px; }
+.project-create input:disabled { opacity: .7; }
+.project-status-tabs button:focus-visible, .project-card-actions :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+@media (max-width: 600px) { .project-card-actions > * { min-height: 44px; }.project-feedback { top: 8px; }.project-lifecycle { padding: 20px; } }
 @media (max-width: 600px) { .page-title-row { align-items: flex-start; flex-direction: column; }.activity-card li { flex-direction: column; gap: 6px; }.workspace-sidebar nav { flex-wrap: wrap; } }

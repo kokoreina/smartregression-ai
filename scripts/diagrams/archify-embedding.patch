@@ -1,0 +1,29 @@
+--- a/archify/renderers/shared/cli.mjs
++++ b/archify/renderers/shared/cli.mjs
+@@ -233,6 +233,13 @@
+ // Common CLI tail: fill the template and write the standalone HTML file.
+ export function writeDiagram({ outPath, template, diagramType, meta, svg, cards, sourceEvidence = null, diagram = null }) {
+   if (!START_TYPES.has(diagramType)) throw new Error(`writeDiagram: unknown diagram type ${JSON.stringify(diagramType)}`);
++  // Embedding-only presentation CSS also lives inside the SVG so native image
++  // export and baked Viewer copies retain host semantic group colors.
++  if (process.argv.includes('--html-stdout') && process.env.SMARTREGRESSION_NATIVE_STYLE) {
++    const css = process.env.SMARTREGRESSION_NATIVE_STYLE;
++    if (/[<>]/.test(css)) throw new Error('Invalid embedding stylesheet');
++    svg = svg.replace(/(<svg\b[^>]*>)/, `$1<style>${css}</style>`);
++  }
+   const html = applyTemplate(template, {
+     title: meta.title,
+     subtitle: meta.subtitle,
+@@ -246,6 +253,12 @@
+     explanations: diagram ? collectExplanations(diagramType, diagram) : null,
+     payloads: diagram ? collectPayloads(diagramType, diagram) : null,
+   });
++  // SmartRegression embedding adapter: return a validated native document over
++  // stdout without publishing a filesystem artifact. File mode stays atomic.
++  if (process.argv.includes('--html-stdout')) {
++    process.stdout.write(html);
++    return;
++  }
+   publishOutputAtomically(outPath, html);
+   console.log(outPath);
+ }

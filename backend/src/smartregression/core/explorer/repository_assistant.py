@@ -1,5 +1,7 @@
 """Static assistance and two-snapshot impact; repository text is never executed."""
 
+import re
+
 from smartregression.contracts.repo_assistant import (
     AssistantFact,
     AssistantReply,
@@ -8,7 +10,9 @@ from smartregression.contracts.repo_assistant import (
 )
 from smartregression.contracts.snapshots import SourceRange
 from smartregression.core.explorer.assistance import evidence, reading_guide, search_features
+from smartregression.core.explorer.assistant_policy import safe_repository_text
 from smartregression.core.explorer.graph import impact
+from smartregression.core.explorer.product_help import normalized
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
 LIMITATIONS = [
@@ -40,6 +44,7 @@ def excerpts(sources, proofs, commit):
             or size > 6000
             or total + size > 16000
             or contains_recognized_secret(content)
+            or not safe_repository_text(content)
         ):
             continue
         total += size
@@ -111,10 +116,92 @@ def answer(graph, sources, question, history=(), change=None):
                 sources, [p for p in proofs if p.commit == graph.commit], graph.commit
             ),
         )
+    text = normalized(question)
+    if not re.search(r"[\w./-]+\.(?:py|js)\b", question) and any(
+        word in text
+        for word in ["du an nay la gi", "repo nay la gi", "repository nay", "tong quan"]
+    ):
+        return overview(graph, sources)
+    if any(word in text for word in ["anh huong", "thay doi", "sua ", "impact", "change"]):
+        mentioned = re.findall(r"[\w./-]+\.(?:py|js)\b", question)
+        if not mentioned and history and any(term in text for term in ["file nay", "file do"]):
+            mentioned = re.findall(r"[\w./-]+\.(?:py|js)\b", history[-1])
+        if mentioned:
+            known = {n.path for n in graph.nodes if n.kind == "file"}
+            selected_paths = set(mentioned) & known
+            if set(mentioned) - known:
+                return AssistantReply(
+                    commit=graph.commit,
+                    kind="no_evidence",
+                    summary="Không tìm thấy đường dẫn file này trong snapshot đã chọn. "
+                    "Hãy dùng đúng đường dẫn trong cây.",
+                    facts=[],
+                    coverage=graph.coverage,
+                    limitations=LIMITATIONS,
+                )
+            result = impact(graph, selected_paths)
+            facts = []
+            for path in sorted(selected_paths) + result.direct + result.indirect:
+                node = next((n for n in graph.nodes if n.kind == "file" and n.path == path), None)
+                chain = result.paths.get(path, [path])
+                proofs = [node.evidence] if node and node.evidence else []
+                for dependency, consumer in zip(chain, chain[1:], strict=False):
+                    edge = next(
+                        (
+                            e
+                            for e in graph.edges
+                            if e.kind == "imports"
+                            and e.source_path == consumer
+                            and e.target_path == dependency
+                        ),
+                        None,
+                    )
+                    if edge and edge.evidence not in proofs:
+                        proofs.append(edge.evidence)
+                relation = (
+                    "file giả sử sửa"
+                    if path in selected_paths
+                    else "phụ thuộc trực tiếp"
+                    if path in result.direct
+                    else "phụ thuộc gián tiếp"
+                )
+                facts.append(
+                    AssistantFact(
+                        text=f"{path}: {relation}. " + " → ".join(chain), evidence=proofs[:20]
+                    )
+                )
+            return AssistantReply(
+                commit=graph.commit,
+                kind="search",
+                summary=f"Giả sử sửa {', '.join(sorted(selected_paths))} ở {graph.commit[:8]}: "
+                f"{len(result.direct)} trực tiếp, {len(result.indirect)} gián tiếp theo quan hệ "
+                "import tĩnh. Chưa phải diff đã xảy ra hoặc lỗi được xác nhận.",
+                facts=facts[:24],
+                coverage=graph.coverage,
+                limitations=LIMITATIONS
+                + (
+                    ["Chỉ hiển thị tối đa 24 thành phần; đường duyệt có giới hạn."]
+                    if len(facts) > 24 or result.paths_truncated
+                    else []
+                ),
+                excerpts=excerpts(
+                    sources, [p for f in facts[:24] for p in f.evidence], graph.commit
+                ),
+            )
     query = question
-    # Prior user words improve lexical recall; assistant answers are never evidence.
-    if history:
-        query = (question + " " + " ".join(history[-2:]))[:600]
+    # Only explicit follow-ups inherit lexical terms. Unrelated new questions
+    # must not borrow old evidence to bypass no-evidence admission.
+    if history and any(
+        term in normalized(question)
+        for term in (
+            "file nay",
+            "ham nay",
+            "module nay",
+            "this file",
+            "this function",
+        )
+    ):
+        query = (question + " " + history[-1])[:600]
     found = search_features(graph, sources, query)
     facts = [
         AssistantFact(

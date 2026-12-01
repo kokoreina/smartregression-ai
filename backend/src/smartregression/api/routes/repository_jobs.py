@@ -1,0 +1,163 @@
+"""Durable repository preparation and explicit semantic AI; all nested reads are owned."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request
+
+from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.application.auth import AuthFailure, User
+from smartregression.application.repository_jobs import RepositoryJobService
+from smartregression.contracts.ai_requests import AiJob
+from smartregression.contracts.repository import RepositoryCommit
+from smartregression.contracts.repository_jobs import (
+    ArchitectureGenerate,
+    ArchitecturePreview,
+    ArchitectureView,
+    CommitImpact,
+    RepositoryJob,
+    RepositoryJobInput,
+    RepositoryJobPage,
+)
+from smartregression.contracts.snapshots import SnapshotRequest, SourceRange
+
+Owner = Annotated[User, Depends(verified_owner)]
+Commit = Annotated[str, Path(pattern="^[0-9a-f]{40}$")]
+
+
+def service(request: Request) -> RepositoryJobService:
+    value = getattr(request.app.state, "repository_job_service", None)
+    if value is None:
+        raise AuthFailure("analysis_unavailable", 503)
+    return value
+
+
+Service = Annotated[RepositoryJobService, Depends(service)]
+
+
+def repository_job_router():
+    router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["repository preparation"])
+
+    @router.get("/repository/commits/{commit}", response_model=RepositoryCommit)
+    def commit(project_id: UUID, commit: Commit, user: Owner, jobs: Service):
+        return jobs.commit_info(user.id, str(project_id), commit)
+
+    @router.get("/analysis-jobs", response_model=RepositoryJobPage)
+    def listing(
+        project_id: UUID,
+        user: Owner,
+        jobs: Service,
+        cursor: str | None = Query(None, max_length=256),
+        limit: int = Query(25, ge=1, le=100),
+    ):
+        return jobs.store.listing(user.id, str(project_id), cursor, limit)
+
+    @router.post(
+        "/analysis-jobs",
+        response_model=RepositoryJob,
+        status_code=202,
+        dependencies=[Depends(product_csrf)],
+    )
+    def create(
+        project_id: UUID,
+        body: RepositoryJobInput,
+        user: Owner,
+        jobs: Service,
+        tasks: BackgroundTasks,
+    ):
+        result, created = jobs.create(user.id, str(project_id), body)
+        if created:
+            tasks.add_task(jobs.execute, user.id, str(project_id), str(result.id))
+        return result
+
+    @router.get("/analysis-jobs/{identity}", response_model=RepositoryJob)
+    def get(project_id: UUID, identity: UUID, user: Owner, jobs: Service):
+        return jobs.store.get(user.id, str(project_id), str(identity))
+
+    @router.get("/analysis-jobs/{identity}/impact", response_model=CommitImpact)
+    def impact_result(project_id: UUID, identity: UUID, user: Owner, jobs: Service):
+        value = jobs.store.get(user.id, str(project_id), str(identity))
+        if (
+            value.operation != "changes"
+            or value.status not in {"completed", "partial"}
+            or value.result is None
+        ):
+            raise AuthFailure("report_not_ready", 409)
+        return CommitImpact.model_validate(value.result)
+
+    @router.post(
+        "/analysis-jobs/{identity}/resume",
+        response_model=RepositoryJob,
+        status_code=202,
+        dependencies=[Depends(product_csrf)],
+    )
+    def resume(
+        project_id: UUID, identity: UUID, user: Owner, jobs: Service, tasks: BackgroundTasks
+    ):
+        result = jobs.store.resume(user.id, str(project_id), str(identity))
+        tasks.add_task(jobs.execute, user.id, str(project_id), str(identity))
+        return result
+
+    @router.get("/architecture", response_model=ArchitectureView)
+    def architecture(
+        project_id: UUID,
+        user: Owner,
+        jobs: Service,
+        commit: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
+    ):
+        return jobs.architecture(user.id, str(project_id), commit)
+
+    @router.get("/architecture/source", response_model=SourceRange)
+    def source(
+        project_id: UUID,
+        user: Owner,
+        jobs: Service,
+        commit: str = Query(pattern="^[0-9a-f]{40}$"),
+        path: str = Query(max_length=2048),
+        start: int = Query(1, ge=1),
+        end: int = Query(100, ge=1),
+    ):
+        return jobs.source(user.id, str(project_id), commit, path, start, end)
+
+    @router.post(
+        "/architecture/context-preview",
+        response_model=ArchitecturePreview,
+        dependencies=[Depends(product_csrf)],
+    )
+    def preview(project_id: UUID, body: SnapshotRequest, user: Owner, jobs: Service):
+        return jobs.preview(user.id, str(project_id), body.commit)
+
+    @router.post(
+        "/architecture/generations",
+        response_model=AiJob,
+        status_code=202,
+        dependencies=[Depends(product_csrf)],
+    )
+    def generate(
+        project_id: UUID,
+        body: ArchitectureGenerate,
+        user: Owner,
+        jobs: Service,
+        tasks: BackgroundTasks,
+    ):
+        job, created, batch, campaign = jobs.generate(user.id, str(project_id), body)
+        if created:
+            tasks.add_task(
+                jobs.execute_architecture,
+                user.id,
+                str(project_id),
+                str(job.id),
+                batch,
+                campaign,
+                body.commit,
+            )
+        return job
+
+    @router.get("/architecture/generations/{identity}", response_model=AiJob)
+    def generation(project_id: UUID, identity: UUID, user: Owner, jobs: Service):
+        job = jobs.ai.store.scoped_get(user.id, str(project_id), str(identity))
+        if job.action != "architecture":
+            raise AuthFailure("ai_request_not_found", 404)
+        return job
+
+    return router

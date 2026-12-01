@@ -42,6 +42,25 @@ class PostgresAssistantStore:
     def transaction(self):
         return database_transaction(self.engine)
 
+    def admit_question(self, owner, project):
+        from datetime import timedelta
+
+        from smartregression.adapters.storage.auth_store import BoundAuthStore
+
+        now = datetime.now(UTC)
+        start = now.replace(second=0, microsecond=0)
+        with self.transaction() as conn:
+            self.bound(conn, owner, project)
+            admitted = BoundAuthStore(conn).take_limit(
+                digest({"kind": "assistant-question", "owner": owner}), start, 30
+            )
+        if not admitted:
+            raise AuthFailure(
+                "rate_limited",
+                429,
+                max(1, int((start + timedelta(minutes=1) - now).total_seconds())),
+            )
+
     @staticmethod
     def bound(conn, owner, project, *, write=False):
         tx = BoundProjectStore(conn)
@@ -111,7 +130,8 @@ class PostgresAssistantStore:
             return thread_view(
                 tx.execute(
                     "INSERT INTO smartregression.web_assistant_threads "
-                    "(id,owner_id,project_id,commit,config_digest,title,idempotency_key,input_digest)"
+                    "(id,owner_id,project_id,commit,config_digest,title,idempotency_key,inp"
+                    "ut_digest)"
                     " "
                     "VALUES(:id,:owner,:project,:commit,:config,:title,:key,:signature) "
                     "RETURNING *",
@@ -195,7 +215,8 @@ class PostgresAssistantStore:
                 raise AuthFailure("message_limit", 409)
             tx.execute(
                 "INSERT INTO smartregression.web_assistant_messages "
-                "(id,owner_id,project_id,thread_id,idempotency_key,input_digest,question,reply,reply_digest,ai_id)"
+                "(id,owner_id,project_id,thread_id,idempotency_key,input_digest,question,re"
+                "ply,reply_digest,ai_id)"
                 " "
                 "VALUES(:id,:owner,:project,:thread,:key,:signature,:question,CAST(:reply AS "
                 "jsonb),:rd,:ai) "
@@ -284,14 +305,17 @@ class PostgresAssistantStore:
             row = (
                 tx.execute(
                     "INSERT INTO smartregression.web_repo_watches "
-                    "(owner_id,project_id,branch,paths,automatic,interval_seconds,version,last_commit,checked_at,next_check_at)"
+                    "(owner_id,project_id,branch,paths,automatic,interval_seconds,version,l"
+                    "ast_commit,checked_at,next_check_at)"
                     " "
                     "VALUES(:owner,:project,:branch,CAST(:paths AS "
                     "jsonb),:auto,:interval,:version,:commit,now(), "
                     "now()+make_interval(secs=>:interval)) ON CONFLICT(owner_id,project_id) "
                     "DO UPDATE SET "
-                    "branch=EXCLUDED.branch,paths=EXCLUDED.paths,automatic=EXCLUDED.automatic,interval_seconds=EXCLUDED.interval_seconds,"
-                    "version=EXCLUDED.version,last_commit=EXCLUDED.last_commit,next_check_at=EXCLUDED.next_check_at,"
+                    "branch=EXCLUDED.branch,paths=EXCLUDED.paths,automatic=EXCLUDED.automat"
+                    "ic,interval_seconds=EXCLUDED.interval_seconds,"
+                    "version=EXCLUDED.version,last_commit=EXCLUDED.last_commit,next_check_a"
+                    "t=EXCLUDED.next_check_at,"
                     "pending=FALSE,lease_token=NULL,lease_until=NULL,error_code=NULL RETURNING *",
                     owner=owner,
                     project=project,
@@ -333,7 +357,8 @@ class PostgresAssistantStore:
                     "JOIN smartregression.web_projects p ON p.id=w.project_id AND "
                     "p.owner_id=w.owner_id "
                     "JOIN smartregression.web_users u ON u.id=w.owner_id "
-                    "WHERE NOT p.archived AND u.enabled AND u.verified AND (w.pending OR "
+                    "WHERE NOT p.archived AND NOT p.deleted AND u.enabled AND u.verified "
+                    "AND (w.pending OR "
                     "(w.automatic AND w.next_check_at<=now()) OR w.lease_token IS NOT NULL) "
                     "AND (w.lease_until IS NULL OR w.lease_until<now()) "
                     + (
@@ -371,7 +396,8 @@ class PostgresAssistantStore:
                     "p.owner_id=w.owner_id "
                     "JOIN smartregression.web_users u ON u.id=w.owner_id "
                     "WHERE w.owner_id=:owner AND w.project_id=:project AND w.version=:version "
-                    "AND w.lease_token=:token AND NOT p.archived AND u.verified AND u.enabled "
+                    "AND w.lease_token=:token AND NOT p.archived AND NOT p.deleted "
+                    "AND u.verified AND u.enabled "
                     "FOR UPDATE OF w",
                     owner=job["owner_id"],
                     project=job["project_id"],
@@ -484,10 +510,21 @@ class PostgresAssistantStore:
                 "UPDATE smartregression.web_repo_watches w SET pending=TRUE,next_check_at=now() "
                 "FROM smartregression.web_projects p WHERE p.owner_id=w.owner_id AND "
                 "p.id=w.project_id "
-                "AND NOT p.archived AND lower(p.repository_url)=:url AND w.branch=:branch "
+                "AND NOT p.archived AND NOT p.deleted AND lower(p.repository_url)=:url "
+                "AND w.branch=:branch "
                 "AND w.automatic AND (w.error_code IS DISTINCT FROM 'github_rate_limit' "
                 "OR w.next_check_at<=now())",
                 url="https://github.com/" + repository.lower(),
                 branch=branch,
             )
-            return False, result.rowcount
+            metadata = tx.execute(
+                "UPDATE smartregression.web_repository_metadata m SET next_check_at=now() "
+                "WHERE m.repository_url=:url AND m.payload->'overview'->>'default_branch'=:branch "
+                "AND EXISTS (SELECT 1 FROM smartregression.web_projects p JOIN "
+                "smartregression.web_users u ON u.id=p.owner_id WHERE "
+                "lower(p.repository_url)=m.repository_url AND NOT p.archived AND NOT p.deleted "
+                "AND u.enabled AND u.verified)",
+                url="https://github.com/" + repository.lower(),
+                branch=branch,
+            )
+            return False, result.rowcount + metadata.rowcount

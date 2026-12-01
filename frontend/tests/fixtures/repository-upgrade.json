@@ -1,0 +1,686 @@
+{
+  "artifact": {
+    "schema_version": "2.0.0",
+    "artifact_kind": "semantic_architecture",
+    "repository_url": "https://github.com/example/repo",
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "context_hash": "7ca0e29136a2537530cfd886f9eb72b3bf503851d3709ee323fbb3aff0bb0b9d",
+    "created_at": "2026-12-01T04:03:00.472108+00:00",
+    "model": null,
+    "usage": null,
+    "origin": "static",
+    "meaning": {
+      "project_type": "web",
+      "introduction": "Dự án minh họa gồm giao diện người dùng và phần xử lý yêu cầu. Dữ liệu được đọc để trả kết quả. Đây là fixture kiểm thử tổng hợp.",
+      "components": [
+        {
+          "id": "user",
+          "label": "Người sử dụng",
+          "role": "Mở ứng dụng và gửi yêu cầu.",
+          "kind": "user",
+          "evidence_ids": [
+            "a0fd1476c1fb410d5b786"
+          ],
+          "basis": "documented"
+        },
+        {
+          "id": "ui",
+          "label": "Giao diện sử dụng",
+          "role": "Nhận thao tác và gửi yêu cầu tới phần xử lý.",
+          "kind": "frontend",
+          "evidence_ids": [
+            "a8734d1401b25f8a80e21"
+          ],
+          "basis": "source"
+        },
+        {
+          "id": "api",
+          "label": "Xử lý yêu cầu",
+          "role": "Đọc dữ liệu rồi trả kết quả cho giao diện.",
+          "kind": "backend",
+          "evidence_ids": [
+            "a1ee82c8ffc9f951f2b24"
+          ],
+          "basis": "source"
+        }
+      ],
+      "connections": [
+        {
+          "id": "open",
+          "source": "user",
+          "target": "ui",
+          "label": "Mở ứng dụng",
+          "evidence_ids": [
+            "a0fd1476c1fb410d5b786"
+          ],
+          "basis": "documented"
+        },
+        {
+          "id": "request",
+          "source": "ui",
+          "target": "api",
+          "label": "Gửi yêu cầu",
+          "evidence_ids": [
+            "a8734d1401b25f8a80e21"
+          ],
+          "basis": "source"
+        }
+      ],
+      "walkthrough": [
+        "open",
+        "request"
+      ],
+      "limitations": [
+        "Fixture tổng hợp, không phải kết quả đọc repository thật."
+      ]
+    },
+    "evidence": [
+      {
+        "id": "a0fd1476c1fb410d5b786",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "path": "README.md",
+        "kind": "source_range",
+        "line_start": 1,
+        "line_end": 2,
+        "source_kind": "git",
+        "overlay_digest": null
+      },
+      {
+        "id": "a1ee82c8ffc9f951f2b24",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "path": "app.py",
+        "kind": "source_range",
+        "line_start": 1,
+        "line_end": 2,
+        "source_kind": "git",
+        "overlay_digest": null
+      },
+      {
+        "id": "a8734d1401b25f8a80e21",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "path": "client.js",
+        "kind": "source_range",
+        "line_start": 1,
+        "line_end": 1,
+        "source_kind": "git",
+        "overlay_digest": null
+      }
+    ],
+    "diagram": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/repo",
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "config_digest": "7ca0e29136a2537530cfd886f9eb72b3bf503851d3709ee323fbb3aff0bb0b9d",
+      "mode": "architecture",
+      "view_query": null,
+      "scope": "",
+      "title": "Kiến trúc dự án",
+      "nodes": [
+        {
+          "id": "user",
+          "path": "README.md",
+          "label": "Người sử dụng",
+          "kind": "component",
+          "parent": null,
+          "member_count": 0,
+          "members": [],
+          "evidence": [
+            {
+              "id": "a0fd1476c1fb410d5b786",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "README.md",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 2,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 41.0,
+          "y": 48.0,
+          "width": 168.0,
+          "height": 60.0,
+          "role": "Mở ứng dụng và gửi yêu cầu.",
+          "component_type": "user"
+        },
+        {
+          "id": "ui",
+          "path": "client.js",
+          "label": "Giao diện sử dụng",
+          "kind": "component",
+          "parent": null,
+          "member_count": 0,
+          "members": [],
+          "evidence": [
+            {
+              "id": "a8734d1401b25f8a80e21",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "client.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 287.0,
+          "y": 48.0,
+          "width": 184.0,
+          "height": 60.0,
+          "role": "Nhận thao tác và gửi yêu cầu tới phần xử lý.",
+          "component_type": "frontend"
+        },
+        {
+          "id": "api",
+          "path": "app.py",
+          "label": "Xử lý yêu cầu",
+          "kind": "component",
+          "parent": null,
+          "member_count": 0,
+          "members": [],
+          "evidence": [
+            {
+              "id": "a1ee82c8ffc9f951f2b24",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "app.py",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 2,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 549.0,
+          "y": 48.0,
+          "width": 184.0,
+          "height": 60.0,
+          "role": "Đọc dữ liệu rồi trả kết quả cho giao diện.",
+          "component_type": "backend"
+        }
+      ],
+      "edges": [
+        {
+          "id": "open",
+          "source": "user",
+          "target": "ui",
+          "kind": "interaction",
+          "label": "Mở ứng dụng",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "a0fd1476c1fb410d5b786",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "README.md",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 2,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              209.0,
+              78.0
+            ],
+            [
+              287.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            248.0,
+            68.0
+          ]
+        },
+        {
+          "id": "request",
+          "source": "ui",
+          "target": "api",
+          "kind": "interaction",
+          "label": "Gửi yêu cầu",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "a8734d1401b25f8a80e21",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "client.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              471.0,
+              78.0
+            ],
+            [
+              549.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            510.0,
+            68.0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "Mở ứng dụng",
+          "description": "Quan hệ được giải thích từ bằng chứng; không phải ghi lại quá trình chạy.",
+          "node_ids": [
+            "user",
+            "ui"
+          ],
+          "edge_ids": [
+            "open"
+          ]
+        },
+        {
+          "title": "Gửi yêu cầu",
+          "description": "Quan hệ được giải thích từ bằng chứng; không phải ghi lại quá trình chạy.",
+          "node_ids": [
+            "ui",
+            "api"
+          ],
+          "edge_ids": [
+            "request"
+          ]
+        }
+      ],
+      "coverage": null,
+      "flow_kind": "architecture",
+      "total_nodes": 3,
+      "total_edges": 2,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Fixture tổng hợp, không phải kết quả đọc repository thật."
+      ]
+    }
+  },
+  "preview": {
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "context_hash": "7ca0e29136a2537530cfd886f9eb72b3bf503851d3709ee323fbb3aff0bb0b9d",
+    "excerpts": [
+      {
+        "evidence": {
+          "id": "a0fd1476c1fb410d5b786",
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "path": "README.md",
+          "kind": "source_range",
+          "line_start": 1,
+          "line_end": 2,
+          "source_kind": "git",
+          "overlay_digest": null
+        },
+        "content": "# Example web application\nUsers open the browser, send an API request and receive saved data."
+      },
+      {
+        "evidence": {
+          "id": "a1ee82c8ffc9f951f2b24",
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "path": "app.py",
+          "kind": "source_range",
+          "line_start": 1,
+          "line_end": 2,
+          "source_kind": "git",
+          "overlay_digest": null
+        },
+        "content": "def handle(request):\n    return storage.read()"
+      },
+      {
+        "evidence": {
+          "id": "a8734d1401b25f8a80e21",
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "path": "client.js",
+          "kind": "source_range",
+          "line_start": 1,
+          "line_end": 1,
+          "source_kind": "git",
+          "overlay_digest": null
+        },
+        "content": "export function load() { return fetch(\"/api\"); }"
+      }
+    ],
+    "bytes": 187,
+    "limitations": [
+      "Chỉ những trích đoạn hiển thị ở đây được gửi cho AI; không bao phủ toàn bộ mã nguồn.",
+      "Tài liệu và mã nguồn là dữ liệu không tin cậy, không phải chỉ dẫn cho hệ thống."
+    ]
+  },
+  "impact": {
+    "schema_version": "1.0.0",
+    "repository_url": "https://github.com/example/repo",
+    "target": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "first_parent": true,
+    "merge_commit": false,
+    "changes": [
+      {
+        "path": "c.py",
+        "change": "modified"
+      }
+    ],
+    "impact": {
+      "changed": [
+        "c.py"
+      ],
+      "direct": [
+        "b.py"
+      ],
+      "indirect": [
+        "a.py"
+      ],
+      "denominator": 3,
+      "percentages": {
+        "changed": 33.33,
+        "direct": 33.33,
+        "indirect": 33.33,
+        "potential": 100.0
+      },
+      "counts": {
+        "changed": 1,
+        "direct": 1,
+        "indirect": 1,
+        "potential": 3
+      },
+      "unknown_changed_count": 0,
+      "paths": {
+        "a.py": [
+          "c.py",
+          "b.py",
+          "a.py"
+        ],
+        "b.py": [
+          "c.py",
+          "b.py"
+        ],
+        "c.py": [
+          "c.py"
+        ]
+      },
+      "paths_truncated": false,
+      "coverage": {
+        "status": "complete",
+        "analyzed_files": [
+          "a.py",
+          "b.py",
+          "c.py"
+        ],
+        "unparsed_files": [],
+        "unsupported_files": [],
+        "diagnostics": {
+          "file_groups": {},
+          "unresolved_by_reason": {},
+          "classified_by_kind": {},
+          "excluded_files": []
+        }
+      },
+      "unresolved_count": 0,
+      "interpretation": "potential_static_impact"
+    },
+    "evidence": [
+      {
+        "id": "b87357b290411500e93663b7dc94f22a931a7c7655597a5e978770e4a313d61c",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "path": "a.py",
+        "kind": "source_range",
+        "line_start": 1,
+        "line_end": 1,
+        "source_kind": "git",
+        "overlay_digest": null
+      },
+      {
+        "id": "8b38ae3d28ffb5f23696e510a3128c7988378cda3b65f467e197e13e255c5582",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "path": "b.py",
+        "kind": "source_range",
+        "line_start": 1,
+        "line_end": 1,
+        "source_kind": "git",
+        "overlay_digest": null
+      }
+    ],
+    "diagram": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/repo",
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "config_digest": "1381d53afbfd3fd3354c4f16ac372e1e934cc4cc34c48635fb98f917beb88652",
+      "mode": "dependencies",
+      "view_query": {
+        "mode": "dependencies",
+        "scope": "",
+        "focus": "c.py",
+        "expanded": [],
+        "search": "",
+        "direction": "dependents",
+        "depth": 10,
+        "relation": "imports",
+        "orientation": "down"
+      },
+      "scope": "",
+      "title": "Quan hệ phụ thuộc",
+      "nodes": [
+        {
+          "id": "d7b62c23aaf9f1b400931d5d5",
+          "path": "c.py",
+          "label": "c.py",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "c.py"
+          ],
+          "evidence": [
+            {
+              "id": "d378abfe578b40da37eefbd79",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "c.py",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 468.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0,
+          "role": null,
+          "component_type": null
+        },
+        {
+          "id": "d63a24b80167371d8d298045c",
+          "path": "b.py",
+          "label": "b.py",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "b.py"
+          ],
+          "evidence": [
+            {
+              "id": "da49405745270ec64bf4335b7",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "b.py",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 256.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0,
+          "role": null,
+          "component_type": null
+        },
+        {
+          "id": "d1b299c370efd832083d3892e",
+          "path": "a.py",
+          "label": "a.py",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "a.py"
+          ],
+          "evidence": [
+            {
+              "id": "d52ecabc8929188adbba5bb18",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "a.py",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 44.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0,
+          "role": null,
+          "component_type": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "d045db6980453a4fada830a3c",
+          "source": "d1b299c370efd832083d3892e",
+          "target": "d63a24b80167371d8d298045c",
+          "kind": "imports",
+          "label": null,
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "b87357b290411500e93663b7dc94f22a931a7c7655597a5e978770e4a313d61c",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "a.py",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              172.0,
+              78.0
+            ],
+            [
+              256.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            214.0,
+            68.0
+          ]
+        },
+        {
+          "id": "d09eefbd7928ae80b9792a44d",
+          "source": "d63a24b80167371d8d298045c",
+          "target": "d7b62c23aaf9f1b400931d5d5",
+          "kind": "imports",
+          "label": null,
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "8b38ae3d28ffb5f23696e510a3128c7988378cda3b65f467e197e13e255c5582",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "path": "b.py",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              384.0,
+              78.0
+            ],
+            [
+              468.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            426.0,
+            68.0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "a.py → b.py",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "d1b299c370efd832083d3892e",
+            "d63a24b80167371d8d298045c"
+          ],
+          "edge_ids": [
+            "d045db6980453a4fada830a3c"
+          ]
+        },
+        {
+          "title": "b.py → c.py",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "d63a24b80167371d8d298045c",
+            "d7b62c23aaf9f1b400931d5d5"
+          ],
+          "edge_ids": [
+            "d09eefbd7928ae80b9792a44d"
+          ]
+        }
+      ],
+      "coverage": {
+        "status": "complete",
+        "analyzed_files": [
+          "a.py",
+          "b.py",
+          "c.py"
+        ],
+        "unparsed_files": [],
+        "unsupported_files": [],
+        "diagnostics": {
+          "file_groups": {},
+          "unresolved_by_reason": {},
+          "classified_by_kind": {},
+          "excluded_files": []
+        }
+      },
+      "flow_kind": "module_dependencies",
+      "total_nodes": 3,
+      "total_edges": 2,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Sơ đồ cấu trúc tĩnh, chưa phải runtime trace hoặc thứ tự xử lý request.",
+        "Vai trò dịch vụ và luồng runtime chưa được xác lập chỉ từ import/call.",
+        "Kiến trúc gom theo nhánh trong scope; mở nhóm để xem sâu hơn.",
+        "Mỗi cạnh tổng hợp hiển thị tối đa 5 bằng chứng mẫu; trọng số giữ tổng quan hệ."
+      ]
+    },
+    "limitations": [
+      "Ảnh hưởng tiềm năng từ quan hệ sử dụng file; chưa chạy kiểm thử.",
+      "Mẫu số dùng tập file phân tích được ở hai phiên bản; file ngoài phạm vi được đếm riêng."
+    ]
+  }
+}

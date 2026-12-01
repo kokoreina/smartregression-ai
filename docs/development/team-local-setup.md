@@ -4,6 +4,11 @@ Hướng dẫn cho checkout có tính năng Repository Assistant, ngày 19/11/20
 Mỗi máy có database, tài khoản, API key và quota riêng; clone Git không sao chép
 cấu hình hoặc dữ liệu trên máy Khánh. Chạy các lệnh tại thư mục gốc repository.
 
+Explorer ba chế độ mới (30/11/2026) cần Node 22 ở PATH của **backend** để bố trí
+sơ đồ bằng Archify. Áp dụng migration head `20261130_19` và runtime grants trước
+khi chạy. Xem [hướng dẫn và kiểm chứng sơ đồ](diagrams-20261130.md);
+Dockerfile backend đã bao gồm Node. Không cần gọi Gemini để tạo sơ đồ.
+
 ## 1. Lấy source và cài dependencies
 
 Cần Git, Python 3.14.x, uv, Node.js 22.14+ thuộc dòng 22, npm 10+ và Docker Desktop
@@ -65,7 +70,7 @@ notepad var/auth/web.env
 ```
 
 `prepare_local.py` tạo PostgreSQL local riêng, ghi cấu hình dưới `var/auth/` được
-Git ignore. `migrate_local.py` backup, nâng tới migration `20261119_16` và cấp quyền
+Git ignore. `migrate_local.py` backup, nâng tới head hiện hành (`20261128_18`) và cấp quyền
 runtime cho các bảng sản phẩm. Giữ nguyên URL/password database và CSRF secret
 được sinh. Không copy file riêng của thành viên khác hoặc database đang deploy.
 
@@ -99,16 +104,22 @@ Terminal frontend:
 npm --prefix frontend run dev -- --port 5173 --strictPort
 ```
 
-Terminal worker, cần giữ chạy khi bật tự theo dõi GitHub:
+Terminal worker nhẹ, cần giữ chạy để tự kiểm tra commit mới trên nhánh mặc định:
 
 ```powershell
 $env:PYTHONPATH = 'backend/src'
 $env:SMARTREGRESSION_WEB_ENV_FILE = (Resolve-Path 'var/auth/web.env').Path
-.\.venv\Scripts\python.exe scripts/assistant/worker.py
+.\.venv\Scripts\python.exe -m smartregression.workers.repository_sync
 ```
 
 Mở `http://127.0.0.1:5173`, đăng ký/xác thực email, đăng nhập, tạo dự án bằng URL
-GitHub public rồi mở **Trợ lý & thay đổi**. Không thay `127.0.0.1` bằng `localhost`
+GitHub public rồi mở dự án. **Kiểm tra phiên bản mới** chỉ lấy thông tin commit;
+**Đọc phiên bản mới** mới đọc mã nguồn. AI có bước đồng ý riêng. Worker cần cấu
+hình backend-only `SMARTREGRESSION_GITHUB_TOKEN`; nếu thiếu token, kiểm tra thủ
+công vẫn dùng được nhưng chịu giới hạn anonymous. Xem
+[đồng bộ và vận hành](repository-sync-20261201.md).
+Worker phân tích theo dõi cũ `scripts/assistant/worker.py` là tùy chọn riêng, không
+cần khởi chạy để đồng bộ metadata. Không thay `127.0.0.1` bằng `localhost`
 khi dùng cấu hình origin này. Dừng bằng Ctrl+C; giữ database để bảo toàn dữ liệu.
 Khởi động lại backend sau khi đổi cấu hình. Đây là setup loopback, không phải
 hướng dẫn public deployment.
@@ -149,10 +160,11 @@ cho một câu hỏi. UI hiển thị model thực sự trả lời. Fallback m�
 | `provider_auth` / `provider_permission` | Key/API project, quyền và điều kiện truy cập model trên Google AI Studio. |
 | Google 429/quota | Quota API project và model; grant nội bộ không thay được giới hạn Google. |
 | Gemini 503 | Server model tạm quá tải; có backoff trong quota, hoặc bật fallback. Không bảo đảm 3.8 luôn sẵn sàng. |
+| Kiến trúc AI 503 | Kiến trúc dùng một attempt/step, không tự đổi model hoặc gửi lại step chưa rõ. Bản tĩnh vẫn đọc được. Quy tắc fallback chatbot không tự áp cho kiến trúc. |
 | Quota nội bộ bằng 0 | Cần grant của người vận hành ở bước 5; không chỉ điền thêm key. |
 | Không nhận email xác thực | Gmail sender/App Password trong `var/auth/web.env`; xem cả spam. |
 | GitHub rate limit | Có thể thêm backend-only `SMARTREGRESSION_GITHUB_TOKEN` cho public API reads; không cần cho Gemini. Không cấu hình trong frontend. |
-| Không có thông báo GitHub mới | Bật theo dõi, lưu nhánh/vùng mã, giữ worker chạy; thay đổi phải được push lên GitHub. Localhost chưa nhận webhook từ GitHub. |
+| Không thấy commit mới | Giữ metadata worker chạy, kiểm tra token/heartbeat, bấm kiểm tra thủ công; theo dõi nhánh mặc định, nhánh khác cần merge. Localhost chưa nhận webhook từ GitHub. |
 | DB lỗi sau Docker restart | Kiểm tra port loopback của đúng container có nhãn và config riêng; không xóa DB/volume để sửa. |
 
 Xem [vận hành](repo-assistant-local-operations.md),

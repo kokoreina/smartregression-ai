@@ -79,7 +79,8 @@
               "folder",
               "overview",
               "chat",
-              "changes"
+              "changes",
+              "architecture"
             ],
             "title": "Action",
             "type": "string"
@@ -181,6 +182,29 @@
       "AiQuota": {
         "additionalProperties": false,
         "properties": {
+          "available_calls": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Available Calls",
+            "type": "integer"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "const": "ai_quota_exhausted",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "can_request": {
+            "default": false,
+            "title": "Can Request",
+            "type": "boolean"
+          },
           "cap_micro_usd": {
             "title": "Cap Micro Usd",
             "type": "integer"
@@ -431,6 +455,433 @@
           "review_ordering"
         ],
         "title": "AnalysisStages",
+        "type": "object"
+      },
+      "ArchitectureArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_kind": {
+            "const": "semantic_architecture",
+            "default": "semantic_architecture",
+            "title": "Artifact Kind",
+            "type": "string"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "diagram": {
+            "$ref": "#/components/schemas/DiagramDocument"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "meaning": {
+            "$ref": "#/components/schemas/ArchitectureMeaning"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "origin": {
+            "default": "static",
+            "enum": [
+              "static",
+              "gemini"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "repository_url": {
+            "title": "Repository Url",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "2.0.0",
+            "default": "2.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
+          }
+        },
+        "required": [
+          "repository_url",
+          "commit",
+          "context_hash",
+          "created_at",
+          "meaning",
+          "evidence",
+          "diagram"
+        ],
+        "title": "ArchitectureArtifact",
+        "type": "object"
+      },
+      "ArchitectureComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "documented",
+            "enum": [
+              "source",
+              "documented"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "user",
+              "frontend",
+              "backend",
+              "library",
+              "tool",
+              "catalog",
+              "data",
+              "external",
+              "workflow",
+              "documentation"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 90,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "role",
+          "kind",
+          "evidence_ids"
+        ],
+        "title": "ArchitectureComponent",
+        "type": "object"
+      },
+      "ArchitectureConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "documented",
+            "enum": [
+              "source",
+              "documented"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,39}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 90,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "label",
+          "evidence_ids"
+        ],
+        "title": "ArchitectureConnection",
+        "type": "object"
+      },
+      "ArchitectureExcerpt": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/GraphEvidence"
+          }
+        },
+        "required": [
+          "evidence",
+          "content"
+        ],
+        "title": "ArchitectureExcerpt",
+        "type": "object"
+      },
+      "ArchitectureGenerate": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_excerpt_egress": {
+            "default": false,
+            "title": "Allow Excerpt Egress",
+            "type": "boolean"
+          },
+          "allow_metadata_egress": {
+            "default": false,
+            "title": "Allow Metadata Egress",
+            "type": "boolean"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "context_hash",
+          "idempotency_key"
+        ],
+        "title": "ArchitectureGenerate",
+        "type": "object"
+      },
+      "ArchitectureMeaning": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/ArchitectureComponent"
+            },
+            "maxItems": 16,
+            "title": "Components",
+            "type": "array"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ArchitectureConnection"
+            },
+            "maxItems": 24,
+            "title": "Connections",
+            "type": "array"
+          },
+          "introduction": {
+            "maxLength": 900,
+            "minLength": 1,
+            "title": "Introduction",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "project_type": {
+            "enum": [
+              "web",
+              "library",
+              "cli",
+              "toolkit",
+              "documentation",
+              "mixed",
+              "unknown"
+            ],
+            "title": "Project Type",
+            "type": "string"
+          },
+          "walkthrough": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Walkthrough",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_type",
+          "introduction",
+          "components",
+          "connections"
+        ],
+        "title": "ArchitectureMeaning",
+        "type": "object"
+      },
+      "ArchitecturePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "excerpts": {
+            "items": {
+              "$ref": "#/components/schemas/ArchitectureExcerpt"
+            },
+            "maxItems": 5,
+            "title": "Excerpts",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commit",
+          "context_hash",
+          "excerpts",
+          "bytes",
+          "limitations"
+        ],
+        "title": "ArchitecturePreview",
+        "type": "object"
+      },
+      "ArchitectureView": {
+        "additionalProperties": false,
+        "properties": {
+          "active_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchitectureArtifact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Commit"
+          },
+          "default_branch": {
+            "default": "",
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "update_available": {
+            "default": false,
+            "title": "Update Available",
+            "type": "boolean"
+          }
+        },
+        "title": "ArchitectureView",
         "type": "object"
       },
       "AssistanceAiRequest": {
@@ -1005,6 +1456,47 @@
         "title": "ChangedComponent",
         "type": "object"
       },
+      "ChatbotGuide": {
+        "additionalProperties": false,
+        "properties": {
+          "introduction": {
+            "title": "Introduction",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/HelpTopic"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "introduction",
+          "model",
+          "topics",
+          "limitations"
+        ],
+        "title": "ChatbotGuide",
+        "type": "object"
+      },
       "ClassifiedReference": {
         "additionalProperties": false,
         "properties": {
@@ -1046,6 +1538,111 @@
           "kind"
         ],
         "title": "ClassifiedReference",
+        "type": "object"
+      },
+      "CommitChange": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "change"
+        ],
+        "title": "CommitChange",
+        "type": "object"
+      },
+      "CommitImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CommitChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "diagram": {
+            "$ref": "#/components/schemas/DiagramDocument"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "first_parent": {
+            "title": "First Parent",
+            "type": "boolean"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ImpactSummary"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "merge_commit": {
+            "title": "Merge Commit",
+            "type": "boolean"
+          },
+          "repository_url": {
+            "title": "Repository Url",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "target": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository_url",
+          "target",
+          "base",
+          "first_parent",
+          "merge_commit",
+          "changes",
+          "impact",
+          "evidence",
+          "diagram",
+          "limitations"
+        ],
+        "title": "CommitImpact",
         "type": "object"
       },
       "CommitPair": {
@@ -1344,6 +1941,574 @@
           }
         },
         "title": "DashboardQuery",
+        "type": "object"
+      },
+      "DiagramCamera": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y",
+            "type": "number"
+          },
+          "zoom": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 0.1,
+            "title": "Zoom",
+            "type": "number"
+          }
+        },
+        "title": "DiagramCamera",
+        "type": "object"
+      },
+      "DiagramDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "config_digest": {
+            "title": "Config Digest",
+            "type": "string"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramEdge"
+            },
+            "maxItems": 1000,
+            "title": "Edges",
+            "type": "array"
+          },
+          "flow_kind": {
+            "enum": [
+              "containment",
+              "module_dependencies",
+              "static_calls",
+              "architecture"
+            ],
+            "title": "Flow Kind",
+            "type": "string"
+          },
+          "layout_engine": {
+            "default": "pending",
+            "enum": [
+              "pending",
+              "archify",
+              "simple"
+            ],
+            "title": "Layout Engine",
+            "type": "string"
+          },
+          "layout_version": {
+            "default": "archify-fe63737a/2",
+            "title": "Layout Version",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "structure",
+              "architecture",
+              "dependencies"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramNode"
+            },
+            "maxItems": 150,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "repository_url": {
+            "title": "Repository Url",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DiagramStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "total_edges": {
+            "title": "Total Edges",
+            "type": "integer"
+          },
+          "total_nodes": {
+            "title": "Total Nodes",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "view_query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramQuery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "repository_url",
+          "commit",
+          "config_digest",
+          "mode",
+          "title",
+          "nodes",
+          "edges",
+          "flow_kind",
+          "total_nodes",
+          "total_edges"
+        ],
+        "title": "DiagramDocument",
+        "type": "object"
+      },
+      "DiagramEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "contains",
+              "imports",
+              "calls",
+              "interaction"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "label_at": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label At"
+          },
+          "points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "weight": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "kind"
+        ],
+        "title": "DiagramEdge",
+        "type": "object"
+      },
+      "DiagramNode": {
+        "additionalProperties": false,
+        "properties": {
+          "component_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component Type"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "height": {
+            "default": 72,
+            "exclusiveMinimum": 0.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "repository",
+              "directory",
+              "file",
+              "symlink",
+              "submodule",
+              "module",
+              "function",
+              "class",
+              "method",
+              "component"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "member_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "members": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "width": {
+            "default": 200,
+            "exclusiveMinimum": 0.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "default": 0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "label",
+          "kind"
+        ],
+        "title": "DiagramNode",
+        "type": "object"
+      },
+      "DiagramQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "default": 2,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "direction": {
+            "default": "both",
+            "enum": [
+              "both",
+              "dependencies",
+              "dependents"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "expanded": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 150,
+            "title": "Expanded",
+            "type": "array"
+          },
+          "focus": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Focus",
+            "type": "string"
+          },
+          "mode": {
+            "default": "structure",
+            "enum": [
+              "structure",
+              "architecture",
+              "dependencies"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "orientation": {
+            "default": "down",
+            "enum": [
+              "down",
+              "right"
+            ],
+            "title": "Orientation",
+            "type": "string"
+          },
+          "relation": {
+            "default": "imports",
+            "enum": [
+              "imports",
+              "calls"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Scope",
+            "type": "string"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "DiagramQuery",
+        "type": "object"
+      },
+      "DiagramState": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramCamera"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/DiagramQuery"
+          },
+          "selected": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Selected",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "DiagramState",
+        "type": "object"
+      },
+      "DiagramStateInput": {
+        "additionalProperties": false,
+        "properties": {
+          "camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiagramCamera"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/DiagramQuery"
+          },
+          "selected": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Selected",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "DiagramStateInput",
+        "type": "object"
+      },
+      "DiagramStep": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "edge_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Edge Ids",
+            "type": "array"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Node Ids",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "node_ids",
+          "edge_ids"
+        ],
+        "title": "DiagramStep",
         "type": "object"
       },
       "DurableRunExport": {
@@ -2420,6 +3585,35 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HelpTopic": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "text",
+          "route"
+        ],
+        "title": "HelpTopic",
+        "type": "object"
+      },
       "Hotspots": {
         "additionalProperties": false,
         "properties": {
@@ -2900,6 +4094,61 @@
         "title": "MessageCreate",
         "type": "object"
       },
+      "MetadataCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at"
+        ],
+        "title": "MetadataCheck",
+        "type": "object"
+      },
       "NarrativeEvidence": {
         "additionalProperties": false,
         "properties": {
@@ -3349,6 +4598,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -3357,6 +4611,11 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "repository_locked": {
+            "default": false,
+            "title": "Repository Locked",
+            "type": "boolean"
           },
           "repository_url": {
             "title": "Repository Url",
@@ -3460,6 +4719,18 @@
             "maxLength": 2000,
             "title": "Description",
             "type": "string"
+          },
+          "repository_url": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository Url"
           },
           "title": {
             "maxLength": 120,
@@ -4111,6 +5382,15 @@
             "title": "Message",
             "type": "string"
           },
+          "parents": {
+            "items": {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Parents",
+            "type": "array"
+          },
           "sha": {
             "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
             "title": "Sha",
@@ -4194,6 +5474,196 @@
           "evidence_ids"
         ],
         "title": "RepositoryFinding",
+        "type": "object"
+      },
+      "RepositoryJob": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "index",
+              "changes"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "processed": {
+            "default": 0,
+            "title": "Processed",
+            "type": "integer"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "reading",
+              "parsing",
+              "summarizing",
+              "completed",
+              "partial",
+              "interrupted",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "operation",
+          "commit",
+          "base",
+          "status",
+          "phase"
+        ],
+        "title": "RepositoryJob",
+        "type": "object"
+      },
+      "RepositoryJobInput": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "operation": {
+            "default": "index",
+            "enum": [
+              "index",
+              "changes"
+            ],
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "RepositoryJobInput",
+        "type": "object"
+      },
+      "RepositoryJobPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryJob"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RepositoryJobPage",
         "type": "object"
       },
       "RepositoryLookup": {
@@ -4283,6 +5753,143 @@
         "title": "RepositoryReportExport",
         "type": "object"
       },
+      "RepositorySyncStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "automatic": {
+            "default": false,
+            "title": "Automatic",
+            "type": "boolean"
+          },
+          "cache_status": {
+            "default": "empty",
+            "enum": [
+              "empty",
+              "fresh",
+              "stale"
+            ],
+            "title": "Cache Status",
+            "type": "string"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "next_check_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check At"
+          },
+          "paused": {
+            "default": false,
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "prepared_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prepared Commit"
+          },
+          "read_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryOverview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At"
+          },
+          "token_configured": {
+            "default": false,
+            "title": "Token Configured",
+            "type": "boolean"
+          },
+          "worker_available": {
+            "default": false,
+            "title": "Worker Available",
+            "type": "boolean"
+          }
+        },
+        "title": "RepositorySyncStatus",
+        "type": "object"
+      },
       "RepositoryTree": {
         "additionalProperties": false,
         "properties": {
@@ -4329,6 +5936,36 @@
       "RepositoryTreeEntry": {
         "additionalProperties": false,
         "properties": {
+          "blob_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blob Sha"
+          },
+          "git_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "040000",
+                  "100644",
+                  "100755",
+                  "120000",
+                  "160000"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Mode"
+          },
           "kind": {
             "enum": [
               "directory",
@@ -6563,6 +8200,1048 @@
         "title": "StageResult[SnapshotPayload]",
         "type": "object"
       },
+      "SystemArchitectureView": {
+        "additionalProperties": false,
+        "properties": {
+          "analyzer_version": {
+            "default": "",
+            "title": "Analyzer Version",
+            "type": "string"
+          },
+          "current_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Commit"
+          },
+          "default_branch": {
+            "default": "",
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "update_available": {
+            "default": false,
+            "title": "Update Available",
+            "type": "boolean"
+          }
+        },
+        "title": "SystemArchitectureView",
+        "type": "object"
+      },
+      "SystemComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "assessment": {
+            "default": "observed",
+            "enum": [
+              "observed",
+              "documented",
+              "inferred"
+            ],
+            "title": "Assessment",
+            "type": "string"
+          },
+          "basis": {
+            "enum": [
+              "source",
+              "configuration",
+              "documentation"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "frontend",
+              "backend",
+              "database",
+              "security",
+              "external",
+              "infrastructure",
+              "worker",
+              "messaging",
+              "library",
+              "tooling",
+              "mobile",
+              "cli",
+              "pipeline",
+              "documentation",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "environment": {
+            "default": "application",
+            "title": "Environment",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          },
+          "subsystem_id": {
+            "default": "",
+            "title": "Subsystem Id",
+            "type": "string"
+          },
+          "technology": {
+            "maxLength": 100,
+            "title": "Technology",
+            "type": "string"
+          },
+          "unit_kind": {
+            "default": "logical",
+            "enum": [
+              "application",
+              "package",
+              "logical",
+              "resource",
+              "external"
+            ],
+            "title": "Unit Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "role",
+          "technology",
+          "category",
+          "group_id",
+          "basis",
+          "evidence_ids"
+        ],
+        "title": "SystemComponent",
+        "type": "object"
+      },
+      "SystemContext": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "expires_at": {
+            "default": "",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "generation_limit": {
+            "default": 10,
+            "maximum": 10.0,
+            "title": "Generation Limit",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "packets": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/SystemExcerpt"
+              },
+              "type": "array"
+            },
+            "maxItems": 8,
+            "title": "Packets",
+            "type": "array"
+          },
+          "preview_id": {
+            "default": "",
+            "title": "Preview Id",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "context_hash",
+          "packets",
+          "bytes",
+          "limitations"
+        ],
+        "title": "SystemContext",
+        "type": "object"
+      },
+      "SystemCoverage": {
+        "additionalProperties": false,
+        "properties": {
+          "ast_files": {
+            "default": 0,
+            "title": "Ast Files",
+            "type": "integer"
+          },
+          "eligible_files": {
+            "minimum": 0.0,
+            "title": "Eligible Files",
+            "type": "integer"
+          },
+          "indexed_files": {
+            "minimum": 0.0,
+            "title": "Indexed Files",
+            "type": "integer"
+          },
+          "inventory_complete": {
+            "default": true,
+            "title": "Inventory Complete",
+            "type": "boolean"
+          },
+          "inventory_entries": {
+            "minimum": 0.0,
+            "title": "Inventory Entries",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "read_files": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Files"
+          },
+          "skipped": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Skipped",
+            "type": "object"
+          },
+          "unresolved": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unresolved",
+            "type": "array"
+          },
+          "unsupported_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsupported Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "indexed_files",
+          "inventory_entries",
+          "eligible_files"
+        ],
+        "title": "SystemCoverage",
+        "type": "object"
+      },
+      "SystemDocument": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_complete": {
+            "default": true,
+            "title": "Ai Complete",
+            "type": "boolean"
+          },
+          "analyzer_version": {
+            "default": "",
+            "title": "Analyzer Version",
+            "type": "string"
+          },
+          "artifact_kind": {
+            "const": "system_architecture",
+            "default": "system_architecture",
+            "title": "Artifact Kind",
+            "type": "string"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/SystemComponent"
+            },
+            "maxItems": 500,
+            "title": "Components",
+            "type": "array"
+          },
+          "context_hash": {
+            "default": "",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SystemCoverage"
+          },
+          "created_at": {
+            "default": "",
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEvidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "flows": {
+            "items": {
+              "$ref": "#/components/schemas/SystemFlow"
+            },
+            "title": "Flows",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/SystemGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "introduction": {
+            "title": "Introduction",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "origin": {
+            "default": "static",
+            "enum": [
+              "static",
+              "gemini"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "profile": {
+            "default": "system-architecture/1",
+            "title": "Profile",
+            "type": "string"
+          },
+          "readiness": {
+            "default": "analysis",
+            "enum": [
+              "inventory",
+              "analysis"
+            ],
+            "title": "Readiness",
+            "type": "string"
+          },
+          "relationships": {
+            "items": {
+              "$ref": "#/components/schemas/SystemRelationship"
+            },
+            "maxItems": 1000,
+            "title": "Relationships",
+            "type": "array"
+          },
+          "repository_url": {
+            "title": "Repository Url",
+            "type": "string"
+          },
+          "revision": {
+            "default": "",
+            "title": "Revision",
+            "type": "string"
+          },
+          "schema_version": {
+            "default": "1.0.0",
+            "enum": [
+              "1.0.0",
+              "2.0.0"
+            ],
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Paths",
+            "type": "array"
+          },
+          "subsystems": {
+            "items": {
+              "$ref": "#/components/schemas/SystemSubsystem"
+            },
+            "title": "Subsystems",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/SystemView"
+            },
+            "title": "Views",
+            "type": "array"
+          }
+        },
+        "required": [
+          "repository_url",
+          "commit",
+          "title",
+          "introduction",
+          "components",
+          "relationships",
+          "groups",
+          "views",
+          "flows",
+          "evidence",
+          "coverage"
+        ],
+        "title": "SystemDocument",
+        "type": "object"
+      },
+      "SystemExcerpt": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/GraphEvidence"
+          }
+        },
+        "required": [
+          "evidence",
+          "content"
+        ],
+        "title": "SystemExcerpt",
+        "type": "object"
+      },
+      "SystemFlow": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "relationship_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Relationship Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description",
+          "relationship_ids"
+        ],
+        "title": "SystemFlow",
+        "type": "object"
+      },
+      "SystemGenerate": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_excerpt_egress": {
+            "default": false,
+            "title": "Allow Excerpt Egress",
+            "type": "boolean"
+          },
+          "allow_metadata_egress": {
+            "default": false,
+            "title": "Allow Metadata Egress",
+            "type": "boolean"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "preview_id": {
+            "default": "",
+            "title": "Preview Id",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "context_hash",
+          "idempotency_key"
+        ],
+        "title": "SystemGenerate",
+        "type": "object"
+      },
+      "SystemGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "frontend",
+              "backend",
+              "database",
+              "security",
+              "external",
+              "infrastructure",
+              "worker",
+              "messaging",
+              "library",
+              "tooling",
+              "mobile",
+              "cli",
+              "pipeline",
+              "documentation",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "component_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Component Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category",
+          "component_ids"
+        ],
+        "title": "SystemGroup",
+        "type": "object"
+      },
+      "SystemInventory": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "scope",
+          "entries",
+          "complete"
+        ],
+        "title": "SystemInventory",
+        "type": "object"
+      },
+      "SystemJob": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "processed": {
+            "title": "Processed",
+            "type": "integer"
+          },
+          "profile": {
+            "default": "system-architecture/1",
+            "title": "Profile",
+            "type": "string"
+          },
+          "progress": {
+            "additionalProperties": true,
+            "title": "Progress",
+            "type": "object"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "partial",
+              "interrupted",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "commit",
+          "status",
+          "phase",
+          "processed",
+          "total",
+          "created_at"
+        ],
+        "title": "SystemJob",
+        "type": "object"
+      },
+      "SystemJobInput": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "operation": {
+            "default": "overview",
+            "enum": [
+              "overview",
+              "subsystem"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "SystemJobInput",
+        "type": "object"
+      },
+      "SystemPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "scope": {
+            "default": "",
+            "maxLength": 2048,
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "title": "SystemPreviewRequest",
+        "type": "object"
+      },
+      "SystemRelationship": {
+        "additionalProperties": false,
+        "properties": {
+          "assessment": {
+            "default": "observed",
+            "enum": [
+              "observed",
+              "documented",
+              "inferred"
+            ],
+            "title": "Assessment",
+            "type": "string"
+          },
+          "condition": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Condition",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "request",
+              "storage",
+              "integration",
+              "authorization",
+              "deployment",
+              "configuration",
+              "message"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "protocol": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Protocol",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "label",
+          "kind",
+          "evidence_ids"
+        ],
+        "title": "SystemRelationship",
+        "type": "object"
+      },
+      "SystemRender": {
+        "additionalProperties": false,
+        "properties": {
+          "components": {
+            "title": "Components",
+            "type": "integer"
+          },
+          "html": {
+            "title": "Html",
+            "type": "string"
+          },
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "html",
+          "nonce",
+          "truncated",
+          "components"
+        ],
+        "title": "SystemRender",
+        "type": "object"
+      },
+      "SystemSubsystem": {
+        "additionalProperties": false,
+        "properties": {
+          "component_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Component Ids",
+            "type": "array"
+          },
+          "ecosystem": {
+            "title": "Ecosystem",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "project_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "label",
+          "ecosystem"
+        ],
+        "title": "SystemSubsystem",
+        "type": "object"
+      },
+      "SystemView": {
+        "additionalProperties": false,
+        "properties": {
+          "component_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Component Ids",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "relationship_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Relationship Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "description",
+          "component_ids",
+          "relationship_ids"
+        ],
+        "title": "SystemView",
+        "type": "object"
+      },
       "TestDecision": {
         "additionalProperties": false,
         "properties": {
@@ -8314,6 +10993,27 @@
         "summary": "Capabilities"
       }
     },
+    "/api/v1/chatbot/guide": {
+      "get": {
+        "operationId": "guide_api_v1_chatbot_guide_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatbotGuide"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Guide",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
     "/api/v1/github/webhook": {
       "post": {
         "operationId": "webhook_api_v1_github_webhook_post",
@@ -8357,6 +11057,16 @@
             "schema": {
               "default": false,
               "title": "Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Deleted",
               "type": "boolean"
             }
           },
@@ -8458,6 +11168,50 @@
       }
     },
     "/api/v1/projects/{project_id}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects__project_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete",
+        "tags": [
+          "projects"
+        ]
+      },
       "get": {
         "operationId": "detail_api_v1_projects__project_id__get",
         "parameters": [
@@ -8620,6 +11374,1226 @@
         "summary": "Activity",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/analysis-jobs": {
+      "get": {
+        "operationId": "listing_api_v1_projects__project_id__analysis_jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryJobPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listing",
+        "tags": [
+          "repository preparation"
+        ]
+      },
+      "post": {
+        "operationId": "create_api_v1_projects__project_id__analysis_jobs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryJobInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}": {
+      "get": {
+        "operationId": "get_api_v1_projects__project_id__analysis_jobs__identity__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}/impact": {
+      "get": {
+        "operationId": "impact_result_api_v1_projects__project_id__analysis_jobs__identity__impact_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitImpact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Impact Result",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}/resume": {
+      "post": {
+        "operationId": "resume_api_v1_projects__project_id__analysis_jobs__identity__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture": {
+      "get": {
+        "operationId": "architecture_api_v1_projects__project_id__architecture_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Commit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchitectureView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Architecture",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/context-preview": {
+      "post": {
+        "operationId": "preview_api_v1_projects__project_id__architecture_context_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchitecturePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/generations": {
+      "post": {
+        "operationId": "generate_api_v1_projects__project_id__architecture_generations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchitectureGenerate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/generations/{identity}": {
+      "get": {
+        "operationId": "generation_api_v1_projects__project_id__architecture_generations__identity__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generation",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/source": {
+      "get": {
+        "operationId": "source_api_v1_projects__project_id__architecture_source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Start",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "title": "End",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Source",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system": {
+      "get": {
+        "operationId": "get_api_v1_projects__project_id__architecture_system_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Commit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2048,
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemArchitectureView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/context-preview": {
+      "post": {
+        "operationId": "context_api_v1_projects__project_id__architecture_system_context_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Context",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/generations": {
+      "post": {
+        "operationId": "generate_api_v1_projects__project_id__architecture_system_generations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemGenerate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/inventory": {
+      "get": {
+        "operationId": "inventory_api_v1_projects__project_id__architecture_system_inventory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2048,
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Cursor",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInventory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inventory",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/jobs": {
+      "post": {
+        "operationId": "prepare_api_v1_projects__project_id__architecture_system_jobs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemJobInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prepare",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/jobs/{identity}": {
+      "get": {
+        "operationId": "job_api_v1_projects__project_id__architecture_system_jobs__identity__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/jobs/{identity}/resume": {
+      "post": {
+        "operationId": "resume_api_v1_projects__project_id__architecture_system_jobs__identity__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Identity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/render": {
+      "get": {
+        "operationId": "render_api_v1_projects__project_id__architecture_system_render_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "overview",
+              "pattern": "^[a-z0-9_-]{1,60}$",
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z0-9_-]{1,60}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2048,
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRender"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Render",
+        "tags": [
+          "system architecture"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/architecture/system/source": {
+      "get": {
+        "operationId": "source_api_v1_projects__project_id__architecture_system_source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Start",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "title": "End",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Source",
+        "tags": [
+          "system architecture"
         ]
       }
     },
@@ -9459,6 +13433,219 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/diagrams/{commit}": {
+      "post": {
+        "operationId": "build_api_v1_projects__project_id__diagrams__commit__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramDocument"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/diagrams/{commit}/state/{mode}": {
+      "get": {
+        "operationId": "state_api_v1_projects__project_id__diagrams__commit__state__mode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "enum": [
+                "structure",
+                "architecture",
+                "dependencies"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DiagramState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response State Api V1 Projects  Project Id  Diagrams  Commit  State  Mode  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "State",
+        "tags": [
+          "diagrams"
+        ]
+      },
+      "put": {
+        "operationId": "save_state_api_v1_projects__project_id__diagrams__commit__state__mode__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "enum": [
+                "structure",
+                "architecture",
+                "dependencies"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramStateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save State",
+        "tags": [
+          "diagrams"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/graph-comparisons": {
       "post": {
         "operationId": "versions_api_v1_projects__project_id__graph_comparisons_post",
@@ -9715,6 +13902,59 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/recover": {
+      "post": {
+        "operationId": "recover_api_v1_projects__project_id__recover_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recover",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/repository": {
       "get": {
         "operationId": "repository_api_v1_projects__project_id__repository_get",
@@ -9755,6 +13995,145 @@
         "summary": "Repository",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/repository-sync": {
+      "get": {
+        "operationId": "status_api_v1_projects__project_id__repository_sync_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySyncStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "repository metadata"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/repository-sync/check": {
+      "post": {
+        "operationId": "check_api_v1_projects__project_id__repository_sync_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositorySyncStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check",
+        "tags": [
+          "repository metadata"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/repository/commits/{commit}": {
+      "get": {
+        "operationId": "commit_api_v1_projects__project_id__repository_commits__commit__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryCommit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit",
+        "tags": [
+          "repository preparation"
         ]
       }
     },

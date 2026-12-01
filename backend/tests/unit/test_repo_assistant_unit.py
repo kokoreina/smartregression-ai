@@ -94,7 +94,9 @@ def test_static_overview_and_followup_use_pinned_source_ranges():
     result = overview(value, sources)
     assert result.kind == "overview"
     assert result.excerpts[0].path == "README.md"
-    found = answer(value, sources, "nó làm gì", ["invoice"])
+    # The current security policy inherits history only for explicit code follow-ups.
+    assert answer(value, sources, "nó làm gì", ["invoice"]).kind == "no_evidence"
+    found = answer(value, sources, "hàm này làm gì", ["invoice"])
     assert found.kind == "search"
     assert any(p.path == "billing.py" and p.commit == A for f in found.facts for p in f.evidence)
     assert answer(value, sources, "xyznonexistent").kind == "no_evidence"

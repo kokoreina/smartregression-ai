@@ -73,6 +73,20 @@ def snapshot_rows(connection):
         "web_explorer_snapshots",
         "web_notes",
         "web_view_states",
+        "web_diagrams",
+        "web_diagram_states",
+        "web_repository_jobs",
+        "web_repository_files",
+        "web_architectures",
+        "web_repository_metadata",
+        "web_repository_sync_checks",
+        "web_github_rate_limits",
+        "web_architecture_jobs",
+        "web_architecture_sources",
+        "web_architecture_documents",
+        "web_architecture_job_steps",
+        "web_architecture_consents",
+        "web_architecture_consents",
         "web_scenarios",
         "web_reporting_views",
         "web_assistant_threads",
@@ -129,6 +143,13 @@ def execute():
     parser.add_argument(
         "--pytest-filter", help="Diagnostic -k expression; omitting runs the full suite"
     )
+    parser.add_argument(
+        "--pytest-timeout-seconds",
+        type=int,
+        choices=(600, 1200),
+        default=600,
+        help="Whole verification campaign deadline only; does not change workload timeouts",
+    )
     args = parser.parse_args()
     nonce = uuid4().hex
     output = PROJECT / "var" / ("storage-verification-" + nonce)
@@ -179,11 +200,21 @@ def execute():
             .strip()
         )
         context["container_id"] = container
-        ports = json.loads(
-            docker("inspect", "--format", "{{json .NetworkSettings.Ports}}", container)
-        )
-        assert ports["5432/tcp"][0]["HostIp"] == "127.0.0.1"
-        context["port"] = int(ports["5432/tcp"][0]["HostPort"])
+        # Docker Desktop may return an empty binding immediately after create.
+        # Wait only for this exact owned container, never select another instance.
+        binding_deadline = time.monotonic() + 30
+        while True:
+            ports = json.loads(
+                docker("inspect", "--format", "{{json .NetworkSettings.Ports}}", container)
+            )
+            bindings = ports.get("5432/tcp") or []
+            if bindings:
+                assert len(bindings) == 1 and bindings[0]["HostIp"] == "127.0.0.1"
+                context["port"] = int(bindings[0]["HostPort"])
+                break
+            if time.monotonic() > binding_deadline:
+                raise RuntimeError("postgresql_fixture_not_ready")
+            time.sleep(0.25)
         evidence["container_id"] = container
         evidence["image_id"] = (
             docker("inspect", "--format", "{{.Image}}", container).decode().strip()
@@ -201,9 +232,26 @@ def execute():
                     )
                     ready = True
                     break
-            except psycopg.OperationalError:
+            except psycopg.OperationalError as error:
+                message = str(error).lower()
+                # Record a bounded category, never a connection string/password.
+                evidence["readiness_error"] = (
+                    "authentication_failed"
+                    if "authentication failed" in message
+                    else "connection_refused"
+                    if "refused" in message
+                    else "database_starting"
+                    if "starting up" in message
+                    else "connection_timeout"
+                    if "timeout" in message
+                    else "connection_unavailable"
+                )
                 time.sleep(0.5)
         if not ready:
+            state = json.loads(docker("inspect", "--format", "{{json .State}}", container))
+            evidence["fixture_state"] = {
+                name: state.get(name) for name in ("Running", "ExitCode", "OOMKilled", "Status")
+            }
             raise RuntimeError("postgresql_fixture_not_ready")
         with connect(context) as connection:
             for role, password in (
@@ -245,7 +293,7 @@ def execute():
         # This suite now includes both real candidate CLI collections in addition
         # to storage tests. Bound the whole campaign separately from each runner's
         # unchanged 60s deadline and the database statement/lock timeouts.
-        evidence["checks"]["postgresql_pytest_timeout_seconds"] = 600
+        evidence["checks"]["postgresql_pytest_timeout_seconds"] = args.pytest_timeout_seconds
         evidence["pytest_filter"] = args.pytest_filter
         test = subprocess.run(
             [
@@ -265,7 +313,7 @@ def execute():
             ],
             cwd=PROJECT,
             env=test_env,
-            timeout=600,
+            timeout=args.pytest_timeout_seconds,
             check=False,
         )
         evidence["checks"]["postgresql_pytest_exit"] = test.returncode
@@ -455,7 +503,10 @@ def execute():
         evidence["checks"]["actual_lexical_query_after_restore"] = True
         evidence["checks"]["artifact_restore_digest_and_catalog"] = True
         evidence["backup_sha256"] = hashlib.sha256(dump).hexdigest()
-        evidence["checks"]["revision_head"] = "20261119_16"
+        with database_engine(restored_settings) as engine, engine.connect() as connection:
+            evidence["checks"]["revision_head"] = connection.exec_driver_sql(
+                "SELECT version_num FROM smartregression.alembic_version"
+            ).scalar_one()
         evidence["passed"] = True
     except subprocess.TimeoutExpired:
         evidence["error_code"] = "storage_verification_timeout"

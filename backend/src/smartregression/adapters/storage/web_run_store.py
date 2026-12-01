@@ -68,16 +68,9 @@ class PostgresWebRunStore:
                 return self.view(old), False
             if current.archived:
                 raise AuthFailure("project_archived", 409)
-            active = (
-                tx.execute(
-                    "SELECT owner_id FROM smartregression.web_runs WHERE status "
-                    "IN ('queued','running') "
-                    "UNION ALL SELECT owner_id FROM smartregression.web_ai_requests "
-                    "WHERE status IN ('queued','running')"
-                )
-                .scalars()
-                .all()
-            )
+            from smartregression.adapters.storage.work_admission import active_work
+
+            active = active_work(tx)
             if owner in {str(value) for value in active} or len(active) >= 2:
                 raise AuthFailure("analysis_busy", 409)
             identity = str(uuid4())

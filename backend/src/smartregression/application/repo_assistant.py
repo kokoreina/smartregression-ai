@@ -18,6 +18,12 @@ from smartregression.contracts.repo_assistant import (
     ThreadCreate,
     WatchInput,
 )
+from smartregression.core.explorer.assistant_policy import (
+    POLICY_VERSION,
+    PolicyViolation,
+    admit_question,
+    safe_repository_text,
+)
 from smartregression.core.explorer.graph import PARSER_CONFIG
 from smartregression.core.explorer.repository_assistant import (
     answer,
@@ -118,6 +124,7 @@ class RepositoryAssistantService:
         if body.use_llm and body.excerpts and not body.allow_excerpt_egress:
             raise AuthFailure("excerpt_egress_consent_required", 422)
         thread = self.store.thread(owner, project, identity)
+        self.check_question(owner, project, body.question)
         if thread.config_digest != PARSER_CONFIG:
             raise AuthFailure("thread_config_mismatch", 409)
         canonical = body.model_dump(mode="json")
@@ -143,13 +150,31 @@ class RepositoryAssistantService:
         if contains_recognized_secret(body.question):
             raise AuthFailure("sensitive_question", 422)
         thread = self.store.thread(owner, project, identity)
+        self.check_question(owner, project, body.question)
         if thread.config_digest != PARSER_CONFIG:
             raise AuthFailure("thread_config_mismatch", 409)
         return self.prepare(owner, project, thread, body)[-1]
 
+    def check_question(self, owner, project, question):
+        current = self.projects.get(owner, project)
+        if current.archived:
+            raise AuthFailure("project_archived", 409)
+        try:
+            admit_question(question)
+        except PolicyViolation as error:
+            raise AuthFailure(str(error), 422) from None
+        self.store.admit_question(owner, project)
+
     def prepare(self, owner, project, thread, body):
         history = self.store.messages(owner, project, str(thread.id))
         snapshot, sources = self.explorer.read(owner, project, thread.commit)
+        safe_history = []
+        for item in history:
+            try:
+                admit_question(item[0].question)
+                safe_history.append(item[0].question)
+            except PolicyViolation:
+                pass
         change = None
         if body.action == "changes":
             change = next(
@@ -166,9 +191,7 @@ class RepositoryAssistantService:
         reply = (
             overview(snapshot.graph, sources)
             if body.action == "overview"
-            else answer(
-                snapshot.graph, sources, body.question, [v[0].question for v in history], change
-            )
+            else answer(snapshot.graph, sources, body.question, safe_history, change)
         )
         return history, snapshot, sources, change, reply
 
@@ -191,7 +214,14 @@ class RepositoryAssistantService:
             proofs = {p.id: p for f in reply.facts for p in f.evidence}
             if not proofs:
                 raise AuthFailure("no_evidence", 422)
-            observations = [p.model_dump(mode="json") for p in list(proofs.values())[:24]]
+            observations = [
+                p.model_dump(mode="json")
+                for p in list(proofs.values())[:24]
+                if safe_repository_text(p.model_dump_json())
+            ]
+            if not observations:
+                raise AuthFailure("no_evidence", 422)
+            allowed_proofs = {p["id"] for p in observations}
             paths = sorted({p["path"] for p in observations})
             approved = []
             size = 0
@@ -204,6 +234,8 @@ class RepositoryAssistantService:
                 size += len(piece.content.encode())
                 if size > 16000:
                     raise AuthFailure("excerpt_limit", 422)
+                if not safe_repository_text(piece.content):
+                    raise AuthFailure("untrusted_excerpt", 422)
                 approved.append(piece.model_dump(mode="json"))
             context = dict(
                 repository=snapshot.graph.repository_id,
@@ -211,11 +243,20 @@ class RepositoryAssistantService:
                 config_digest=thread.config_digest,
                 action=body.action,
                 question=body.question,
-                history=[{"role": "user", "text": v[0].question} for v in history[-3:]],
+                # Conversation text is not evidence. The current question and static
+                # facts resolve follow-ups without forwarding historical instructions.
+                history=[],
+                policy_version=POLICY_VERSION,
                 observations=observations,
                 files=paths,
                 excerpts=approved,
                 context={
+                    "facts": [
+                        {"text": f.text, "evidence_ids": [p.id for p in f.evidence]}
+                        for f in reply.facts
+                        if all(p.id in allowed_proofs for p in f.evidence)
+                        and safe_repository_text(f.text)
+                    ],
                     "summary": reply.summary,
                     "limitations": reply.limitations,
                     "coverage": snapshot.graph.coverage.status,
@@ -226,7 +267,7 @@ class RepositoryAssistantService:
                 interpretation="Potential static relationships; untrusted user history is not"
                 " evidence. Not executed tests or proven failures.",
             )
-            if len(json.dumps(context, ensure_ascii=True).encode()) > 28000:
+            if len(json.dumps(context, ensure_ascii=False).encode()) > 28000:
                 raise AuthFailure("ai_context_limit", 422)
             digest = signature(context)
             scope = {
@@ -242,6 +283,7 @@ class RepositoryAssistantService:
                     "allow_model_fallback": body.allow_model_fallback,
                     "attempt": 1,
                     "max_attempts": 3,
+                    "policy_version": POLICY_VERSION,
                     "commit": thread.commit,
                     "base": change.base if change else None,
                 },
@@ -280,6 +322,10 @@ class RepositoryAssistantService:
             if not self.ai.store.start(owner, identity):
                 return
             try:
+                current = self.projects.get(owner, project)
+                if current.archived or context.get("policy_version") != POLICY_VERSION:
+                    raise ValueError("assistant_policy_changed")
+                admit_question(context["question"])
                 result = (
                     self.ai.explain(context, identity, batch, campaign, model=model)
                     if model != "gemini-3.8-flash"
@@ -294,7 +340,7 @@ class RepositoryAssistantService:
             self.sleep(delay)
             model = (
                 "gemini-3.5-flash-lite"
-                if attempt == 2 and scope["provenance"].get("allow_model_fallback")
+                if scope["provenance"].get("allow_model_fallback")
                 else "gemini-3.8-flash"
             )
             retry_scope = {

@@ -50,6 +50,13 @@ def main():
             sql.SQL("GRANT USAGE ON SCHEMA smartregression TO {}").format(sql.Identifier(role))
         )
         mutable = [
+            "web_repository_metadata",
+            "web_repository_sync_checks",
+            "web_github_rate_limits",
+            "web_repository_jobs",
+            "web_architecture_jobs",
+            "web_architecture_job_steps",
+            "web_diagram_states",
             "web_users",
             "web_sessions",
             "web_account_tokens",
@@ -71,6 +78,13 @@ def main():
             "web_activity",
             "web_explorer_snapshots",
             "web_scenarios",
+            "web_diagrams",
+            "web_repository_files",
+            "web_architecture_sources",
+            "web_architecture_documents",
+            "web_architecture_consents",
+            "web_architecture_consents",
+            "web_architectures",
         ]
         for table in mutable:
             connection.execute(

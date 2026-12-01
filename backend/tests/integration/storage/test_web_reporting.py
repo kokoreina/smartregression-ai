@@ -5,6 +5,33 @@ from backend.tests.integration.storage.test_web_ai import request as ai_request
 from backend.tests.integration.storage.test_web_runs import body, runs  # noqa: F401
 
 
+def test_trash_hides_saved_runs_invalidates_dashboard_and_recovery_keeps_reports(request):
+    import pytest
+
+    from smartregression.adapters.storage.project_store import PostgresProjectStore
+    from smartregression.adapters.storage.web_reporting import PostgresWebReporting
+    from smartregression.application.auth import AuthFailure
+    from smartregression.application.projects import ProjectService
+    from smartregression.application.web_reporting import normalize_filter
+
+    service, user, _, project, *_ = request.getfixturevalue("runs")
+    run, _ = service.create(user, project, body())
+    service.execute(user, project, str(run.id))
+    before = service.store.report(user, project, str(run.id))
+    reporting = PostgresWebReporting(service.store.engine)
+    dashboard = reporting.dashboard(user, normalize_filter(None, None, None, None, "UTC"))
+    projects = ProjectService(PostgresProjectStore(service.store.engine), lambda url: None)
+    projects.delete(user, project, 1)
+    with pytest.raises(AuthFailure, match="project_not_found"):
+        service.store.report(user, project, str(run.id))
+    with pytest.raises(AuthFailure, match="report_view_not_found"):
+        reporting.read(user, str(dashboard.snapshot_id))
+    after = reporting.dashboard(user, normalize_filter(None, None, None, None, "UTC"))
+    assert after.total_runs == 0
+    projects.recover(user, project, 2)
+    assert service.store.report(user, project, str(run.id)) == before
+
+
 def test_frozen_usage_distinguishes_null_zero_and_known_amounts(request):
     from sqlalchemy import text
 

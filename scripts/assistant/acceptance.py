@@ -48,9 +48,7 @@ def main():
     )
     env = web_environment()
     key_file = env.get("SMARTREGRESSION_GEMINI_ENV_FILE")
-    credential = GeminiCredential.from_environment(
-        credential_environment(Path(key_file) if key_file else None)
-    )
+    GeminiCredential.from_environment(credential_environment(Path(key_file) if key_file else None))
     context = json.loads((ROOT / "var/auth/local-context.json").read_text())
     info = json.loads(
         subprocess.check_output(["docker", "inspect", context["container_id"]], timeout=15)
@@ -70,15 +68,10 @@ def main():
             from unittest.mock import patch
 
             from smartregression.adapters.llm.repository_summary import GeminiRepositoryNarrator
-            from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
             def record_diagnostic(value):
-                result = dict(value)
-                result["message"] = result["message"].replace(credential.api_key, "[REDACTED]")[
-                    :1000
-                ]
-                if contains_recognized_secret(result["message"]):
-                    result["message"] = "[REDACTED]"
+                # Persist only bounded diagnostics, never raw provider messages/prompts.
+                result = {key: value.get(key) for key in ("type", "http_status", "code")}
                 directory.mkdir(parents=True, exist_ok=True)
                 index = (
                     len(list(directory.glob(f"diagnostic-attempt-{options.attempt}-event-*.json")))

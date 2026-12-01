@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from smartregression.api.project_dependencies import product_csrf, verified_owner
 from smartregression.application.auth import AuthFailure, User
@@ -39,10 +39,11 @@ def project_router() -> APIRouter:
         projects: Service,
         search: str = Query("", max_length=120),
         archived: bool = False,
+        deleted: bool = False,
         cursor: str | None = Query(None, max_length=256),
         limit: int = Query(25, ge=1, le=100),
     ):
-        return projects.list(user.id, search, archived, cursor, limit)
+        return projects.list(user.id, search, archived, cursor, limit, deleted)
 
     @router.post("", response_model=Project, status_code=201, dependencies=[Depends(product_csrf)])
     def create(body: ProjectCreate, user: Owner, projects: Service):
@@ -55,6 +56,17 @@ def project_router() -> APIRouter:
     @router.patch("/{project_id}", response_model=Project, dependencies=[Depends(product_csrf)])
     def update(project_id: UUID, body: ProjectUpdate, user: Owner, projects: Service):
         return projects.update(user.id, str(project_id), body)
+
+    @router.delete("/{project_id}", status_code=204, dependencies=[Depends(product_csrf)])
+    def delete(project_id: UUID, body: ProjectVersion, user: Owner, projects: Service):
+        projects.delete(user.id, str(project_id), body.version)
+        return Response(status_code=204)
+
+    @router.post(
+        "/{project_id}/recover", response_model=Project, dependencies=[Depends(product_csrf)]
+    )
+    def recover(project_id: UUID, body: ProjectVersion, user: Owner, projects: Service):
+        return projects.recover(user.id, str(project_id), body.version)
 
     @router.post(
         "/{project_id}/archive", response_model=Project, dependencies=[Depends(product_csrf)]

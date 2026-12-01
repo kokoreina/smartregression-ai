@@ -11,8 +11,8 @@ def add_web_ai_tables(metadata):
         sa.Column("id", sa.Text, primary_key=True),
         sa.Column("max_calls", sa.Integer, nullable=False),
         sa.Column("cap_micro_usd", sa.Integer, nullable=False),
-        sa.CheckConstraint("max_calls BETWEEN 1 AND 10"),
-        sa.CheckConstraint("cap_micro_usd BETWEEN 1 AND 200000"),
+        sa.CheckConstraint("max_calls BETWEEN 1 AND 1000"),
+        sa.CheckConstraint("cap_micro_usd BETWEEN 1 AND 20000000"),
     )
     sa.Table(
         "web_ai_grants",
@@ -33,8 +33,8 @@ def add_web_ai_tables(metadata):
         ),
         sa.Column("max_calls", sa.Integer, nullable=False),
         sa.Column("cap_micro_usd", sa.Integer, nullable=False),
-        sa.CheckConstraint("max_calls BETWEEN 1 AND 10"),
-        sa.CheckConstraint("cap_micro_usd BETWEEN 1 AND 200000"),
+        sa.CheckConstraint("max_calls BETWEEN 1 AND 1000"),
+        sa.CheckConstraint("cap_micro_usd BETWEEN 1 AND 20000000"),
     )
     requests = sa.Table(
         "web_ai_requests",
@@ -103,14 +103,14 @@ def add_web_ai_tables(metadata):
         sa.CheckConstraint("input_digest ~ '^[0-9a-f]{64}$'"),
         sa.CheckConstraint(
             "action IN ('commit','hypothesis','reading_guide','search','file','folder',"
-            "'overview','chat','changes')",
+            "'overview','chat','changes','architecture')",
             name="ck_web_ai_assistant_actions",
         ),
         sa.CheckConstraint("status IN ('queued','running','completed','failed')"),
         sa.CheckConstraint("reservation_micro_usd BETWEEN 1 AND 20000"),
         sa.CheckConstraint("actual_micro_usd BETWEEN 0 AND reservation_micro_usd"),
-        sa.CheckConstraint("campaign_call BETWEEN 1 AND 10"),
-        sa.CheckConstraint("batch BETWEEN 1 AND 2"),
+        sa.CheckConstraint("campaign_call BETWEEN 1 AND 1000"),
+        sa.CheckConstraint("batch BETWEEN 1 AND 200"),
         sa.CheckConstraint(
             "(status IN ('queued','running') AND finished_at IS NULL AND "
             "result IS NULL) OR (status IN ('completed','failed') AND fin"

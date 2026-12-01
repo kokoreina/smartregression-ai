@@ -28,7 +28,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.impact.dependency_graph import build_dependency_graph
 
 PARSER_CONFIG = hashlib.sha256(
-    b"explorer-python-lexical-reexports-diagnostics-v3-js-ts0261-grammar0250"
+    b"explorer-python-lexical-reexports-diagnostics-v5-selected-web-docs-js-ts0261-grammar0250"
     + "|".join(sorted(BUILTINS | STDLIB)).encode()
 ).hexdigest()
 
@@ -68,6 +68,8 @@ def build_graph(
     *,
     overlay_identity: tuple[str, str] | None = None,
     known_paths: Iterable[str] = (),
+    parsed_files: Mapping[str, ParsedFile] | None = None,
+    file_relations_only: bool = False,
 ) -> ExplorerGraph:
     if not repository_id or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("invalid_snapshot_identity")
@@ -87,7 +89,11 @@ def build_graph(
             unsupported.append(path)
             continue
         try:
-            facts = parse_python(source) if path.endswith(".py") else parse_javascript(source)
+            facts = (
+                parsed_files[path]
+                if parsed_files is not None and path in parsed_files
+                else (parse_python(source) if path.endswith(".py") else parse_javascript(source))
+            )
         except ValueError, RecursionError, UnicodeError:
             facts = ParsedFile(syntax_error=True)
         if facts.syntax_error:
@@ -175,6 +181,8 @@ def build_graph(
         if previous:
             edge(previous, file_nodes[path], "contains", evidence(path))
     for path, facts in parsed.items():
+        if file_relations_only:
+            continue
         if facts.syntax_error:
             continue
         names = defaultdict(list)
@@ -278,6 +286,8 @@ def build_graph(
     for path, facts in parsed.items():
         if time.monotonic() > deadline:
             raise ValueError("graph_timeout")
+        if file_relations_only:
+            continue
         if facts.syntax_error:
             continue
         for call in facts.calls:

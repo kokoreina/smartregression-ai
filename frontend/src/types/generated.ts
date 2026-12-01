@@ -188,6 +188,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chatbot/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guide */
+        get: operations["guide_api_v1_chatbot_guide_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/github/webhook": {
         parameters: {
             query?: never;
@@ -234,7 +251,8 @@ export interface paths {
         get: operations["detail_api_v1_projects__project_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_projects__project_id__delete"];
         options?: never;
         head?: never;
         /** Update */
@@ -250,6 +268,313 @@ export interface paths {
         };
         /** Activity */
         get: operations["activity_api_v1_projects__project_id__activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_api_v1_projects__project_id__analysis_jobs_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_projects__project_id__analysis_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__analysis_jobs__identity__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Impact Result */
+        get: operations["impact_result_api_v1_projects__project_id__analysis_jobs__identity__impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/analysis-jobs/{identity}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_api_v1_projects__project_id__analysis_jobs__identity__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Architecture */
+        get: operations["architecture_api_v1_projects__project_id__architecture_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/context-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_projects__project_id__architecture_context_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_projects__project_id__architecture_generations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/generations/{identity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generation */
+        get: operations["generation_api_v1_projects__project_id__architecture_generations__identity__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source */
+        get: operations["source_api_v1_projects__project_id__architecture_source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_api_v1_projects__project_id__architecture_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/context-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Context */
+        post: operations["context_api_v1_projects__project_id__architecture_system_context_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_projects__project_id__architecture_system_generations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inventory */
+        get: operations["inventory_api_v1_projects__project_id__architecture_system_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare */
+        post: operations["prepare_api_v1_projects__project_id__architecture_system_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/jobs/{identity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job */
+        get: operations["job_api_v1_projects__project_id__architecture_system_jobs__identity__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/jobs/{identity}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_api_v1_projects__project_id__architecture_system_jobs__identity__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Render */
+        get: operations["render_api_v1_projects__project_id__architecture_system_render_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/architecture/system/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source */
+        get: operations["source_api_v1_projects__project_id__architecture_system_source_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -466,6 +791,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/diagrams/{commit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build */
+        post: operations["build_api_v1_projects__project_id__diagrams__commit__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/diagrams/{commit}/state/{mode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State */
+        get: operations["state_api_v1_projects__project_id__diagrams__commit__state__mode__get"];
+        /** Save State */
+        put: operations["save_state_api_v1_projects__project_id__diagrams__commit__state__mode__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/graph-comparisons": {
         parameters: {
             query?: never;
@@ -518,6 +878,23 @@ export interface paths {
         patch: operations["update_api_v1_projects__project_id__notes__note_id__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recover */
+        post: operations["recover_api_v1_projects__project_id__recover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/repository": {
         parameters: {
             query?: never;
@@ -527,6 +904,57 @@ export interface paths {
         };
         /** Repository */
         get: operations["repository_api_v1_projects__project_id__repository_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/repository-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v1_projects__project_id__repository_sync_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/repository-sync/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check */
+        post: operations["check_api_v1_projects__project_id__repository_sync_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/repository/commits/{commit}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Commit */
+        get: operations["commit_api_v1_projects__project_id__repository_commits__commit__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1172,7 +1600,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "commit" | "hypothesis" | "reading_guide" | "search" | "file" | "folder" | "overview" | "chat" | "changes";
+            action: "commit" | "hypothesis" | "reading_guide" | "search" | "file" | "folder" | "overview" | "chat" | "changes" | "architecture";
             /** Context Hash */
             context_hash?: string | null;
             /**
@@ -1213,6 +1641,18 @@ export interface components {
         };
         /** AiQuota */
         AiQuota: {
+            /**
+             * Available Calls
+             * @default 0
+             */
+            available_calls?: number;
+            /** Blocked Reason */
+            blocked_reason?: "ai_quota_exhausted" | null;
+            /**
+             * Can Request
+             * @default false
+             */
+            can_request?: boolean;
             /** Cap Micro Usd */
             cap_micro_usd: number;
             /** Granted Calls */
@@ -1311,6 +1751,161 @@ export interface components {
             retrieval: components["schemas"]["StageResult_RetrievalPayload_"];
             review_ordering: components["schemas"]["StageResult_ReviewPayload_"];
             snapshots: components["schemas"]["StageResult_SnapshotPayload_"];
+        };
+        /** ArchitectureArtifact */
+        ArchitectureArtifact: {
+            /**
+             * Artifact Kind
+             * @default semantic_architecture
+             * @constant
+             */
+            artifact_kind?: "semantic_architecture";
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /** Created At */
+            created_at: string;
+            diagram: components["schemas"]["DiagramDocument"];
+            /** Evidence */
+            evidence: components["schemas"]["GraphEvidence"][];
+            meaning: components["schemas"]["ArchitectureMeaning"];
+            /** Model */
+            model?: string | null;
+            /**
+             * Origin
+             * @default static
+             * @enum {string}
+             */
+            origin?: "static" | "gemini";
+            /** Repository Url */
+            repository_url: string;
+            /**
+             * Schema Version
+             * @default 2.0.0
+             * @constant
+             */
+            schema_version?: "2.0.0";
+            /** Usage */
+            usage?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** ArchitectureComponent */
+        ArchitectureComponent: {
+            /**
+             * Basis
+             * @default documented
+             * @enum {string}
+             */
+            basis?: "source" | "documented";
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "user" | "frontend" | "backend" | "library" | "tool" | "catalog" | "data" | "external" | "workflow" | "documentation";
+            /** Label */
+            label: string;
+            /** Role */
+            role: string;
+        };
+        /** ArchitectureConnection */
+        ArchitectureConnection: {
+            /**
+             * Basis
+             * @default documented
+             * @enum {string}
+             */
+            basis?: "source" | "documented";
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** ArchitectureExcerpt */
+        ArchitectureExcerpt: {
+            /** Content */
+            content: string;
+            evidence: components["schemas"]["GraphEvidence"];
+        };
+        /** ArchitectureGenerate */
+        ArchitectureGenerate: {
+            /**
+             * Allow Excerpt Egress
+             * @default false
+             */
+            allow_excerpt_egress?: boolean;
+            /**
+             * Allow Metadata Egress
+             * @default false
+             */
+            allow_metadata_egress?: boolean;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** ArchitectureMeaning */
+        ArchitectureMeaning: {
+            /** Components */
+            components: components["schemas"]["ArchitectureComponent"][];
+            /** Connections */
+            connections: components["schemas"]["ArchitectureConnection"][];
+            /** Introduction */
+            introduction: string;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Project Type
+             * @enum {string}
+             */
+            project_type: "web" | "library" | "cli" | "toolkit" | "documentation" | "mixed" | "unknown";
+            /** Walkthrough */
+            walkthrough?: string[];
+        };
+        /** ArchitecturePreview */
+        ArchitecturePreview: {
+            /** Bytes */
+            bytes: number;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /** Excerpts */
+            excerpts: components["schemas"]["ArchitectureExcerpt"][];
+            /** Limitations */
+            limitations: string[];
+        };
+        /** ArchitectureView */
+        ArchitectureView: {
+            active_job?: components["schemas"]["RepositoryJob"] | null;
+            artifact?: components["schemas"]["ArchitectureArtifact"] | null;
+            /** Current Commit */
+            current_commit?: string | null;
+            /**
+             * Default Branch
+             * @default
+             */
+            default_branch?: string;
+            /** Notice */
+            notice?: string | null;
+            /**
+             * Update Available
+             * @default false
+             */
+            update_available?: boolean;
         };
         /** AssistanceAiRequest */
         AssistanceAiRequest: {
@@ -1560,6 +2155,23 @@ export interface components {
              */
             symbol?: string | null;
         };
+        /** ChatbotGuide */
+        ChatbotGuide: {
+            /** Introduction */
+            introduction: string;
+            /** Limitations */
+            limitations: string[];
+            /** Model */
+            model: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Topics */
+            topics: components["schemas"]["HelpTopic"][];
+        };
         /** ClassifiedReference */
         ClassifiedReference: {
             /**
@@ -1581,6 +2193,43 @@ export interface components {
             path: string;
             /** Reference */
             reference: string;
+        };
+        /** CommitChange */
+        CommitChange: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "modified" | "deleted";
+            /** Path */
+            path: string;
+        };
+        /** CommitImpact */
+        CommitImpact: {
+            /** Base */
+            base: string | null;
+            /** Changes */
+            changes: components["schemas"]["CommitChange"][];
+            diagram: components["schemas"]["DiagramDocument"];
+            /** Evidence */
+            evidence: components["schemas"]["GraphEvidence"][];
+            /** First Parent */
+            first_parent: boolean;
+            impact: components["schemas"]["ImpactSummary"];
+            /** Limitations */
+            limitations: string[];
+            /** Merge Commit */
+            merge_commit: boolean;
+            /** Repository Url */
+            repository_url: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Target */
+            target: string;
         };
         /** CommitPair */
         CommitPair: {
@@ -1709,6 +2358,258 @@ export interface components {
              * @default UTC
              */
             timezone?: string;
+        };
+        /** DiagramCamera */
+        DiagramCamera: {
+            /**
+             * X
+             * @default 0
+             */
+            x?: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y?: number;
+            /**
+             * Zoom
+             * @default 1
+             */
+            zoom?: number;
+        };
+        /** DiagramDocument */
+        DiagramDocument: {
+            /** Commit */
+            commit: string;
+            /** Config Digest */
+            config_digest: string;
+            coverage?: components["schemas"]["GraphCoverage"] | null;
+            /** Edges */
+            edges: components["schemas"]["DiagramEdge"][];
+            /**
+             * Flow Kind
+             * @enum {string}
+             */
+            flow_kind: "containment" | "module_dependencies" | "static_calls" | "architecture";
+            /**
+             * Layout Engine
+             * @default pending
+             * @enum {string}
+             */
+            layout_engine?: "pending" | "archify" | "simple";
+            /**
+             * Layout Version
+             * @default archify-fe63737a/2
+             */
+            layout_version?: string;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "structure" | "architecture" | "dependencies";
+            /** Nodes */
+            nodes: components["schemas"]["DiagramNode"][];
+            /** Repository Url */
+            repository_url: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+            /** Steps */
+            steps?: components["schemas"]["DiagramStep"][];
+            /** Title */
+            title: string;
+            /** Total Edges */
+            total_edges: number;
+            /** Total Nodes */
+            total_nodes: number;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated?: boolean;
+            view_query?: components["schemas"]["DiagramQuery"] | null;
+        };
+        /** DiagramEdge */
+        DiagramEdge: {
+            /** Evidence */
+            evidence?: components["schemas"]["GraphEvidence"][];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "contains" | "imports" | "calls" | "interaction";
+            /** Label */
+            label?: string | null;
+            /** Label At */
+            label_at?: [
+                number,
+                number
+            ] | null;
+            /** Points */
+            points?: [
+                number,
+                number
+            ][];
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /**
+             * Weight
+             * @default 1
+             */
+            weight?: number;
+        };
+        /** DiagramNode */
+        DiagramNode: {
+            /** Component Type */
+            component_type?: string | null;
+            /** Evidence */
+            evidence?: components["schemas"]["GraphEvidence"][];
+            /**
+             * Height
+             * @default 72
+             */
+            height?: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "repository" | "directory" | "file" | "symlink" | "submodule" | "module" | "function" | "class" | "method" | "component";
+            /** Label */
+            label: string;
+            /**
+             * Member Count
+             * @default 0
+             */
+            member_count?: number;
+            /** Members */
+            members?: string[];
+            /** Parent */
+            parent?: string | null;
+            /** Path */
+            path: string;
+            /** Role */
+            role?: string | null;
+            /**
+             * Width
+             * @default 200
+             */
+            width?: number;
+            /**
+             * X
+             * @default 0
+             */
+            x?: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y?: number;
+        };
+        /** DiagramQuery */
+        DiagramQuery: {
+            /**
+             * Depth
+             * @default 2
+             */
+            depth?: number;
+            /**
+             * Direction
+             * @default both
+             * @enum {string}
+             */
+            direction?: "both" | "dependencies" | "dependents";
+            /** Expanded */
+            expanded?: string[];
+            /**
+             * Focus
+             * @default
+             */
+            focus?: string;
+            /**
+             * Mode
+             * @default structure
+             * @enum {string}
+             */
+            mode?: "structure" | "architecture" | "dependencies";
+            /**
+             * Orientation
+             * @default down
+             * @enum {string}
+             */
+            orientation?: "down" | "right";
+            /**
+             * Relation
+             * @default imports
+             * @enum {string}
+             */
+            relation?: "imports" | "calls";
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+            /**
+             * Search
+             * @default
+             */
+            search?: string;
+        };
+        /** DiagramState */
+        DiagramState: {
+            camera?: components["schemas"]["DiagramCamera"] | null;
+            query: components["schemas"]["DiagramQuery"];
+            /**
+             * Selected
+             * @default
+             */
+            selected?: string;
+            /**
+             * Version
+             * @default 0
+             */
+            version?: number;
+        };
+        /** DiagramStateInput */
+        DiagramStateInput: {
+            camera?: components["schemas"]["DiagramCamera"] | null;
+            query: components["schemas"]["DiagramQuery"];
+            /**
+             * Selected
+             * @default
+             */
+            selected?: string;
+            /**
+             * Version
+             * @default 0
+             */
+            version?: number;
+        };
+        /** DiagramStep */
+        DiagramStep: {
+            /** Description */
+            description: string;
+            /** Edge Ids */
+            edge_ids: string[];
+            /** Node Ids */
+            node_ids: string[];
+            /** Title */
+            title: string;
         };
         /** DurableRunExport */
         DurableRunExport: {
@@ -2129,6 +3030,17 @@ export interface components {
              */
             status?: "ok";
         };
+        /** HelpTopic */
+        HelpTopic: {
+            /** Id */
+            id: string;
+            /** Route */
+            route: string;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
         /** Hotspots */
         Hotspots: {
             /** Cross Module Edges */
@@ -2319,6 +3231,28 @@ export interface components {
              */
             use_llm?: boolean;
         };
+        /** MetadataCheck */
+        MetadataCheck: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+        };
         /** NarrativeEvidence */
         NarrativeEvidence: {
             /**
@@ -2508,6 +3442,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Deleted
+             * @default false
+             */
+            deleted?: boolean;
             /** Description */
             description: string;
             /**
@@ -2515,6 +3454,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Repository Locked
+             * @default false
+             */
+            repository_locked?: boolean;
             /** Repository Url */
             repository_url: string;
             /**
@@ -2559,6 +3503,8 @@ export interface components {
              * @default
              */
             description?: string;
+            /** Repository Url */
+            repository_url?: string | null;
             /** Title */
             title: string;
             /** Version */
@@ -2813,6 +3759,8 @@ export interface components {
             date: string;
             /** Message */
             message: string;
+            /** Parents */
+            parents?: string[];
             /** Sha */
             sha: string;
         };
@@ -2833,6 +3781,75 @@ export interface components {
             explanation: string;
             /** Path */
             path: string;
+        };
+        /** RepositoryJob */
+        RepositoryJob: {
+            /** Base */
+            base: string | null;
+            /** Commit */
+            commit: string;
+            /** Created At */
+            created_at?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "index" | "changes";
+            /** Phase */
+            phase: string;
+            /**
+             * Processed
+             * @default 0
+             */
+            processed?: number;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "reading" | "parsing" | "summarizing" | "completed" | "partial" | "interrupted" | "failed";
+            /**
+             * Total
+             * @default 0
+             */
+            total?: number;
+        };
+        /** RepositoryJobInput */
+        RepositoryJobInput: {
+            /** Base */
+            base?: string | null;
+            /** Commit */
+            commit?: string | null;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Operation
+             * @default index
+             * @enum {string}
+             */
+            operation?: "index" | "changes";
+        };
+        /** RepositoryJobPage */
+        RepositoryJobPage: {
+            /** Items */
+            items: components["schemas"]["RepositoryJob"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
         };
         /** RepositoryLookup */
         RepositoryLookup: {
@@ -2880,6 +3897,50 @@ export interface components {
              */
             schema_version?: "1.0.0";
         };
+        /** RepositorySyncStatus */
+        RepositorySyncStatus: {
+            /**
+             * Automatic
+             * @default false
+             */
+            automatic?: boolean;
+            /**
+             * Cache Status
+             * @default empty
+             * @enum {string}
+             */
+            cache_status?: "empty" | "fresh" | "stale";
+            check?: components["schemas"]["MetadataCheck"] | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Last Checked At */
+            last_checked_at?: string | null;
+            /** Last Success At */
+            last_success_at?: string | null;
+            /** Next Check At */
+            next_check_at?: string | null;
+            /**
+             * Paused
+             * @default false
+             */
+            paused?: boolean;
+            /** Prepared Commit */
+            prepared_commit?: string | null;
+            read_job?: components["schemas"]["RepositoryJob"] | null;
+            repository?: components["schemas"]["RepositoryOverview"] | null;
+            /** Retry At */
+            retry_at?: string | null;
+            /**
+             * Token Configured
+             * @default false
+             */
+            token_configured?: boolean;
+            /**
+             * Worker Available
+             * @default false
+             */
+            worker_available?: boolean;
+        };
         /** RepositoryTree */
         RepositoryTree: {
             /** Commit */
@@ -2899,6 +3960,10 @@ export interface components {
         };
         /** RepositoryTreeEntry */
         RepositoryTreeEntry: {
+            /** Blob Sha */
+            blob_sha?: string | null;
+            /** Git Mode */
+            git_mode?: ("040000" | "100644" | "100755" | "120000" | "160000") | null;
             /**
              * Kind
              * @enum {string}
@@ -3700,6 +4765,456 @@ export interface components {
              * @enum {string}
              */
             status: "not_implemented" | "not_run" | "completed" | "partial" | "failed";
+        };
+        /** SystemArchitectureView */
+        SystemArchitectureView: {
+            /**
+             * Analyzer Version
+             * @default
+             */
+            analyzer_version?: string;
+            /** Current Commit */
+            current_commit?: string | null;
+            /**
+             * Default Branch
+             * @default
+             */
+            default_branch?: string;
+            document?: components["schemas"]["SystemDocument"] | null;
+            job?: components["schemas"]["SystemJob"] | null;
+            /**
+             * Update Available
+             * @default false
+             */
+            update_available?: boolean;
+        };
+        /** SystemComponent */
+        SystemComponent: {
+            /**
+             * Assessment
+             * @default observed
+             * @enum {string}
+             */
+            assessment?: "observed" | "documented" | "inferred";
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "source" | "configuration" | "documentation";
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "frontend" | "backend" | "database" | "security" | "external" | "infrastructure" | "worker" | "messaging" | "library" | "tooling" | "mobile" | "cli" | "pipeline" | "documentation" | "other";
+            /**
+             * Environment
+             * @default application
+             */
+            environment?: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Group Id */
+            group_id: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Role */
+            role: string;
+            /**
+             * Subsystem Id
+             * @default
+             */
+            subsystem_id?: string;
+            /** Technology */
+            technology: string;
+            /**
+             * Unit Kind
+             * @default logical
+             * @enum {string}
+             */
+            unit_kind?: "application" | "package" | "logical" | "resource" | "external";
+        };
+        /** SystemContext */
+        SystemContext: {
+            /** Bytes */
+            bytes: number;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /**
+             * Expires At
+             * @default
+             */
+            expires_at?: string;
+            /** Files */
+            files?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Generation Limit
+             * @default 10
+             */
+            generation_limit?: number;
+            /** Limitations */
+            limitations: string[];
+            /** Packets */
+            packets: components["schemas"]["SystemExcerpt"][][];
+            /**
+             * Preview Id
+             * @default
+             */
+            preview_id?: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+        };
+        /** SystemCoverage */
+        SystemCoverage: {
+            /**
+             * Ast Files
+             * @default 0
+             */
+            ast_files?: number;
+            /** Eligible Files */
+            eligible_files: number;
+            /** Indexed Files */
+            indexed_files: number;
+            /**
+             * Inventory Complete
+             * @default true
+             */
+            inventory_complete?: boolean;
+            /** Inventory Entries */
+            inventory_entries: number;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Partial
+             * @default false
+             */
+            partial?: boolean;
+            /** Read Files */
+            read_files?: number | null;
+            /** Skipped */
+            skipped?: {
+                [key: string]: number;
+            };
+            /** Unresolved */
+            unresolved?: string[];
+            /** Unsupported Files */
+            unsupported_files?: string[];
+        };
+        /** SystemDocument */
+        SystemDocument: {
+            /**
+             * Ai Complete
+             * @default true
+             */
+            ai_complete?: boolean;
+            /**
+             * Analyzer Version
+             * @default
+             */
+            analyzer_version?: string;
+            /**
+             * Artifact Kind
+             * @default system_architecture
+             * @constant
+             */
+            artifact_kind?: "system_architecture";
+            /** Commit */
+            commit: string;
+            /** Components */
+            components: components["schemas"]["SystemComponent"][];
+            /**
+             * Context Hash
+             * @default
+             */
+            context_hash?: string;
+            coverage: components["schemas"]["SystemCoverage"];
+            /**
+             * Created At
+             * @default
+             */
+            created_at?: string;
+            /** Evidence */
+            evidence: components["schemas"]["GraphEvidence"][];
+            /** Flows */
+            flows: components["schemas"]["SystemFlow"][];
+            /** Groups */
+            groups: components["schemas"]["SystemGroup"][];
+            /** Introduction */
+            introduction: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model?: string | null;
+            /**
+             * Origin
+             * @default static
+             * @enum {string}
+             */
+            origin?: "static" | "gemini";
+            /**
+             * Profile
+             * @default system-architecture/1
+             */
+            profile?: string;
+            /**
+             * Readiness
+             * @default analysis
+             * @enum {string}
+             */
+            readiness?: "inventory" | "analysis";
+            /** Relationships */
+            relationships: components["schemas"]["SystemRelationship"][];
+            /** Repository Url */
+            repository_url: string;
+            /**
+             * Revision
+             * @default
+             */
+            revision?: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @enum {string}
+             */
+            schema_version?: "1.0.0" | "2.0.0";
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+            /** Source Paths */
+            source_paths?: string[];
+            /** Subsystems */
+            subsystems?: components["schemas"]["SystemSubsystem"][];
+            /** Title */
+            title: string;
+            /** Views */
+            views: components["schemas"]["SystemView"][];
+        };
+        /** SystemExcerpt */
+        SystemExcerpt: {
+            /** Content */
+            content: string;
+            evidence: components["schemas"]["GraphEvidence"];
+        };
+        /** SystemFlow */
+        SystemFlow: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Relationship Ids */
+            relationship_ids: string[];
+        };
+        /** SystemGenerate */
+        SystemGenerate: {
+            /**
+             * Allow Excerpt Egress
+             * @default false
+             */
+            allow_excerpt_egress?: boolean;
+            /**
+             * Allow Metadata Egress
+             * @default false
+             */
+            allow_metadata_egress?: boolean;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Preview Id
+             * @default
+             */
+            preview_id?: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+        };
+        /** SystemGroup */
+        SystemGroup: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "frontend" | "backend" | "database" | "security" | "external" | "infrastructure" | "worker" | "messaging" | "library" | "tooling" | "mobile" | "cli" | "pipeline" | "documentation" | "other";
+            /** Component Ids */
+            component_ids: string[];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** SystemInventory */
+        SystemInventory: {
+            /** Commit */
+            commit: string;
+            /** Complete */
+            complete: boolean;
+            /** Entries */
+            entries: {
+                [key: string]: unknown;
+            }[];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Scope */
+            scope: string;
+        };
+        /** SystemJob */
+        SystemJob: {
+            /** Commit */
+            commit: string;
+            /** Created At */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Phase */
+            phase: string;
+            /** Processed */
+            processed: number;
+            /**
+             * Profile
+             * @default system-architecture/1
+             */
+            profile?: string;
+            /** Progress */
+            progress?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "partial" | "interrupted" | "failed";
+            /** Total */
+            total: number;
+        };
+        /** SystemJobInput */
+        SystemJobInput: {
+            /** Commit */
+            commit?: string | null;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Operation
+             * @default overview
+             * @enum {string}
+             */
+            operation?: "overview" | "subsystem";
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+        };
+        /** SystemPreviewRequest */
+        SystemPreviewRequest: {
+            /** Commit */
+            commit: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope?: string;
+        };
+        /** SystemRelationship */
+        SystemRelationship: {
+            /**
+             * Assessment
+             * @default observed
+             * @enum {string}
+             */
+            assessment?: "observed" | "documented" | "inferred";
+            /**
+             * Condition
+             * @default
+             */
+            condition?: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "request" | "storage" | "integration" | "authorization" | "deployment" | "configuration" | "message";
+            /** Label */
+            label: string;
+            /**
+             * Protocol
+             * @default
+             */
+            protocol?: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** SystemRender */
+        SystemRender: {
+            /** Components */
+            components: number;
+            /** Html */
+            html: string;
+            /** Nonce */
+            nonce: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** SystemSubsystem */
+        SystemSubsystem: {
+            /** Component Ids */
+            component_ids?: string[];
+            /** Ecosystem */
+            ecosystem: string;
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Project Types */
+            project_types?: string[];
+        };
+        /** SystemView */
+        SystemView: {
+            /** Component Ids */
+            component_ids: string[];
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Relationship Ids */
+            relationship_ids: string[];
         };
         /** TestDecision */
         TestDecision: {
@@ -4885,6 +6400,26 @@ export interface operations {
             };
         };
     };
+    guide_api_v1_chatbot_guide_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatbotGuide"];
+                };
+            };
+        };
+    };
     webhook_api_v1_github_webhook_post: {
         parameters: {
             query?: never;
@@ -4910,6 +6445,7 @@ export interface operations {
             query?: {
                 search?: string;
                 archived?: boolean;
+                deleted?: boolean;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -5003,6 +6539,39 @@ export interface operations {
             };
         };
     };
+    delete_api_v1_projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_api_v1_projects__project_id__patch: {
         parameters: {
             query?: never;
@@ -5059,6 +6628,655 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_api_v1_projects__project_id__analysis_jobs_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryJobPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_api_v1_projects__project_id__analysis_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryJobInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__analysis_jobs__identity__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    impact_result_api_v1_projects__project_id__analysis_jobs__identity__impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitImpact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_v1_projects__project_id__analysis_jobs__identity__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    architecture_api_v1_projects__project_id__architecture_get: {
+        parameters: {
+            query?: {
+                commit?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchitectureView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_projects__project_id__architecture_context_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchitecturePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_projects__project_id__architecture_generations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchitectureGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generation_api_v1_projects__project_id__architecture_generations__identity__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_api_v1_projects__project_id__architecture_source_get: {
+        parameters: {
+            query: {
+                commit: string;
+                path: string;
+                start?: number;
+                end?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceRange"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_api_v1_projects__project_id__architecture_system_get: {
+        parameters: {
+            query?: {
+                commit?: string | null;
+                scope?: string;
+                revision?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemArchitectureView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    context_api_v1_projects__project_id__architecture_system_context_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_projects__project_id__architecture_system_generations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inventory_api_v1_projects__project_id__architecture_system_inventory_get: {
+        parameters: {
+            query: {
+                commit: string;
+                scope?: string;
+                cursor?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInventory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_api_v1_projects__project_id__architecture_system_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemJobInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_api_v1_projects__project_id__architecture_system_jobs__identity__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_v1_projects__project_id__architecture_system_jobs__identity__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    render_api_v1_projects__project_id__architecture_system_render_get: {
+        parameters: {
+            query: {
+                commit: string;
+                view?: string;
+                group?: string | null;
+                scope?: string;
+                revision?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemRender"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_api_v1_projects__project_id__architecture_system_source_get: {
+        parameters: {
+            query: {
+                commit: string;
+                path: string;
+                start?: number;
+                end?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceRange"];
                 };
             };
             /** @description Validation Error */
@@ -5598,6 +7816,112 @@ export interface operations {
             };
         };
     };
+    build_api_v1_projects__project_id__diagrams__commit__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    state_api_v1_projects__project_id__diagrams__commit__state__mode__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+                mode: "structure" | "architecture" | "dependencies";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramState"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_state_api_v1_projects__project_id__diagrams__commit__state__mode__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+                mode: "structure" | "architecture" | "dependencies";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagramStateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagramState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     versions_api_v1_projects__project_id__graph_comparisons_post: {
         parameters: {
             query?: never;
@@ -5739,6 +8063,41 @@ export interface operations {
             };
         };
     };
+    recover_api_v1_projects__project_id__recover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectVersion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     repository_api_v1_projects__project_id__repository_get: {
         parameters: {
             query?: never;
@@ -5757,6 +8116,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepositoryOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_api_v1_projects__project_id__repository_sync_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySyncStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_api_v1_projects__project_id__repository_sync_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySyncStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_api_v1_projects__project_id__repository_commits__commit__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryCommit"];
                 };
             };
             /** @description Validation Error */

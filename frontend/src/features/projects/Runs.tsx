@@ -6,6 +6,7 @@ import { FormNotice } from '../auth/AuthViews'
 import { RepositoryResult } from '../repositories/RepositoryAnalysis'
 import { analysisValue } from '../repositories/repositoryClient'
 import { RunAi } from './RunAi'
+import { CommitPicker } from '../explorer/diagrams/CommitPicker'
 
 type Run = components['schemas']['WebRun']
 type Page = components['schemas']['RunPage']
@@ -21,6 +22,8 @@ async function download(saved: Saved) {
 }
 
 export function ProjectRuns({ projectId, archived }: { projectId: string; archived: boolean }) {
+  const [repositoryJobs, setRepositoryJobs] = useState<components['schemas']['RepositoryJob'][]>([])
+  const [jobCursor, setJobCursor] = useState<string | null>(null)
   const [runs, setRuns] = useState<Run[]>([])
   const [base, setBase] = useState('')
   const [target, setTarget] = useState('')
@@ -37,7 +40,10 @@ export function ProjectRuns({ projectId, archived }: { projectId: string; archiv
     async function refresh() {
       try {
         const result = await productRequest<Page>(`/projects/${projectId}/runs`)
+        const prepared = await productRequest<components['schemas']['RepositoryJobPage']>(`/projects/${projectId}/analysis-jobs`)
         if (!cancelled) {
+          setRepositoryJobs(previous => [...prepared.items, ...previous.filter(item => !prepared.items.some(job => job.id === item.id))])
+          if (!initialized.current) setJobCursor(prepared.next_cursor ?? null)
           setRuns(old => [...result.items, ...old.filter(run => !result.items.some(item => item.id === run.id))])
           if (!initialized.current) { setCursor(result.next_cursor ?? null); initialized.current = true }
         }
@@ -53,7 +59,7 @@ export function ProjectRuns({ projectId, archived }: { projectId: string; archiv
     inFlight.current = true; setBusy(true); setError('')
     try {
       const data = await productRequest<Overview>(`/projects/${projectId}/repository`)
-      setOverview(data); setTarget(data.commits[0]?.sha ?? ''); setBase(data.commits[1]?.sha ?? data.commits[0]?.sha ?? '')
+      setOverview(data); setTarget(data.commits[0]?.sha ?? ''); setBase(data.commits[0]?.parents?.[0] ?? '')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Không đọc được GitHub.') }
     finally { inFlight.current = false; setBusy(false) }
   }
@@ -68,9 +74,20 @@ export function ProjectRuns({ projectId, archived }: { projectId: string; archiv
     finally { inFlight.current = false; setBusy(false) }
   }
 
+  async function moreJobs() {
+    if (!jobCursor || inFlight.current) return
+    inFlight.current = true; setBusy(true)
+    try {
+      const result = await productRequest<components['schemas']['RepositoryJobPage']>(`/projects/${projectId}/analysis-jobs?cursor=${encodeURIComponent(jobCursor)}`)
+      setRepositoryJobs(previous => [...previous, ...result.items.filter(item => !previous.some(old => old.id === item.id))]); setJobCursor(result.next_cursor ?? null)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chưa tải được lịch sử.') }
+    finally { inFlight.current = false; setBusy(false) }
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (inFlight.current) return
+    if (!/^[0-9a-f]{40}$/.test(base) || !/^[0-9a-f]{40}$/.test(target) || base === target) { setError('Chọn hai phiên bản khác nhau. Để kiểm tra commit đầu tiên, dùng mục Thay đổi & ảnh hưởng.'); return }
     inFlight.current = true; setBusy(true); setError(''); setNotice('')
     if (!request.current || request.current.base !== base || request.current.target !== target) request.current = { key: crypto.randomUUID(), base, target }
     try {
@@ -81,15 +98,15 @@ export function ProjectRuns({ projectId, archived }: { projectId: string; archiv
     finally { inFlight.current = false; setBusy(false) }
   }
 
-  return <section className="auth-card activity-card"><div className="page-title-row"><h2>Phân tích và lịch sử</h2><button type="button" disabled={busy} onClick={() => void inspect()}>Đọc commit GitHub</button></div>
+  return <section className="auth-card activity-card"><div className="page-title-row"><h2>Phân tích và lịch sử</h2><Link to={`/app/projects/${projectId}?section=explorer&mode=dependencies`}>Xem thay đổi & ảnh hưởng →</Link></div>
+    <section><h3>Kết quả đọc dự án và ảnh hưởng</h3>{repositoryJobs.length === 0 ? <p>Chưa có yêu cầu đọc dự án hoặc phân tích thay đổi được lưu.</p> : <ul>{repositoryJobs.map(job => <li key={job.id}><Link to={`/app/projects/${projectId}?section=explorer&mode=${job.operation === 'changes' ? 'dependencies' : 'structure'}&commit=${job.commit}${job.operation === 'changes' ? `&job=${job.id}${job.base ? `&base=${job.base}` : ''}` : ''}`}>{job.operation === 'changes' ? 'Thay đổi & ảnh hưởng' : 'Đọc dữ liệu dự án'} · {job.commit.slice(0, 10)}</Link><span>{({ queued: 'Đang chờ', reading: 'Đang đọc', parsing: 'Đang phân tích', summarizing: 'Đang tổng hợp', completed: 'Đã hoàn tất', partial: 'Có kết quả một phần', interrupted: 'Bị gián đoạn', failed: 'Chưa hoàn tất' })[job.status]}</span>{job.created_at && <time dateTime={job.created_at}>{new Date(job.created_at).toLocaleString('vi-VN')}</time>}</li>)}</ul>}{jobCursor && <button type="button" disabled={busy} onClick={() => void moreJobs()}>Tải thêm kết quả</button>}</section><h3>Báo cáo phân tích đã lưu</h3>
     {error && <FormNotice error>{error}</FormNotice>}{notice && <FormNotice>{notice}</FormNotice>}
-    {archived ? <p>Dự án đã lưu trữ: bạn vẫn có thể mở báo cáo cũ.</p> : <form className="project-create" onSubmit={submit} aria-busy={busy}>
-      <label htmlFor="run-base">Base SHA</label><input id="run-base" list="project-commits" value={base} onChange={e => { setBase(e.target.value); request.current = null }} pattern="[0-9a-f]{40}" required minLength={40} maxLength={40} disabled={busy} />
-      <label htmlFor="run-target">Target SHA</label><input id="run-target" list="project-commits" value={target} onChange={e => { setTarget(e.target.value); request.current = null }} pattern="[0-9a-f]{40}" required minLength={40} maxLength={40} disabled={busy} />
-      <datalist id="project-commits">{overview?.commits.map(commit => <option value={commit.sha} key={commit.sha}>{commit.message}</option>)}</datalist>
+    {archived ? <p>Dự án đã lưu trữ: bạn vẫn có thể mở báo cáo cũ.</p> : <details><summary>Nâng cao: tạo báo cáo theo định dạng nghiên cứu cũ</summary><p>Dùng mục Thay đổi & ảnh hưởng để kiểm tra một commit. Tùy chọn dưới đây giữ định dạng báo cáo cũ cho đối chiếu.</p><button type="button" disabled={busy} onClick={() => void inspect()}>Tải danh sách phiên bản</button><form className="project-create" onSubmit={submit} aria-busy={busy}>
+      <CommitPicker label="Phiên bản trước" value={base} commits={overview?.commits ?? []} onChange={value => { setBase(value); request.current = null }} disabled={busy} />
+      <CommitPicker label="Phiên bản cần kiểm tra" value={target} commits={overview?.commits ?? []} onChange={value => { setTarget(value); request.current = null }} disabled={busy} />
       <p className="field-hint">Kết quả lưu với SHA đầy đủ. Hiện hỗ trợ phân tích tĩnh Python; chưa chạy regression test.</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Đang tiếp nhận…' : 'Phân tích tĩnh và lưu kết quả'}</button>
-    </form>}
+    </form></details>}
     {runs.length === 0 ? <p>Chưa có phân tích được lưu.</p> : <ul>{runs.map(run => <li key={run.id}><div><Link to={`/app/projects/${projectId}/runs/${run.id}`}>{states[run.status]}</Link><p className="repository-url">{run.base.slice(0, 8)} → {run.target.slice(0, 8)}</p></div><time dateTime={run.started_at}>{new Date(run.started_at).toLocaleString('vi-VN')}</time></li>)}</ul>}{cursor && <button disabled={busy} onClick={() => void more()}>Tải thêm lịch sử</button>}
   </section>
 }
@@ -122,7 +139,7 @@ export function RunDetail() {
   return <section><Link to={`/app/projects/${projectId}`}>← Về dự án</Link><h1>Chi tiết phân tích</h1>
     {error && <FormNotice error>{error}</FormNotice>}
     {!run || run.id !== runId ? !error && <p role="status">Đang đọc kết quả đã lưu…</p> : <><p role="status">{states[run.status]}</p><p className="repository-url">{run.base} → {run.target}</p>
-      <Link className="text-link" to={`/app/projects/${projectId}/explorer?commit=${run.target}`}>Khám phá graph tại target SHA →</Link>
+      <Link className="text-link" to={`/app/projects/${projectId}/explorer?commit=${run.target}`}>Xem cấu trúc tại phiên bản đã phân tích →</Link>
       {run.error_code && <FormNotice error>Phân tích chưa hoàn tất: {run.error_code}. Hệ thống không tự gọi lại.</FormNotice>}
       {saved?.run.id === runId && <><RunAi key={runId} projectId={saved.run.project_id} runId={saved.run.id} onResult={narrative => setSaved(current => current ? { ...current, payload: { ...current.payload, narrative } } : null)} />
         <RepositoryResult result={analysisValue(saved.payload)} headingRef={heading} saved onDownload={() => { void download(saved).catch(cause => setError(cause instanceof Error ? cause.message : 'Không xuất được báo cáo.')) }} /></>}

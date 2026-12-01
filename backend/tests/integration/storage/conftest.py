@@ -134,7 +134,11 @@ def migrated(engines):
                 "smartregression.web_sessions, smartregression.web_account_tokens, "
                 "smartregression.web_rate_limits, smartregression.web_projects, "
                 "smartregression.web_runs, "
-                "smartregression.web_notes, smartregression.web_view_states "
+                "smartregression.web_notes, smartregression.web_view_states, "
+                "smartregression.web_diagram_states,smartregressi"
+                "on.web_repository_jobs,smartregression.web_archi"
+                "tecture_jobs,smartregression.web_architecture_jo"
+                "b_steps "
                 "TO smartregression_runtime"
             )
         )
@@ -146,13 +150,21 @@ def migrated(engines):
         )
         connection.execute(
             sa.text(
-                "GRANT SELECT,INSERT,UPDATE ON smartregression.web_ai_requests "
+                "GRANT SELECT,INSERT,UPDATE ON smartregression.web_repository_metadata, "
+                "smartregression.web_repository_sync_checks,smartregression.web_github_rate"
+                "_limits, "
+                "smartregression.web_ai_requests "
                 "TO smartregression_runtime"
             )
         )
         connection.execute(
             sa.text(
-                "GRANT SELECT,INSERT ON smartregression.web_explorer_snapshots, "
+                "GRANT SELECT,INSERT ON smartregression.web_archi"
+                "tecture_sources,smartregression.web_architecture"
+                "_documents,smartregression.web_architecture_consents,smartregression.web_repository_files,"
+                " "
+                "smartregression.web_architectures,smartregression.web_diagrams, "
+                "smartregression.web_explorer_snapshots, "
                 "smartregression.web_scenarios TO smartregression_runtime"
             )
         )

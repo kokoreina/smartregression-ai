@@ -3,6 +3,12 @@
 SAFE_REPOSITORY_ERRORS = frozenset(
     {
         "github_rate_limit",
+        "github_authentication_failed",
+        "github_forbidden",
+        "repository_metadata_pending",
+        "repository_sync_disabled",
+        "repository_metadata_interrupted",
+        "github_invalid_response",
         "github_timeout",
         "github_unavailable",
         "github_repository_or_commit_not_found",
