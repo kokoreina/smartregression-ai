@@ -1,3 +1,5 @@
+import { RepositorySyncProvider } from '../projects/RepositorySync'
+import { useRepositorySync } from '../projects/repositorySyncContext'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ReactFlow, Background, Controls, MarkerType, Position, type Node, type Edge, type ReactFlowInstance } from '@xyflow/react'
@@ -14,6 +16,7 @@ import { ResumeState } from './ResumeState'
 import { Assistance } from './Assistance'
 import { ImpactOverview } from './ImpactOverview'
 import { CoverageDetails } from './CoverageDetails'
+import { RepositoryExperience } from './diagrams/RepositoryExperience'
 
 type View = components['schemas']['GraphView']
 type Tree = components['schemas']['RepositoryTree']
@@ -121,7 +124,7 @@ function ExplorerWorkspace({ embedded = false }: { embedded?: boolean }) {
   const restore = useCallback((saved: components['schemas']['ViewState']) => {
     if (!searchParams.has('commit')) {
       setInput(saved.commit); setTab(saved.tab ?? 'graph'); setFocusOnly(saved.focus_only ?? false); setExpanded(saved.expanded_paths ?? [])
-      setSearchParams({ commit: saved.commit, ...(saved.path ? { path: saved.path } : {}) }, { replace: true })
+      setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('commit', saved.commit); if (saved.path) next.set('path', saved.path); else next.delete('path'); return next }, { replace: true })
     }
   }, [searchParams, setSearchParams])
   const choose = useCallback((selected: string, proof?: Evidence | null) => {
@@ -271,7 +274,15 @@ function ExplorerWorkspace({ embedded = false }: { embedded?: boolean }) {
   </section>
 }
 
-export function Explorer({ embedded = false }: { embedded?: boolean }) {
+export function LegacyExplorer({ embedded = false }: { embedded?: boolean }) {
   const { projectId } = useParams()
   return <ExplorerWorkspace key={projectId} embedded={embedded} />
+}
+
+export function Explorer({ embedded = false, archived = false }: { embedded?: boolean; archived?: boolean }) {
+  const [params] = useSearchParams()
+  const { projectId = '' } = useParams()
+  const sync = useRepositorySync()
+  if (params.get('legacy') === 'code') return <><p>Phân tích mã chi tiết: hàm, lời gọi và ghi chú của phiên bản đã chọn. <Link to={`/app/projects/${projectId}?mode=dependencies&commit=${params.get('commit') ?? ''}`}>← Về Thay đổi & ảnh hưởng</Link></p><LegacyExplorer embedded={embedded} /></>
+  return sync ? <RepositoryExperience embedded={embedded} archived={archived} /> : <RepositorySyncProvider key={projectId} projectId={projectId} archived={archived}><RepositoryExperience embedded={embedded} archived={archived} /></RepositorySyncProvider>
 }

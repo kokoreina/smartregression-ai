@@ -75,17 +75,25 @@ def main():
                 text(
                     "GRANT SELECT,INSERT,UPDATE ON smartregression.web_projects, "
                     "smartregression.web_runs,smartregression.web_notes, "
-                    "smartregression.web_view_states TO smartregression_web_runtime"
+                    "smartregression.web_view_states,smartregression.web_diagram_states, "
+                    "smartregression.web_repository_jobs,smartregress"
+                    "ion.web_architecture_jobs,smartregression.web_ar"
+                    "chitecture_job_steps "
+                    "TO smartregression_web_runtime"
                 )
             )
             connection.execute(
                 text(
-                    "GRANT SELECT,INSERT ON smartregression.web_activity, "
+                    "GRANT SELECT,INSERT ON smartregression.web_archi"
+                    "tecture_sources,smartregression.web_architecture"
+                    "_documents,smartregression.web_architecture_consents,smartregression.web_repository_files,"
+                    " "
+                    "smartregression.web_architectures,smartregression.web_activity, "
                     "smartregression.repositories, smartregression.snapshots, "
                     "smartregression.analysis_runs, smartregression.artifacts, "
                     "smartregression.run_reports, smartregression.evidence_bundles, "
                     "smartregression.run_stage_payloads, smartregression.web_explorer_snapshots, "
-                    "smartregression.web_scenarios "
+                    "smartregression.web_scenarios,smartregression.web_diagrams "
                     "TO smartregression_web_runtime"
                 )
             )
@@ -98,7 +106,10 @@ def main():
             )
             connection.execute(
                 text(
-                    "GRANT SELECT,INSERT,UPDATE ON smartregression.web_ai_requests "
+                    "GRANT SELECT,INSERT,UPDATE ON smartregression.web_repository_metadata, "
+                    "smartregression.web_repository_sync_checks,smartregression.web_github_"
+                    "rate_limits, "
+                    "smartregression.web_ai_requests "
                     "TO smartregression_web_runtime"
                 )
             )

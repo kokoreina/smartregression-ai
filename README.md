@@ -2,6 +2,25 @@
 
 **An LLM- and RAG-Based Change Impact Analysis and Regression Test Selection System.**
 
+**Kiến trúc hệ thống (2026-12-01):** tab Kiến trúc dùng các thành phần/vai trò có
+bằng chứng, nhóm chức năng và luồng, với viewer Archify native. Mở riêng Local,
+Dev, Production; không áp template đủ tầng cho mọi repo. Có checkpoint nguồn/cú
+pháp, preview/consent Gemini nhiều gói và bản tĩnh khi AI lỗi. Xem
+[contract và giới hạn](docs/contracts/system-architecture.md) và
+[bàn giao nghiệm thu](docs/development/architecture-system-handoff-20261201.md).
+
+**Historical repository diagrams (2026-11-30):** Explorer has Structure, Architecture and
+Dependencies modes with pinned Archify layout, snapshot evidence, guided static
+relationships, saved view state and SVG/PNG/JSON/print exports. Architecture is a
+module map, not a runtime trace. See [contracts](docs/contracts/diagrams.md) and
+[verification and local operation](docs/development/diagrams-20261130.md).
+
+**Chatbot hỗ trợ (2026-11-28):** nút **Hỏi trợ lý** chỉ nhận câu hỏi sau khi chọn
+dự án/repo đang hoạt động, có nút phóng to và các lớp kiểm soát dữ liệu/chỉ dẫn
+không tin cậy. Gemini 3.8 Flash có tùy chọn dự phòng 3.5 Flash Lite khi gặp 503;
+hiển thị đúng model đã trả lời. Xem [kiểm chứng và giới hạn hiện tại](docs/development/chatbot-policy-20261128.md).
+Hướng dẫn sản phẩm cố định vẫn đọc được khi chưa đăng nhập.
+
 **Repository assistant (2026-11-19):** giải thích repository theo commit, hỏi đáp
 có trích dẫn, theo dõi nhánh và thông báo thay đổi theo vùng mã. Thành viên clone
 về máy mới xem [hướng dẫn chạy local và điền Gemini API key](docs/development/team-local-setup.md).

@@ -1,0 +1,1151 @@
+{
+  "synthetic": true,
+  "documents": {
+    "structure": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/diagram-demo",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config_digest": "de034ee55b1ee4373027b02fc",
+      "mode": "structure",
+      "view_query": {
+        "mode": "structure",
+        "scope": "",
+        "focus": "",
+        "expanded": [],
+        "search": "",
+        "direction": "both",
+        "depth": 2,
+        "relation": "imports",
+        "orientation": "down"
+      },
+      "scope": "",
+      "title": "Cấu trúc repository",
+      "nodes": [
+        {
+          "id": "d3a56baeb8f91b8127127ddf8",
+          "path": "",
+          "label": "diagram-demo",
+          "kind": "repository",
+          "parent": null,
+          "member_count": 4,
+          "members": [],
+          "evidence": [],
+          "x": 32.0,
+          "y": 64.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "dcf679eba2b126ff19ea5bc54",
+          "path": "app",
+          "label": "app",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "dc1765abc62793b1af54d244f",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 70.0,
+          "y": 179.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d23aaffb102f899799d7b682f",
+          "path": "billing",
+          "label": "billing",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d8002eea09fcb2b7727c82070",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 70.0,
+          "y": 248.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d8a89322fbbd1e4c3ff733383",
+          "path": "storage",
+          "label": "storage",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d87f77eaa3aea469a9e2e9955",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "storage",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 70.0,
+          "y": 317.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d09620f219037b145ec75cfa4",
+          "path": "tests",
+          "label": "tests",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d45ffab0f189fbcb18537ed61",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 70.0,
+          "y": 386.0,
+          "width": 190.0,
+          "height": 59.0
+        }
+      ],
+      "edges": [
+        {
+          "id": "d43cc34eeff0a22abb309d83c",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "dcf679eba2b126ff19ea5bc54",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              54.0,
+              123.0
+            ],
+            [
+              54.0,
+              208.5
+            ],
+            [
+              70.0,
+              208.5
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "d955aec6c0736d34a28e44c67",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d23aaffb102f899799d7b682f",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              54.0,
+              123.0
+            ],
+            [
+              54.0,
+              277.5
+            ],
+            [
+              70.0,
+              277.5
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "dcad5aac907136d80dc6c11c6",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d8a89322fbbd1e4c3ff733383",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              54.0,
+              123.0
+            ],
+            [
+              54.0,
+              346.5
+            ],
+            [
+              70.0,
+              346.5
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "de845a430c88b2df9aa3bfd53",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d09620f219037b145ec75cfa4",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              54.0,
+              123.0
+            ],
+            [
+              54.0,
+              415.5
+            ],
+            [
+              70.0,
+              415.5
+            ]
+          ],
+          "label_at": null
+        }
+      ],
+      "steps": [],
+      "coverage": null,
+      "flow_kind": "containment",
+      "total_nodes": 9,
+      "total_edges": 8,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Quan hệ chứa từ cây Git; không phải dependency hoặc luồng thực thi."
+      ]
+    },
+    "structure-expanded": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/diagram-demo",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config_digest": "de034ee55b1ee4373027b02fc",
+      "mode": "structure",
+      "view_query": {
+        "mode": "structure",
+        "scope": "",
+        "focus": "",
+        "expanded": [
+          "app"
+        ],
+        "search": "",
+        "direction": "both",
+        "depth": 2,
+        "relation": "imports",
+        "orientation": "down"
+      },
+      "scope": "",
+      "title": "Cấu trúc repository",
+      "nodes": [
+        {
+          "id": "d3a56baeb8f91b8127127ddf8",
+          "path": "",
+          "label": "diagram-demo",
+          "kind": "repository",
+          "parent": null,
+          "member_count": 4,
+          "members": [],
+          "evidence": [],
+          "x": 100.0,
+          "y": 64.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "dcf679eba2b126ff19ea5bc54",
+          "path": "app",
+          "label": "app",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "dc1765abc62793b1af54d244f",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 32.0,
+          "y": 179.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d6a80b1196670b985f7c10c7d",
+          "path": "app/main.js",
+          "label": "main.js",
+          "kind": "file",
+          "parent": "dcf679eba2b126ff19ea5bc54",
+          "member_count": 0,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d74412b1b33b9588a7e35e26b",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app/main.js",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 32.0,
+          "y": 294.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d23aaffb102f899799d7b682f",
+          "path": "billing",
+          "label": "billing",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d8002eea09fcb2b7727c82070",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 278.0,
+          "y": 179.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d8a89322fbbd1e4c3ff733383",
+          "path": "storage",
+          "label": "storage",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d87f77eaa3aea469a9e2e9955",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "storage",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 278.0,
+          "y": 248.0,
+          "width": 190.0,
+          "height": 59.0
+        },
+        {
+          "id": "d09620f219037b145ec75cfa4",
+          "path": "tests",
+          "label": "tests",
+          "kind": "directory",
+          "parent": "d3a56baeb8f91b8127127ddf8",
+          "member_count": 1,
+          "members": [],
+          "evidence": [
+            {
+              "id": "d45ffab0f189fbcb18537ed61",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 278.0,
+          "y": 317.0,
+          "width": 190.0,
+          "height": 59.0
+        }
+      ],
+      "edges": [
+        {
+          "id": "d43cc34eeff0a22abb309d83c",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "dcf679eba2b126ff19ea5bc54",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              195.0,
+              123.0
+            ],
+            [
+              195.0,
+              151.0
+            ],
+            [
+              127.0,
+              151.0
+            ],
+            [
+              127.0,
+              179.0
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "dd23b59941dfbee80fc0c1e4f",
+          "source": "dcf679eba2b126ff19ea5bc54",
+          "target": "d6a80b1196670b985f7c10c7d",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              127.0,
+              238.0
+            ],
+            [
+              127.0,
+              294.0
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "d955aec6c0736d34a28e44c67",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d23aaffb102f899799d7b682f",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              195.0,
+              123.0
+            ],
+            [
+              195.0,
+              151.0
+            ],
+            [
+              262.0,
+              151.0
+            ],
+            [
+              262.0,
+              208.5
+            ],
+            [
+              278.0,
+              208.5
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "dcad5aac907136d80dc6c11c6",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d8a89322fbbd1e4c3ff733383",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              195.0,
+              123.0
+            ],
+            [
+              195.0,
+              151.0
+            ],
+            [
+              262.0,
+              151.0
+            ],
+            [
+              262.0,
+              277.5
+            ],
+            [
+              278.0,
+              277.5
+            ]
+          ],
+          "label_at": null
+        },
+        {
+          "id": "de845a430c88b2df9aa3bfd53",
+          "source": "d3a56baeb8f91b8127127ddf8",
+          "target": "d09620f219037b145ec75cfa4",
+          "kind": "contains",
+          "weight": 1,
+          "evidence": [],
+          "points": [
+            [
+              195.0,
+              123.0
+            ],
+            [
+              195.0,
+              151.0
+            ],
+            [
+              262.0,
+              151.0
+            ],
+            [
+              262.0,
+              346.5
+            ],
+            [
+              278.0,
+              346.5
+            ]
+          ],
+          "label_at": null
+        }
+      ],
+      "steps": [],
+      "coverage": null,
+      "flow_kind": "containment",
+      "total_nodes": 9,
+      "total_edges": 8,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Quan hệ chứa từ cây Git; không phải dependency hoặc luồng thực thi."
+      ]
+    },
+    "architecture": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/diagram-demo",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config_digest": "09c61034561ce22eb3aabb9185af4b7ba8834c2a536f8a0bdc5752e20e2521c2",
+      "mode": "architecture",
+      "view_query": {
+        "mode": "architecture",
+        "scope": "",
+        "focus": "",
+        "expanded": [],
+        "search": "",
+        "direction": "both",
+        "depth": 2,
+        "relation": "imports",
+        "orientation": "down"
+      },
+      "scope": "",
+      "title": "Kiến trúc module",
+      "nodes": [
+        {
+          "id": "deb4296d74d17d6f0b981bbae",
+          "path": "app",
+          "label": "app",
+          "kind": "module",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "app/main.js"
+          ],
+          "evidence": [
+            {
+              "id": "d7eaaffe9a6d8e3d6d96a98c9",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 256.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "d5901ed1c62f75ec8c75cbdde",
+          "path": "billing",
+          "label": "billing",
+          "kind": "module",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "billing/pay.js"
+          ],
+          "evidence": [
+            {
+              "id": "da38914fd84e1c3646eb15aac",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 468.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "d1e3ab73ec6011838f34dcc16",
+          "path": "storage",
+          "label": "storage",
+          "kind": "module",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "storage/db.js"
+          ],
+          "evidence": [
+            {
+              "id": "dfe1869ae386e7977233892b6",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "storage",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 680.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "d952a1ababeb3c2ef7e4d2ffe",
+          "path": "tests",
+          "label": "tests",
+          "kind": "module",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "tests/main.js"
+          ],
+          "evidence": [
+            {
+              "id": "d3c5f7ec78d85d16eb867ed4f",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 44.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        }
+      ],
+      "edges": [
+        {
+          "id": "d24a8f96cf80a21b1ec958756",
+          "source": "deb4296d74d17d6f0b981bbae",
+          "target": "d5901ed1c62f75ec8c75cbdde",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "2f915c529be0e368a41a5fd19b03c97b26ffd55ee66c1c30709bcc2b284df8a3",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app/main.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              384.0,
+              78.0
+            ],
+            [
+              468.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            426.0,
+            68.0
+          ]
+        },
+        {
+          "id": "d613b39459229ce8b06912164",
+          "source": "d5901ed1c62f75ec8c75cbdde",
+          "target": "d1e3ab73ec6011838f34dcc16",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "4f668b814a2202477e5584968e3f8b2ab2ea68b5eddd5fb41dacf8ef38e66951",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing/pay.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              596.0,
+              78.0
+            ],
+            [
+              680.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            638.0,
+            68.0
+          ]
+        },
+        {
+          "id": "d24f857f6708fb26b04db78a0",
+          "source": "d952a1ababeb3c2ef7e4d2ffe",
+          "target": "deb4296d74d17d6f0b981bbae",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "19d5f6ac28c1ad7302609cc84f1573b4d8457330a65e6c397dc1923f0642ad0f",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests/main.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              172.0,
+              78.0
+            ],
+            [
+              256.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            214.0,
+            68.0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "app → billing",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "deb4296d74d17d6f0b981bbae",
+            "d5901ed1c62f75ec8c75cbdde"
+          ],
+          "edge_ids": [
+            "d24a8f96cf80a21b1ec958756"
+          ]
+        },
+        {
+          "title": "billing → storage",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "d5901ed1c62f75ec8c75cbdde",
+            "d1e3ab73ec6011838f34dcc16"
+          ],
+          "edge_ids": [
+            "d613b39459229ce8b06912164"
+          ]
+        },
+        {
+          "title": "tests → app",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "d952a1ababeb3c2ef7e4d2ffe",
+            "deb4296d74d17d6f0b981bbae"
+          ],
+          "edge_ids": [
+            "d24f857f6708fb26b04db78a0"
+          ]
+        }
+      ],
+      "coverage": {
+        "status": "complete",
+        "analyzed_files": [
+          "app/main.js",
+          "billing/pay.js",
+          "storage/db.js",
+          "tests/main.js"
+        ],
+        "unparsed_files": [],
+        "unsupported_files": [],
+        "diagnostics": {
+          "file_groups": {},
+          "unresolved_by_reason": {},
+          "classified_by_kind": {},
+          "excluded_files": []
+        }
+      },
+      "flow_kind": "module_dependencies",
+      "total_nodes": 4,
+      "total_edges": 3,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Sơ đồ cấu trúc tĩnh, chưa phải runtime trace hoặc thứ tự xử lý request.",
+        "Vai trò dịch vụ và luồng runtime chưa được xác lập chỉ từ import/call.",
+        "Kiến trúc gom theo nhánh trong scope; mở nhóm để xem sâu hơn.",
+        "Mỗi cạnh tổng hợp hiển thị tối đa 5 bằng chứng mẫu; trọng số giữ tổng quan hệ."
+      ]
+    },
+    "dependencies": {
+      "schema_version": "1.0.0",
+      "repository_url": "https://github.com/example/diagram-demo",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "config_digest": "09c61034561ce22eb3aabb9185af4b7ba8834c2a536f8a0bdc5752e20e2521c2",
+      "mode": "dependencies",
+      "view_query": {
+        "mode": "dependencies",
+        "scope": "",
+        "focus": "",
+        "expanded": [],
+        "search": "",
+        "direction": "both",
+        "depth": 2,
+        "relation": "imports",
+        "orientation": "down"
+      },
+      "scope": "",
+      "title": "Quan hệ phụ thuộc",
+      "nodes": [
+        {
+          "id": "db173c3ee0e9db91f146a78e0",
+          "path": "app/main.js",
+          "label": "main.js",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "app/main.js"
+          ],
+          "evidence": [
+            {
+              "id": "dfdbec6e8a71393f0b6f9aee9",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app/main.js",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 256.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "daf7364c57bfb64efb4bd364b",
+          "path": "billing/pay.js",
+          "label": "pay.js",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "billing/pay.js"
+          ],
+          "evidence": [
+            {
+              "id": "d099a3add1045e757f3e1f4a2",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing/pay.js",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 468.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "d627516528982600849a242c5",
+          "path": "storage/db.js",
+          "label": "db.js",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "storage/db.js"
+          ],
+          "evidence": [
+            {
+              "id": "df63b12871876b506692d4b88",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "storage/db.js",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 680.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        },
+        {
+          "id": "d25bba444c4db5129c2ed6d8a",
+          "path": "tests/main.js",
+          "label": "main.js",
+          "kind": "file",
+          "parent": null,
+          "member_count": 1,
+          "members": [
+            "tests/main.js"
+          ],
+          "evidence": [
+            {
+              "id": "df677add63e6d04313f631cda",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests/main.js",
+              "kind": "metadata",
+              "line_start": null,
+              "line_end": null,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "x": 44.0,
+          "y": 48.0,
+          "width": 128.0,
+          "height": 60.0
+        }
+      ],
+      "edges": [
+        {
+          "id": "d9c315bd157c2a31b83bb1b48",
+          "source": "db173c3ee0e9db91f146a78e0",
+          "target": "daf7364c57bfb64efb4bd364b",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "2f915c529be0e368a41a5fd19b03c97b26ffd55ee66c1c30709bcc2b284df8a3",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "app/main.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              384.0,
+              78.0
+            ],
+            [
+              468.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            426.0,
+            68.0
+          ]
+        },
+        {
+          "id": "d458e7dc07f26fc1b03e61317",
+          "source": "daf7364c57bfb64efb4bd364b",
+          "target": "d627516528982600849a242c5",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "4f668b814a2202477e5584968e3f8b2ab2ea68b5eddd5fb41dacf8ef38e66951",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "billing/pay.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              596.0,
+              78.0
+            ],
+            [
+              680.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            638.0,
+            68.0
+          ]
+        },
+        {
+          "id": "de545c18d5162de6ba7d41854",
+          "source": "d25bba444c4db5129c2ed6d8a",
+          "target": "db173c3ee0e9db91f146a78e0",
+          "kind": "imports",
+          "weight": 1,
+          "evidence": [
+            {
+              "id": "19d5f6ac28c1ad7302609cc84f1573b4d8457330a65e6c397dc1923f0642ad0f",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "path": "tests/main.js",
+              "kind": "source_range",
+              "line_start": 1,
+              "line_end": 1,
+              "source_kind": "git",
+              "overlay_digest": null
+            }
+          ],
+          "points": [
+            [
+              172.0,
+              78.0
+            ],
+            [
+              256.0,
+              78.0
+            ]
+          ],
+          "label_at": [
+            214.0,
+            68.0
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "title": "main.js → pay.js",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "db173c3ee0e9db91f146a78e0",
+            "daf7364c57bfb64efb4bd364b"
+          ],
+          "edge_ids": [
+            "d9c315bd157c2a31b83bb1b48"
+          ]
+        },
+        {
+          "title": "pay.js → db.js",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "daf7364c57bfb64efb4bd364b",
+            "d627516528982600849a242c5"
+          ],
+          "edge_ids": [
+            "d458e7dc07f26fc1b03e61317"
+          ]
+        },
+        {
+          "title": "main.js → main.js",
+          "description": "Dependency import: 1 quan hệ quan sát được. Mở bằng chứng để đối chiếu.",
+          "node_ids": [
+            "d25bba444c4db5129c2ed6d8a",
+            "db173c3ee0e9db91f146a78e0"
+          ],
+          "edge_ids": [
+            "de545c18d5162de6ba7d41854"
+          ]
+        }
+      ],
+      "coverage": {
+        "status": "complete",
+        "analyzed_files": [
+          "app/main.js",
+          "billing/pay.js",
+          "storage/db.js",
+          "tests/main.js"
+        ],
+        "unparsed_files": [],
+        "unsupported_files": [],
+        "diagnostics": {
+          "file_groups": {},
+          "unresolved_by_reason": {},
+          "classified_by_kind": {},
+          "excluded_files": []
+        }
+      },
+      "flow_kind": "module_dependencies",
+      "total_nodes": 4,
+      "total_edges": 3,
+      "truncated": false,
+      "layout_engine": "archify",
+      "layout_version": "archify-fe63737a/2",
+      "limitations": [
+        "Sơ đồ cấu trúc tĩnh, chưa phải runtime trace hoặc thứ tự xử lý request.",
+        "Vai trò dịch vụ và luồng runtime chưa được xác lập chỉ từ import/call.",
+        "Kiến trúc gom theo nhánh trong scope; mở nhóm để xem sâu hơn.",
+        "Mỗi cạnh tổng hợp hiển thị tối đa 5 bằng chứng mẫu; trọng số giữ tổng quan hệ."
+      ]
+    }
+  }
+}

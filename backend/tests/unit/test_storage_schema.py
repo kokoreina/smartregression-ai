@@ -36,6 +36,19 @@ def test_foundation_and_inventory_have_scoped_keys_and_foreign_keys():
             "web_explorer_snapshots",
             "web_notes",
             "web_view_states",
+            "web_diagrams",
+            "web_diagram_states",
+            "web_repository_jobs",
+            "web_repository_files",
+            "web_architectures",
+            "web_repository_metadata",
+            "web_repository_sync_checks",
+            "web_github_rate_limits",
+            "web_architecture_jobs",
+            "web_architecture_sources",
+            "web_architecture_documents",
+            "web_architecture_job_steps",
+            "web_architecture_consents",
             "web_scenarios",
             "web_reporting_views",
             "web_assistant_threads",
@@ -71,8 +84,16 @@ def test_migration_chain_has_one_head_and_ordered_revisions():
     root = Path(__file__).resolve().parents[3]
     config = Config(str(root / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261119_16"]
+    assert script.get_heads() == ["20261201_24"]
     assert [(r.revision, r.down_revision) for r in script.walk_revisions()] == [
+        ("20261201_24", "20261201_23"),
+        ("20261201_23", "20261201_22"),
+        ("20261201_22", "20261201_21"),
+        ("20261201_21", "20261201_20"),
+        ("20261201_20", "20261130_19"),
+        ("20261130_19", "20261128_18"),
+        ("20261128_18", "20261123_17"),
+        ("20261123_17", "20261119_16"),
         ("20261119_16", "20261115_15"),
         ("20261115_15", "20261115_14"),
         ("20261115_14", "20261115_13"),

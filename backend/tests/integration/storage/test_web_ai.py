@@ -54,6 +54,34 @@ def grant(ai, cap=200000, calls=10):
     return campaign
 
 
+def test_operator_local_capacity_supports_later_batches_without_resetting_history(ai):
+    service, user, _, project, run, _, calls = ai
+    grant(ai, cap=400000, calls=20)
+    initial = service.store.quota(user)
+    assert initial.can_request and initial.available_calls == 20
+    for index in range(11):
+        body = request(f"local-capacity-{index}")
+        job, created, batch, campaign = service.create(user, project, run, body)
+        assert created
+        service.execute(user, project, run, str(job.id), batch, campaign, body.question)
+    assert batch == 3 and len(calls) == 11
+    quota = service.store.quota(user)
+    assert quota.used_calls == 11 and quota.available_calls == 9 and quota.can_request
+
+
+def test_quota_reports_money_reservations_exhausted_even_when_calls_remain(ai):
+    service, user, _, project, run, *_ = ai
+    grant(ai, cap=40000, calls=10)
+    for index in range(2):
+        body = request(f"reserved-{index}")
+        job, _, batch, campaign = service.create(user, project, run, body)
+        service.execute(user, project, run, str(job.id), batch, campaign, body.question)
+    quota = service.store.quota(user)
+    assert quota.granted_calls == 10 and quota.used_calls == 2
+    assert not quota.can_request and quota.available_calls == 0
+    assert quota.blocked_reason == "ai_quota_exhausted"
+
+
 def request(key="ai-request-1"):
     return AiRequest(idempotency_key=key, allow_metadata_egress=True)
 

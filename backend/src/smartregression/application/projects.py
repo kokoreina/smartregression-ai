@@ -23,12 +23,22 @@ from smartregression.contracts.projects import (
 class ProjectTransaction(Protocol):
     def lock_owner(self, owner: str) -> None: ...
     def active_count(self, owner: str) -> int: ...
-    def get(self, owner: str, project: str, *, lock: bool = False) -> Project: ...
+    def get(
+        self, owner: str, project: str, *, lock: bool = False, include_deleted: bool = False
+    ) -> Project: ...
     def create(self, owner: str, identity: str, body: ProjectCreate) -> Project: ...
     def update(self, owner: str, identity: str, body: ProjectUpdate) -> Project: ...
     def archive(self, owner: str, identity: str, archived: bool) -> Project: ...
+    def set_deleted(self, owner: str, identity: str, deleted: bool) -> Project: ...
+    def has_active_work(self, owner: str, identity: str) -> bool: ...
     def list(
-        self, owner: str, search: str, archived: bool, cursor: tuple | None, limit: int
+        self,
+        owner: str,
+        search: str,
+        archived: bool,
+        cursor: tuple | None,
+        limit: int,
+        deleted: bool = False,
     ) -> list[Project]: ...
     def activity(self, owner: str, project: str, action: str, object_id: str) -> None: ...
     def activities(
@@ -66,13 +76,20 @@ def page_cursor(items: list, limit: int) -> str | None:
 
 class ProjectService:
     def __init__(
-        self, store: ProjectStore, inspect: Callable[[str], object], tree: Callable | None = None
+        self,
+        store: ProjectStore,
+        inspect: Callable[[str], object],
+        tree: Callable | None = None,
+        repository_sync=None,
     ):
         self.store, self.inspect = store, inspect
         self.tree_reader = tree
+        self.repository_sync = repository_sync
 
     def repository(self, owner: str, identity: str):
         project = self.get(owner, identity)
+        if self.repository_sync:
+            return self.repository_sync.overview(project.repository_url)
         try:
             return self.inspect(project.repository_url)
         except (ValueError, KeyError, TypeError) as error:
@@ -117,9 +134,10 @@ class ProjectService:
         archived: bool = False,
         cursor: str | None = None,
         limit: int = 25,
+        deleted: bool = False,
     ) -> ProjectPage:
         with self.store.transaction() as tx:
-            items = tx.list(owner, search, archived, decode_cursor(cursor), limit + 1)
+            items = tx.list(owner, search, archived, decode_cursor(cursor), limit + 1, deleted)
         return ProjectPage(items=items[:limit], next_cursor=page_cursor(items, limit))
 
     def get(self, owner: str, identity: str) -> Project:
@@ -127,13 +145,56 @@ class ProjectService:
             return tx.get(owner, identity)
 
     def update(self, owner: str, identity: str, body: ProjectUpdate) -> Project:
+        # Authenticate/authorize before remote I/O; never hold a DB lock while querying GitHub.
+        if body.repository_url is not None:
+            current = self.get(owner, identity)
+            if current.repository_url.lower() != body.repository_url.lower():
+                if current.repository_locked:
+                    raise AuthFailure("repository_locked", 409)
+                try:
+                    self.inspect(body.repository_url)
+                except (ValueError, KeyError, TypeError) as error:
+                    raise AuthFailure(
+                        public_repository_error(error, "repository_lookup_failed"), 422
+                    ) from None
         with self.store.transaction() as tx:
             tx.lock_owner(owner)
             current = tx.get(owner, identity, lock=True)
             if current.version != body.version:
                 raise AuthFailure("version_conflict", 409)
+            if body.repository_url is not None:
+                if current.repository_url.lower() == body.repository_url.lower():
+                    body = body.model_copy(update={"repository_url": current.repository_url})
+                elif current.repository_locked:
+                    raise AuthFailure("repository_locked", 409)
             result = tx.update(owner, identity, body)
             tx.activity(owner, identity, "project_updated", identity)
+            return result
+
+    def delete(self, owner: str, identity: str, version: int) -> None:
+        """Move to trash, retaining immutable evidence and accounting records."""
+        with self.store.transaction() as tx:
+            tx.lock_owner(owner)
+            current = tx.get(owner, identity, lock=True)
+            if current.version != version:
+                raise AuthFailure("version_conflict", 409)
+            if tx.has_active_work(owner, identity):
+                raise AuthFailure("project_busy", 409)
+            tx.set_deleted(owner, identity, True)
+            tx.activity(owner, identity, "project_deleted", identity)
+
+    def recover(self, owner: str, identity: str, version: int) -> Project:
+        with self.store.transaction() as tx:
+            tx.lock_owner(owner)
+            current = tx.get(owner, identity, lock=True, include_deleted=True)
+            if current.version != version:
+                raise AuthFailure("version_conflict", 409)
+            if not current.deleted:
+                raise AuthFailure("project_not_deleted", 409)
+            if not current.archived and tx.active_count(owner) >= 3:
+                raise AuthFailure("active_project_limit", 409)
+            result = tx.set_deleted(owner, identity, False)
+            tx.activity(owner, identity, "project_recovered", identity)
             return result
 
     def archive(self, owner: str, identity: str, version: int, archived: bool) -> Project:

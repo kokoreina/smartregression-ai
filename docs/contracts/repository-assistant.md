@@ -35,8 +35,9 @@ ranges must belong to selected evidence paths and the thread's commit. At most
 
 Each message saves the question, static reply/evidence and optional AI job ID.
 Excerpts are reconstructed from the pinned snapshot when read and are not copied
-into the chat row. The provider prompt is transient. At most three prior user
-questions are included; assistant output never becomes source evidence. Known
+into the chat row. The provider prompt is transient. Prior user questions are
+used only to resolve explicit static follow-ups; no conversation history or
+product help is forwarded to the provider. Assistant output never becomes source evidence. Known
 secret patterns are rejected, without claiming detection of every possible secret.
 
 An idempotency key binds the complete request. Replaying the same key returns the
@@ -54,9 +55,30 @@ orchestration retries only this confirmed response, with delays 2s/4s plus <=0.5
 jitter and at most three attempts. Every attempt has its own AiJob/reservation,
 references retry_of/attempt/requested_model, and must fit the original campaign.
 No SDK retry or borrowing another grant bypasses admission. Auth/config/quota
-errors stop. Optional fallback uses verified 3.5 Flash-Lite only on attempt 3;
+errors stop, as do ambiguous transport/timeouts. Optional fallback uses verified
+3.5 Flash-Lite immediately after the first confirmed 503;
 actual model stays visible. Other narrative routes retain their explicit attempt
 policy. Old error rows are not rewritten. Consumers need the expanded error enum.
+
+The floating chatbot defaults its visible fallback option on; metadata egress still
+requires the user to enable Gemini and submit. The full repository assistant and
+API keep fallback opt-in/default false. Both enforce the same backend policy.
+
+All questions (including static previews and action overrides) pass
+`repository-assistant/2` admission before messages or provider reservations.
+Instruction overrides, recognized secret requests and recognized outside/mixed
+tasks are refused with `prompt_injection_rejected` or `question_out_of_scope` (422).
+Untrusted excerpts fail with `untrusted_excerpt`; no evidence means no AI call.
+Admitted preview/send requests share a PostgreSQL-backed 30/min/account limit;
+429 includes Retry-After. Malicious/secret-bearing context is filtered; structured
+answers must cite supplied paths and evidence. The model has no execution tools.
+These bounded checks reduce injection risk; they do not prove arbitrary natural
+language is on-topic or establish immunity against every injection.
+
+Quota adds `available_calls`, `can_request` and `blocked_reason` to the existing
+usage response. Availability includes personal/global count and held-cost limits.
+Unknown costs remain reserved. Migration `20261128_18` supports operator grants up
+to 1000 attempts per campaign; existing campaigns/requests/ledgers are unchanged.
 
 ## Change meaning and queue semantics
 

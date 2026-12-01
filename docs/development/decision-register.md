@@ -133,3 +133,19 @@ earlier records. This does not establish group/mentor acceptance or ongoing spen
 Implementation, actual tests and operational limits are in the
 [handoff](repo-assistant-handoff-20261119.md). No Git publication/public deployment
 or external webhook installation is inferred from the local implementation task.
+
+## D23 — Three-mode repository diagrams, 30/11/2026
+
+Accepted for local implementation by the user's explicit request to execute the
+three-mode plan. Structure uses Git metadata; Architecture is a scoped module map;
+Dependencies uses canonical imports/static calls. Walkthroughs show observed
+relationships with evidence, without claiming runtime topology or execution.
+
+Trusted Archify layout is vendored at
+`fe63737a0e06dc59db4d4e0f11e44bd4c0ff6ffd` with notices and bounded subprocess
+execution. React/FastAPI/PostgreSQL and existing report/impact contracts are
+retained. Additive migration `20261130_19` persists owner-scoped layout cache and
+per-SHA/per-mode optimistic state. This is user authorization, not independent
+review. No Git publication, public deployment or new Gemini call is inferred.
+See [contracts](../contracts/diagrams.md) and
+[implementation evidence](diagrams-20261130.md) for scope and remaining limits.

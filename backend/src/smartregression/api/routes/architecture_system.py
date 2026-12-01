@@ -1,0 +1,176 @@
+"""Verified owner/CSRF boundary for immutable system architecture and native artifacts."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+
+from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.application.auth import AuthFailure, User
+from smartregression.contracts.architecture_system import (
+    SystemArchitectureView,
+    SystemContext,
+    SystemGenerate,
+    SystemInventory,
+    SystemJob,
+    SystemJobInput,
+    SystemPreviewRequest,
+    SystemRender,
+)
+from smartregression.contracts.snapshots import SourceRange
+from smartregression.core.architecture_system import PROFILE
+
+Owner = Annotated[User, Depends(verified_owner)]
+
+
+def validated_scope(commit, scope):
+    try:
+        return SystemPreviewRequest(commit=commit, scope=scope).scope
+    except ValueError:
+        raise AuthFailure("architecture_scope_invalid", 422) from None
+
+
+def architecture_system_router():
+    router = APIRouter(
+        prefix="/api/v1/projects/{project_id}/architecture/system", tags=["system architecture"]
+    )
+
+    def owned(request, owner, project):
+        request.app.state.project_service.get(owner, project)
+        service = getattr(request.app.state, "system_architecture_service", None)
+        if service is None:
+            raise AuthFailure("architecture_unavailable", 503)
+        return service
+
+    @router.get("", response_model=SystemArchitectureView)
+    def get(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        commit: str | None = Query(None, pattern=r"^[a-f0-9]{40}$"),
+        scope: str = Query("", max_length=2048),
+        revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
+    ):
+        scope = validated_scope(commit or "0" * 40, scope)
+        return owned(request, user.id, str(project_id)).view(
+            user.id, str(project_id), commit, scope, revision
+        )
+
+    @router.get("/inventory", response_model=SystemInventory)
+    def inventory(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
+        scope: str = Query("", max_length=2048),
+        cursor: int = Query(0, ge=0),
+        limit: int = Query(25, ge=1, le=100),
+    ):
+        scope = validated_scope(commit, scope)
+        return owned(request, user.id, str(project_id)).inventory(
+            user.id, str(project_id), commit, scope, cursor, limit
+        )
+
+    @router.post(
+        "/jobs", response_model=SystemJob, status_code=202, dependencies=[Depends(product_csrf)]
+    )
+    def prepare(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        body: SystemJobInput,
+        tasks: BackgroundTasks,
+    ):
+        service = owned(request, user.id, str(project_id))
+        job, created = service.prepare(user.id, str(project_id), body)
+        if created:
+            tasks.add_task(service.execute, user.id, str(project_id), str(job.id))
+        return job
+
+    @router.get("/jobs/{identity}", response_model=SystemJob)
+    def job(project_id: UUID, identity: UUID, request: Request, user: Owner):
+        result = owned(request, user.id, str(project_id)).store.get(
+            user.id, str(project_id), str(identity)
+        )
+        if not result:
+            raise AuthFailure("architecture_job_not_found", 404)
+        return result
+
+    @router.post(
+        "/jobs/{identity}/resume",
+        response_model=SystemJob,
+        status_code=202,
+        dependencies=[Depends(product_csrf)],
+    )
+    def resume(
+        project_id: UUID, identity: UUID, request: Request, user: Owner, tasks: BackgroundTasks
+    ):
+        service = owned(request, user.id, str(project_id))
+        job = service.store.get(user.id, str(project_id), str(identity))
+        if not job:
+            raise AuthFailure("architecture_job_not_found", 404)
+        if job.status not in {"failed", "interrupted"}:
+            raise AuthFailure("analysis_not_resumable", 409)
+        if job.profile != PROFILE:
+            raise AuthFailure("architecture_profile_changed", 409)
+        tasks.add_task(service.execute, user.id, str(project_id), str(identity), resume=True)
+        return job
+
+    @router.post(
+        "/context-preview", response_model=SystemContext, dependencies=[Depends(product_csrf)]
+    )
+    def context(project_id: UUID, request: Request, user: Owner, body: SystemPreviewRequest):
+        return owned(request, user.id, str(project_id)).context(
+            user.id, str(project_id), body.commit, body.scope
+        )
+
+    @router.post(
+        "/generations",
+        response_model=SystemJob,
+        status_code=202,
+        dependencies=[Depends(product_csrf)],
+    )
+    def generate(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        body: SystemGenerate,
+        tasks: BackgroundTasks,
+    ):
+        service = owned(request, user.id, str(project_id))
+        job, created = service.generate(user.id, str(project_id), body)
+        if created:
+            tasks.add_task(service.execute, user.id, str(project_id), str(job.id))
+        return job
+
+    @router.get("/render", response_model=SystemRender)
+    def render(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
+        view: str = Query("overview", pattern=r"^[a-z0-9_-]{1,60}$"),
+        group: str | None = Query(None, pattern=r"^[a-z0-9_-]{1,60}$"),
+        scope: str = Query("", max_length=2048),
+        revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
+    ):
+        scope = validated_scope(commit, scope)
+        return owned(request, user.id, str(project_id)).render(
+            user.id, str(project_id), commit, view, group, scope, revision
+        )
+
+    @router.get("/source", response_model=SourceRange)
+    def source(
+        project_id: UUID,
+        request: Request,
+        user: Owner,
+        commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
+        path: str = Query(max_length=2048),
+        start: int = Query(1, ge=1),
+        end: int = Query(100, ge=1),
+    ):
+        return owned(request, user.id, str(project_id)).source(
+            user.id, str(project_id), commit, path, start, end
+        )
+
+    return router

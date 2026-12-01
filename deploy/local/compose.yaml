@@ -58,6 +58,27 @@ services:
     cpus: 2
     labels:
       smartregression.local-https: phase3-8
+  repository-sync:
+    build:
+      context: ../..
+      dockerfile: deploy/local/Dockerfile.backend
+    env_file:
+      - ../../var/local-https/runtime.env
+    volumes:
+      - ../../var/local-https/tls/ca.crt:/run/tls/ca.crt:ro
+      - artifacts:/app/var
+    depends_on:
+      db: {condition: service_healthy}
+    command: ["/app/.venv/bin/python", "-m", "smartregression.workers.repository_sync"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 0.5
+    labels:
+      smartregression.local-https: phase3-8
   frontend:
     build:
       context: ../..

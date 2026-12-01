@@ -56,16 +56,22 @@ class PostgresAiStore:
                 return view(old), False, old["batch"], old["campaign_id"]
             if current.archived:
                 raise AuthFailure("project_archived", 409)
-            active = (
-                tx.execute(
-                    "SELECT owner_id FROM smartregression.web_ai_requests "
-                    "WHERE status IN ('queued','running') UNION ALL "
-                    "SELECT owner_id FROM smartregression.web_runs "
-                    "WHERE status IN ('queued','running')"
-                )
-                .scalars()
-                .all()
-            )
+            from smartregression.adapters.storage.work_admission import active_work
+
+            parent = scope.get("architecture_job") if scope else None
+            if (
+                parent
+                and not tx.execute(
+                    "SELECT EXISTS(SELECT 1 FROM "
+                    "smartregression.web_architecture_jobs WHERE owner_id=:owner AND "
+                    "project_id=:project AND id=:id AND status='running' AND lease_until>now())",
+                    owner=owner,
+                    project=project,
+                    id=parent,
+                ).scalar_one()
+            ):
+                raise AuthFailure("architecture_lease_lost", 409)
+            active = active_work(tx, parent=parent)
             if owner in {str(value) for value in active} or len(active) >= 2:
                 raise AuthFailure("ai_busy", 409)
             grants = (
@@ -268,6 +274,34 @@ class PostgresAiStore:
     def quota(self, owner):
         with database_transaction(self.engine) as conn:
             tx = BoundProjectStore(conn)
+            capacities = tx.execute(
+                "SELECT g.max_calls,c.max_calls AS global_calls,g.cap_micro_usd,"
+                "c.cap_micro_usd AS global_cap,"
+                "(SELECT count(*) FROM smartregression.web_ai_requests r "
+                "WHERE r.campaign_id=c.id) AS global_used,"
+                "(SELECT count(*) FROM smartregression.web_ai_requests r "
+                "WHERE r.campaign_id=c.id AND r.owner_id=g.owner_id) AS personal_used,"
+                "(SELECT coalesce(sum(coalesce(r.actual_micro_usd,r.reservation_micro_usd)),0) "
+                "FROM smartregression.web_ai_requests r WHERE r.campaign_id=c.id) AS global_amount,"
+                "(SELECT coalesce(sum(coalesce(r.actual_micro_usd,r.reservation_micro_usd)),0) "
+                "FROM smartregression.web_ai_requests r WHERE r.campaign_id=c.id "
+                "AND r.owner_id=g.owner_id) AS personal_amount "
+                "FROM smartregression.web_ai_grants g JOIN smartregression.web_ai_campaigns c "
+                "ON c.id=g.campaign_id WHERE g.owner_id=:owner",
+                owner=owner,
+            ).mappings()
+            available = sum(
+                max(
+                    0,
+                    min(
+                        c["max_calls"] - c["personal_used"],
+                        c["global_calls"] - c["global_used"],
+                        (c["cap_micro_usd"] - c["personal_amount"]) // 20000,
+                        (c["global_cap"] - c["global_amount"]) // 20000,
+                    ),
+                )
+                for c in capacities
+            )
             grant = (
                 tx.execute(
                     "SELECT coalesce(sum(max_calls),0) AS calls,coalesce(sum(cap_"
@@ -296,6 +330,9 @@ class PostgresAiStore:
                 reserved_micro_usd=usage["reserved"],
                 known_actual_micro_usd=usage["known"],
                 unknown_actual_count=usage["unknown"],
+                available_calls=available,
+                can_request=available > 0,
+                blocked_reason=None if available else "ai_quota_exhausted",
             )
 
     def interrupt(self):

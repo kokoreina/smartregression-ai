@@ -10,6 +10,28 @@ from smartregression.adapters.storage.connection import database_transaction
 from smartregression.application.auth import AuthFailure
 from smartregression.contracts.projects import Activity, Project
 
+# Only application-owned state ties a project permanently to repository provenance.
+_REPOSITORY_STATE = (
+    "web_runs",
+    "web_explorer_snapshots",
+    "web_notes",
+    "web_view_states",
+    "web_scenarios",
+    "web_assistant_threads",
+    "web_repo_watches",
+    "web_repository_jobs",
+    "web_repository_files",
+    "web_architectures",
+    "web_architecture_jobs",
+    "web_architecture_sources",
+    "web_architecture_documents",
+)
+_REPOSITORY_LOCKED = " OR ".join(
+    f"EXISTS(SELECT 1 FROM smartregression.{table} s "
+    "WHERE s.owner_id=p.owner_id AND s.project_id=p.id)"
+    for table in _REPOSITORY_STATE
+)
+
 
 class PostgresProjectStore:
     def __init__(self, engine):
@@ -41,7 +63,7 @@ class BoundProjectStore:
     def active_count(self, owner):
         return self.execute(
             "SELECT count(*) FROM smartregression.web_projects "
-            "WHERE owner_id=:owner AND NOT archived",
+            "WHERE owner_id=:owner AND NOT archived AND NOT deleted",
             owner=owner,
         ).scalar_one()
 
@@ -51,11 +73,13 @@ class BoundProjectStore:
             raise AuthFailure("project_not_found", 404)
         return Project.model_validate({k: v for k, v in row.items() if k != "owner_id"})
 
-    def get(self, owner, project, *, lock=False):
+    def get(self, owner, project, *, lock=False, include_deleted=False):
         row = (
             self.execute(
-                "SELECT * FROM smartregression.web_projects WHERE owner_id=:owner AND id=:id"
-                + (" FOR UPDATE" if lock else ""),
+                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked "
+                "FROM smartregression.web_projects p WHERE p.owner_id=:owner AND p.id=:id"
+                + ("" if include_deleted else " AND NOT p.deleted")
+                + (" FOR UPDATE OF p" if lock else ""),
                 owner=owner,
                 id=project,
             )
@@ -64,9 +88,8 @@ class BoundProjectStore:
         )
         return self.project(row)
 
-    def create(self, owner, identity, body):
-        # Project registration authorizes the GitHub identity before report publication.
-        slug = body.repository_url.removeprefix("https://github.com/").lower()
+    def register_repository(self, url):
+        slug = url.removeprefix("https://github.com/").lower()
         repository_id = "github-" + hashlib.sha256(slug.encode()).hexdigest()
         self.execute(
             "INSERT INTO smartregression.repositories(repository_id,source_kind) "
@@ -79,6 +102,10 @@ class BoundProjectStore:
         ).scalar_one()
         if kind != "github":
             raise AuthFailure("repository_identity_conflict", 409)
+
+    def create(self, owner, identity, body):
+        # Project registration authorizes the GitHub identity before report publication.
+        self.register_repository(body.repository_url)
         row = (
             self.execute(
                 "INSERT INTO smartregression.web_projects"
@@ -96,22 +123,36 @@ class BoundProjectStore:
         return self.project(row)
 
     def update(self, owner, identity, body):
+        if body.repository_url is not None:
+            self.register_repository(body.repository_url)
         row = (
             self.execute(
                 "UPDATE smartregression.web_projects SET title=:title,description=:description,"
+                "repository_url=COALESCE(:url,repository_url),"
                 "version=version+1,updated_at=CURRENT_TIMESTAMP "
                 "WHERE owner_id=:owner AND id=:id RETURNING *",
                 owner=owner,
                 id=identity,
                 title=body.title,
                 description=body.description,
+                url=body.repository_url,
             )
             .mappings()
             .first()
         )
-        return self.project(row)
+        self.project(row)
+        return self.get(owner, identity)
 
     def archive(self, owner, identity, archived):
+        if archived:
+            self.execute(
+                "UPDATE smartregression.web_architecture_jobs SET status='interrupted',"
+                "phase='Dự án đã lưu trữ; dữ liệu đã đọc vẫn được giữ',"
+                "lease=NULL,lease_until=NULL,updated_at=now() "
+                "WHERE owner_id=:owner AND project_id=:id AND status IN ('queued','running')",
+                owner=owner,
+                id=identity,
+            )
         row = (
             self.execute(
                 "UPDATE smartregression.web_projects SET archived=:archived,version=version+1,"
@@ -123,17 +164,57 @@ class BoundProjectStore:
             .mappings()
             .first()
         )
-        return self.project(row)
+        self.project(row)
+        return self.get(owner, identity)
 
-    def list(self, owner, search, archived, cursor, limit):
-        params = dict(owner=owner, search=search, archived=archived, limit=limit)
+    def has_active_work(self, owner, identity):
+        return self.execute(
+            "SELECT EXISTS(SELECT 1 FROM smartregression.web_runs WHERE "
+            "owner_id=:owner AND project_id=:id AND (status IN ('queued','running') "
+            "OR ai_status='running')) OR EXISTS(SELECT 1 FROM "
+            "smartregression.web_ai_requests WHERE owner_id=:owner AND project_id=:id "
+            "AND status IN ('queued','running')) OR EXISTS(SELECT 1 FROM "
+            "smartregression.web_repo_watches WHERE owner_id=:owner AND project_id=:id "
+            "AND lease_until>now()) OR EXISTS(SELECT 1 FROM "
+            "smartregression.web_repository_jobs WHERE owner_id=:owner AND project_id=:id "
+            "AND status IN ('queued','reading','parsing','summarizing')) OR EXISTS(SELECT 1 "
+            "FROM smartregression.web_architecture_jobs WHERE owner_id=:owner AND project_id=:id "
+            "AND status IN ('queued','running'))",
+            owner=owner,
+            id=identity,
+        ).scalar_one()
+
+    def set_deleted(self, owner, identity, deleted):
+        self.execute(
+            "UPDATE smartregression.web_projects SET deleted=:deleted,version=version+1,"
+            "updated_at=CURRENT_TIMESTAMP WHERE owner_id=:owner AND id=:id",
+            owner=owner,
+            id=identity,
+            deleted=deleted,
+        )
+        # Recovered projects require an explicit decision to resume external polling.
+        self.execute(
+            "UPDATE smartregression.web_repo_watches SET automatic=FALSE,pending=FALSE,"
+            "version=version+1 WHERE owner_id=:owner AND project_id=:id",
+            owner=owner,
+            id=identity,
+        )
+        # Frozen dashboards must not keep deleted project data accessible.
+        self.execute(
+            "DELETE FROM smartregression.web_reporting_views WHERE owner_id=:owner", owner=owner
+        )
+        return self.get(owner, identity, include_deleted=True)
+
+    def list(self, owner, search, archived, cursor, limit, deleted=False):
+        params = dict(owner=owner, search=search, archived=archived, limit=limit, deleted=deleted)
         clause = ""
         if cursor:
             clause = " AND (created_at,id)<(:stamp,CAST(:cursor_id AS uuid))"
             params.update(stamp=cursor[0], cursor_id=cursor[1])
         rows = self.execute(
-            "SELECT * FROM smartregression.web_projects "
-            "WHERE owner_id=:owner AND archived=:archived "
+            "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked "
+            "FROM smartregression.web_projects p "
+            "WHERE owner_id=:owner AND deleted=:deleted AND (:deleted OR archived=:archived) "
             "AND (strpos(lower(title),lower(:search))>0 OR "
             "strpos(lower(repository_url),lower(:search))>0)"
             + clause

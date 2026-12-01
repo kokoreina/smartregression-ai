@@ -73,3 +73,27 @@ def test_projects_require_session_and_csrf_before_service():
         )
         assert response.status_code == 403
         assert response.json()["code"] == "csrf_invalid"
+
+
+def test_project_update_accepts_only_normalized_public_repo():
+    value = ProjectUpdate(title="Demo", version=1, repository_url="https://github.com/a/b.git")
+    assert value.repository_url == "https://github.com/a/b"
+    with pytest.raises(ValidationError):
+        ProjectUpdate(title="Demo", version=1, repository_url="https://github.com.evil/a/b")
+
+
+def test_project_delete_and_recover_require_csrf():
+    settings = AuthSettings("http://127.0.0.1:5173", b"x" * 32, True)
+    with TestClient(
+        create_app(auth_service=Accounts(), auth_settings=settings),
+        base_url=settings.frontend_origin,
+    ) as client:
+        path = f"/api/v1/projects/{uuid4()}"
+        assert client.get(path).status_code == 401
+        client.cookies.set(settings.session_cookie, "verified-session")
+        for method, url in [("DELETE", path), ("POST", path + "/recover")]:
+            response = client.request(
+                method, url, json={"version": 1}, headers={"Origin": settings.frontend_origin}
+            )
+            assert response.status_code == 403
+            assert response.json()["code"] == "csrf_invalid"

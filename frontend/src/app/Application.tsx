@@ -15,6 +15,7 @@ import { SavedReports } from '../features/reports/SavedReports'
 import { WorkspaceIcon } from '../components/WorkspaceIcon'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ThemeController } from './theme'
+import { Chatbot } from '../features/assistant/Chatbot'
 
 function NavigationFocus() {
   const { pathname } = useLocation()
@@ -118,5 +119,5 @@ export function Application() {
       .catch(() => { if (!controller.signal.aborted) setLocal(import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname)) })
     return () => controller.abort()
   }, [])
-  return <><ThemeController /><BrowserRouter><AuthProvider><ApplicationRoutes local={local} /></AuthProvider></BrowserRouter></>
+  return <><ThemeController /><BrowserRouter><AuthProvider><ApplicationRoutes local={local} /><Chatbot /></AuthProvider></BrowserRouter></>
 }

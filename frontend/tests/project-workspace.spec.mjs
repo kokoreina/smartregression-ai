@@ -13,7 +13,7 @@ test('coverage explains parse success, file kinds, unknown relations and classif
     unresolved_by_reason: { unresolved_internal_import: 1, unresolved_static_call: 2 },
     classified_by_kind: { builtin_call: 5, stdlib_import: 1 }, excluded_files: ['pytest.ini'],
   } } })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   const scope = page.locator('.coverage-details').first()
   await expect(scope).toContainText('File không đọc được cú pháp0')
   await scope.getByText('3 trường hợp chưa xác định · xem nguyên nhân', { exact: true }).click()
@@ -32,7 +32,7 @@ test('coverage explains parse success, file kinds, unknown relations and classif
 
 test('legacy snapshot coverage never invents a diagnostic breakdown', async ({ page }) => {
   await fixture(page, { coverage: { ...coverage, status: 'partial', unsupported_files: ['pytest.ini'] } })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   const scope = page.locator('.coverage-details').first()
   await scope.getByText('Vì sao snapshot còn giới hạn?', { exact: true }).click()
   await expect(scope).toContainText('Snapshot cũ chưa có phân loại chi tiết')
@@ -41,7 +41,7 @@ test('legacy snapshot coverage never invents a diagnostic breakdown', async ({ p
 
 test('impact overview uses returned counts and actual propagation paths without new analysis', async ({ page }) => {
   const calls = await fixture(page, { impact: { changed: ['app.py'], direct: ['utils.py'], indirect: [], denominator: 2, percentages: { changed: 50, direct: 50, indirect: 0 }, counts: { changed: 1, direct: 1, indirect: 0 }, unknown_changed_count: 0, paths: { 'utils.py': ['app.py', 'utils.py'] }, coverage: { ...coverage, status: 'partial', unsupported_files: ['asset.css'] }, unresolved_count: 3, paths_truncated: true } })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   const overview = page.getByRole('region', { name: 'Ảnh hưởng tiềm năng theo phân tích tĩnh', exact: true })
   await expect(overview).toContainText('So với 2 file phân tích được')
@@ -64,7 +64,7 @@ test('impact overview uses returned counts and actual propagation paths without 
 
 test('unmeasured impact stays unknown and never draws a zero-percent bar', async ({ page }) => {
   await fixture(page, { impact: { changed: ['app.py'], direct: [], indirect: [], denominator: null, percentages: { changed: null, direct: null, indirect: null }, counts: {}, unknown_changed_count: 1, paths: {}, coverage: { status: 'partial', analyzed_files: [], unparsed_files: ['app.py'], unsupported_files: [] }, unresolved_count: 0 } })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   const overview = page.getByRole('region', { name: 'Ảnh hưởng tiềm năng theo phân tích tĩnh', exact: true })
   await expect(overview).toContainText('số file chưa xác định')
@@ -142,7 +142,7 @@ async function fixture(page, options = {}) {
 
 test('opening a project shows the tree and file impact without entering a SHA', async ({ page }) => {
   const calls = await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await expect(page.getByRole('region', { name: 'Cấu trúc thư mục' })).toBeVisible()
   await expect(page.getByLabel('Phiên bản mã nguồn')).toHaveValue(latest)
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
@@ -159,7 +159,7 @@ test('opening a project shows the tree and file impact without entering a SHA', 
 for (const failure of ['failGraph', 'failHotspots']) {
   test(`tree remains usable when ${failure} fails`, async ({ page }) => {
     await fixture(page, { [failure]: true })
-    await page.goto(`${projectPath}?commit=${latest}`)
+    await page.goto(`${projectPath}?legacy=code&commit=${latest}`)
     await expect(page.getByRole('region', { name: 'Cấu trúc thư mục' })).toBeVisible()
     await page.getByRole('button', { name: 'app.py', exact: true }).click()
     await expect(page.locator('.explorer-inspector')).toContainText('Ảnh hưởng tiềm năng')
@@ -174,14 +174,14 @@ for (const failure of ['failGraph', 'failHotspots']) {
 
 test('a missing tree does not hide an available graph', async ({ page }) => {
   await fixture(page, { failTree: true })
-  await page.goto(`${projectPath}?commit=${latest}`)
+  await page.goto(`${projectPath}?legacy=code&commit=${latest}`)
   await expect(page.locator('.react-flow')).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('Một phần dữ liệu')
 })
 
 test('restoring a saved commit reads cache and never materializes latest', async ({ page }) => {
   const calls = await fixture(page, { savedState: { commit: previous, path: 'app.py', tab: 'details', focus_only: true, expanded_paths: [], version: 1 } })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await expect(page).toHaveURL(new RegExp(previous))
   await expect(page.getByLabel('Phiên bản mã nguồn')).toHaveValue(previous)
   await expect(page.locator('.explorer-inspector')).toContainText('Ảnh hưởng tiềm năng')
@@ -190,7 +190,7 @@ test('restoring a saved commit reads cache and never materializes latest', async
 
 test('an explicit commit link overrides saved state without reacquisition', async ({ page }) => {
   const calls = await fixture(page, { savedState: { commit: previous, path: null, tab: 'tree', focus_only: true, expanded_paths: [], version: 1 } })
-  await page.goto(`${projectPath}?commit=${latest}`)
+  await page.goto(`${projectPath}?legacy=code&commit=${latest}`)
   await expect(page.getByRole('region', { name: 'Cấu trúc thư mục' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(latest))
   expect(calls.snapshots).toEqual([])
@@ -198,7 +198,7 @@ test('an explicit commit link overrides saved state without reacquisition', asyn
 
 test('unavailable saved state does not silently replace it with latest', async ({ page }) => {
   const calls = await fixture(page, { failSavedState: true })
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await expect(page.getByText('Chưa đọc được vị trí đã lưu.', { exact: false })).toBeVisible()
   await expect(page.getByLabel('Phiên bản mã nguồn')).toHaveValue(latest)
   expect(calls.snapshots).toEqual([])
@@ -206,7 +206,7 @@ test('unavailable saved state does not silently replace it with latest', async (
 
 test('file-impact failure is visible rather than an empty successful result', async ({ page }) => {
   await fixture(page, { failImpact: true })
-  await page.goto(`${projectPath}?commit=${latest}`)
+  await page.goto(`${projectPath}?legacy=code&commit=${latest}`)
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   await expect(page.locator('.explorer-inspector [role=alert]')).toBeVisible()
   await expect(page.locator('.impact-metrics')).toHaveCount(0)
@@ -215,7 +215,7 @@ test('file-impact failure is visible rather than an empty successful result', as
 test('mobile selection opens Details and navigation supports Escape', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 850 })
   await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   await expect(page.locator('.explorer-inspector')).toBeVisible()
   await expect(page.locator('.explorer-inspector')).toContainText('Ảnh hưởng tiềm năng')
@@ -227,7 +227,7 @@ test('mobile selection opens Details and navigation supports Escape', async ({ p
 
 test('workspace reflows at five widths without document overflow', async ({ page }) => {
   await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await expect(page.getByRole('region', { name: 'Cấu trúc thư mục' })).toBeVisible()
   await page.setViewportSize({ width: 1152, height: 1000 })
   const tree = await page.locator('.explorer-tree').boundingBox()
@@ -243,16 +243,16 @@ test('workspace reflows at five widths without document overflow', async ({ page
 test('dark explorer retains readable graph nodes, controls and file impact', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   await expect(page.locator('.explorer-inspector')).toContainText('Ảnh hưởng tiềm năng')
   for (const panel of ['.explorer-tree', '.explorer-canvas', '.explorer-inspector']) {
-    await expect(page.locator(panel)).toHaveCSS('background-color', 'rgb(24, 31, 43)')
-    await expect(page.locator(panel)).toHaveCSS('color', 'rgb(233, 238, 245)')
+    await expect(page.locator(panel)).toHaveCSS('background-color', 'rgb(17, 24, 39)')
+    await expect(page.locator(panel)).toHaveCSS('color', 'rgb(248, 250, 252)')
   }
-  await expect(page.locator('.react-flow__node').first()).toHaveCSS('background-color', 'rgb(35, 45, 61)')
-  await expect(page.locator('.react-flow__node').first()).toHaveCSS('color', 'rgb(233, 238, 245)')
-  await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('background-color', 'rgb(35, 45, 61)')
+  await expect(page.locator('.react-flow__node').first()).toHaveCSS('background-color', 'rgb(30, 41, 59)')
+  await expect(page.locator('.react-flow__node').first()).toHaveCSS('color', 'rgb(248, 250, 252)')
+  await expect(page.locator('.react-flow__controls-button').first()).toHaveCSS('background-color', 'rgb(30, 41, 59)')
   await page.screenshot({ path: '../var/uiux-playwright/workspace-dark.png', fullPage: true })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.getByRole('button', { name: 'Mở phiên bản' })).toHaveCSS('transition-duration', '0s')
@@ -260,7 +260,7 @@ test('dark explorer retains readable graph nodes, controls and file impact', asy
 
 test('graph expansion and panel controls retain the selected file without new analysis', async ({ page }) => {
   const calls = await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await page.getByRole('button', { name: 'app.py', exact: true }).click()
   await expect(page.locator('.explorer-inspector')).toContainText('Ảnh hưởng tiềm năng')
   const before = await page.locator('.graph-frame').boundingBox()
@@ -292,7 +292,7 @@ test('graph expansion and panel controls retain the selected file without new an
 
 test('graph display controls keep data and selection while hiding only visual clutter', async ({ page }) => {
   await fixture(page)
-  await page.goto(projectPath)
+  await page.goto(projectPath + "?legacy=code")
   await expect(page.locator('.react-flow__node')).toHaveCount(2)
   await expect(page.getByRole('checkbox', { name: 'Nhãn quan hệ', exact: true })).not.toBeChecked()
   await page.getByRole('checkbox', { name: 'Nhãn quan hệ', exact: true }).check()

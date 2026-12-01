@@ -56,6 +56,7 @@ class RepositoryCommit(WebValue):
     sha: Commit
     message: str = Field(max_length=300)
     date: str = Field(max_length=40)
+    parents: list[GitHubCommit] = Field(default_factory=list, max_length=32)
 
 
 class RepositoryOverview(WebValue):
@@ -74,6 +75,8 @@ class RepositoryTreeEntry(WebValue):
     path: str = Field(min_length=1, max_length=2048)
     kind: Literal["directory", "file", "symlink", "submodule"]
     size: int | None = Field(default=None, ge=0, le=9_007_199_254_740_991, strict=True)
+    blob_sha: GitHubCommit | None = None
+    git_mode: Literal["040000", "100644", "100755", "120000", "160000"] | None = None
 
     @field_validator("path")
     @classmethod

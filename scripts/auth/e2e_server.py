@@ -16,6 +16,7 @@ from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from pathlib import Path
+from threading import Event, Thread
 from uuid import uuid4
 
 import psycopg
@@ -43,6 +44,7 @@ from smartregression.application.auth import AuthService
 from smartregression.application.persistence import bundle_from_report, persist_report
 from smartregression.application.projects import ProjectService
 from smartregression.application.repository_analysis import RepositoryService
+from smartregression.application.run_store import RunStorageError
 from smartregression.application.web_runs import WebRunService
 from smartregression.auth_config import AuthSettings, web_environment
 
@@ -73,7 +75,7 @@ class TestSmtp:
 
 
 def main():
-    from backend.tests.unit.test_repository_web import FILES, TARGET, remote
+    from backend.tests.unit.test_repository_web import BASE, FILES, TARGET, remote
 
     from smartregression.adapters.parsers.javascript import parse_javascript
     from smartregression.adapters.storage.assistant_store import PostgresAssistantStore
@@ -86,16 +88,32 @@ def main():
     from smartregression.application.repo_assistant import RepositoryAssistantService
     from smartregression.application.scenarios import ScenarioService
     from smartregression.application.web_ai import WebAiService
-    from smartregression.contracts.repository import NarrativeResult
+    from smartregression.contracts.repository import NarrativeResult, RepositoryExplanation
 
     FILES.update(
         {
+            "README.md": b"# Example library\nThis is a library for arithmetic operations.\n",
             "payment.js": b"export function pay(){ return 1; }\n",
             "checkout.js": (
                 b'import {pay} from "./payment.js";\nexport function checkout(){ return pay(); }\n'
             ),
         }
     )
+    if os.environ.get("SMARTREGRESSION_E2E_SYSTEM_ARCHITECTURE") == "1":
+        FILES.update(
+            {
+                "package.json": b'{"name":"synthetic-system","dependencies":{"reac'
+                b't":"1","express":"1","mongoose":"1"}}',
+                "main.jsx": b'createRoot(document.body).render(<App/>); fetch("/api/items");',
+                "app.js": b'const app=express(); app.get("/api/items",handler);',
+                "database.js": b"mongoose.connect(process.env.MONGODB_URI); jwt.verify(token,key);",
+                "infra/production/main.tf": b'resource "aws_ecs_service" "api" { name="synthet'
+                b'ic-api" }',
+                "infra/dev/main.tf": b'resource "aws_lambda_function" "chat" { function'
+                b'_name="synthetic-chat" }',
+                "compose.yaml": b"services:\n  db:\n    image: postgres:16\n",
+            }
+        )
     if os.environ.get("SMARTREGRESSION_E2E_LARGE_GRAPH") == "1":
         for index in range(80):
             prefix = f'import {{run as previous}} from "./module{index - 1}.js";\n' if index else ""
@@ -142,6 +160,8 @@ def main():
     )
     created = False
     smtp = None
+    metadata_stop = Event()
+    metadata_thread = None
     try:
         admin.execute(
             sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE").format(
@@ -184,9 +204,15 @@ def main():
                         "smartregression.web_sessions,smartregression.web_account_tokens,"
                         "smartregression.web_rate_limits,smartregression.web_projects,"
                         "smartregression.web_runs,smartregression.web_ai_requests,"
-                        'smartregression.web_notes,smartregression.web_view_states TO "'
-                        + name
-                        + '"'
+                        "smartregression.web_notes,smartregression.web_view_states,"
+                        "smartregression.web_architecture_jobs,smartregre"
+                        "ssion.web_architecture_job_steps,smartregression"
+                        ".web_repository_jobs,smartregression.web_reposit"
+                        "ory"
+                        "_metadata,"
+                        "smartregression.web_repository_sync_checks,smartregression.web_git"
+                        "hub_rate_limits,"
+                        'smartregression.web_diagram_states TO "' + name + '"'
                     )
                 )
                 conn.execute(
@@ -196,6 +222,11 @@ def main():
                         "smartregression.analysis_runs,smartregression.artifacts,"
                         "smartregression.run_reports,smartregression.evidence_bundles,"
                         "smartregression.run_stage_payloads,smartregression.web_explorer_snapshots,"
+                        "smartregression.web_diagrams,"
+                        "smartregression.web_architecture_sources,smartre"
+                        "gression.web_architecture_documents,smartregression.web_architecture_consents,smartregress"
+                        "ion.web_repository_files,smartregression.web_arc"
+                        "hitectures,"
                         'smartregression.web_scenarios TO "' + name + '"'
                     )
                 )
@@ -212,6 +243,8 @@ def main():
             smtp = Controller(inbox, hostname="127.0.0.1", port=8151)
             smtp.start()
 
+            synthetic_head = {"sha": TARGET, "metadata_calls": 0}
+
             @contextmanager
             def factory(url):
                 if url != "https://github.com/owner/repo":
@@ -221,14 +254,41 @@ def main():
 
                 def complete_tree(path):
                     result = original(path)
+                    if "/git/commits/" in path:
+                        result["parents"] = [{"sha": BASE}] if path.endswith(TARGET) else []
+                    if path.endswith("/commits?per_page=10") or path.endswith("/commits"):
+                        for item in result:
+                            item["parents"] = [{"sha": BASE}] if item["sha"] == TARGET else []
                     if "/git/trees/" in path:
-                        result["tree"].append(
-                            {"path": "src", "type": "tree", "mode": "040000", "sha": "f" * 40}
+                        parents = {
+                            str(parent).replace("\\", "/")
+                            for item in result["tree"]
+                            for parent in Path(item["path"]).parents
+                            if str(parent) != "."
+                        }
+                        result["tree"].extend(
+                            {"path": p, "type": "tree", "mode": "040000", "sha": "f" * 40}
+                            for p in sorted(parents)
                         )
                     return result
 
                 value._json = complete_tree
                 value.resolve_branch = lambda branch: TARGET
+                read_metadata = value.metadata
+
+                def synthetic_metadata(previous=None):
+                    synthetic_head["metadata_calls"] += 1
+                    result = read_metadata(previous)
+                    # Both commits have real synthetic source in this fixture.
+                    # Switching the fixture head never contacts GitHub.
+                    if synthetic_head["sha"] == BASE:
+                        result["commits"] = [c for c in result["commits"] if c["sha"] == BASE]
+                        result["overview"]["commits"] = [
+                            c for c in result["overview"]["commits"] if c["sha"] == BASE
+                        ]
+                    return result
+
+                value.metadata = synthetic_metadata
                 yield value
 
             def publish(execution, repository):
@@ -246,17 +306,106 @@ def main():
 
             repository = RepositoryService(factory, None, publisher=publish)
             auth = AuthService(PostgresAuthStore(engine), PasswordHasher(), TestSmtp(), token_hash)
-            projects = ProjectService(
-                PostgresProjectStore(engine), repository.inspect, repository.tree
+            from smartregression.adapters.storage.repository_sync_store import (
+                PostgresGitHubGate,
+                PostgresRepositorySyncStore,
             )
+            from smartregression.application.repository_sync import RepositorySyncService
+
+            metadata_gate = PostgresGitHubGate(engine, "synthetic-e2e-no-network")
+            repository_sync = RepositorySyncService(
+                PostgresRepositorySyncStore(engine), factory, metadata_gate, token_configured=True
+            )
+            projects = ProjectService(
+                PostgresProjectStore(engine),
+                repository_sync.verify,
+                repository.tree,
+                repository_sync=repository_sync,
+            )
+
+            def poll_synthetic_metadata():
+                while not metadata_stop.is_set():
+                    try:
+                        metadata_gate.heartbeat()
+                        repository_sync.schedule()
+                        repository_sync.process_once()
+                    except RunStorageError:
+                        # Match the production worker's bounded iteration/backoff.
+                        # An overloaded disposable DB must not kill its worker.
+                        pass
+                    metadata_stop.wait(1)
+
+            metadata_thread = Thread(target=poll_synthetic_metadata, daemon=True)
+            metadata_thread.start()
             runs = WebRunService(PostgresWebRunStore(engine), repository.analyze)
             explorer = ExplorerService(PostgresExplorerStore(engine), factory, parse_javascript)
+            from smartregression.composition import product_diagram_service
+
+            diagrams = product_diagram_service(auth, projects, explorer)
             notes = NoteService(PostgresNoteStore(engine))
             scenarios = ScenarioService(PostgresScenarioStore(engine), explorer)
             ai = WebAiService(
                 PostgresAiStore(engine),
                 runs.store.report,
                 lambda *args: NarrativeResult(status="failed", error_code="provider_configuration"),
+            )
+            from smartregression.adapters.storage.repository_job_store import (
+                PostgresRepositoryJobStore,
+            )
+            from smartregression.application.repository_jobs import RepositoryJobService
+            from smartregression.core.explorer.architecture import static_meaning
+
+            def synthetic_architecture(preview, *_):
+                # Explicit fake provider: tests never consume the user's Gemini ledger.
+                return static_meaning(preview), NarrativeResult(
+                    status="completed",
+                    data=RepositoryExplanation(
+                        summary="Synthetic fixture; no live AI call.",
+                        findings=[],
+                        limitations=[],
+                    ),
+                    model="synthetic-architecture-fixture",
+                )
+
+            repository_jobs = RepositoryJobService(
+                PostgresRepositoryJobStore(engine),
+                projects,
+                explorer,
+                factory,
+                parse_javascript,
+                diagrams.layout,
+                ai,
+                synthetic_architecture,
+            )
+            from smartregression.adapters.architecture_renderer import render_native
+            from smartregression.adapters.architecture_syntax import capture_syntax
+            from smartregression.adapters.storage.architecture_store import (
+                PostgresArchitectureStore,
+            )
+            from smartregression.application.architecture_system import SystemArchitectureService
+            from smartregression.contracts.architecture_system import SystemProposal
+
+            def synthetic_system(*_):
+                return SystemProposal(
+                    introduction="Kiến trúc fixture được tổng hợp có kiểm soát; kh"
+                    "ông gọi Gemini thật."
+                ), NarrativeResult(
+                    status="completed",
+                    model="synthetic-system-fixture",
+                    data=RepositoryExplanation(
+                        summary="Synthetic only", findings=[], limitations=[]
+                    ),
+                )
+
+            system_architecture = SystemArchitectureService(
+                PostgresArchitectureStore(engine),
+                projects,
+                factory,
+                capture_syntax,
+                render_native,
+                ai,
+                synthetic_system,
+                explorer.store,
             )
             app = create_app(
                 auth_service=auth,
@@ -266,6 +415,9 @@ def main():
                 project_service=projects,
                 web_run_service=runs,
                 explorer_service=explorer,
+                diagram_service=diagrams,
+                repository_job_service=repository_jobs,
+                system_architecture_service=system_architecture,
                 note_service=notes,
                 scenario_service=scenarios,
                 web_ai_service=ai,
@@ -286,9 +438,79 @@ def main():
                     return JSONResponse(status_code=404, content={})
                 return {"messages": [m for m in inbox.messages if m["to"] == email]}
 
+            @app.post("/__test__/grant")
+            def test_grant(request: Request, email: str):
+                if request.headers.get("x-test-inbox") != "synthetic-e2e-only":
+                    return JSONResponse(status_code=404, content={})
+                campaign = "synthetic-" + uuid4().hex
+                with migrator.begin() as conn:
+                    user = conn.execute(
+                        text("SELECT id FROM smartregression.web_users WHERE email=:email"),
+                        {"email": email},
+                    ).scalar_one()
+                    conn.execute(
+                        text(
+                            "INSERT INTO smartregression.web_ai_campaigns"
+                            "(id,max_calls,cap_micro_usd) "
+                            "VALUES(:id,5,100000)"
+                        ),
+                        {"id": campaign},
+                    )
+                    conn.execute(
+                        text(
+                            "INSERT INTO smartregression.web_ai_grants"
+                            "(campaign_id,owner_id,max_calls,cap_micro_usd) "
+                            "VALUES(:id,:user,5,100000)"
+                        ),
+                        {"id": campaign, "user": user},
+                    )
+                return {"synthetic_only": True}
+
+            @app.post("/__test__/repository-head")
+            def test_repository_head(request: Request, commit: str):
+                if request.headers.get("x-test-inbox") != "synthetic-e2e-only" or commit not in {
+                    BASE,
+                    TARGET,
+                }:
+                    return JSONResponse(status_code=404, content={})
+                synthetic_head["sha"] = commit
+                with migrator.begin() as conn:
+                    conn.execute(
+                        text(
+                            "UPDATE smartregression.web_repository_metadata SET next_check_at=now()"
+                        )
+                    )
+                    conn.execute(
+                        text(
+                            "UPDATE smartregression.web_repository_sync_checks "
+                            "SET created_at=now()-interval '2 minutes' "
+                            "WHERE status IN ('completed','failed')"
+                        )
+                    )
+                return {"synthetic_only": True, "commit": commit}
+
+            @app.get("/__test__/repository-counts")
+            def test_repository_counts(request: Request):
+                if request.headers.get("x-test-inbox") != "synthetic-e2e-only":
+                    return JSONResponse(status_code=404, content={})
+                with migrator.connect() as conn:
+                    counts = {
+                        table: conn.execute(
+                            text("SELECT count(*) FROM smartregression." + table)
+                        ).scalar_one()
+                        for table in ("web_repository_jobs", "web_ai_requests")
+                    }
+                return {**counts, "metadata_calls": synthetic_head["metadata_calls"]}
+
             app.mount(
                 "/assets", StaticFiles(directory=ROOT / "frontend/dist/assets"), name="assets"
             )
+
+            @app.get("/theme-init.js")
+            def theme_init():
+                return FileResponse(
+                    ROOT / "frontend/dist/theme-init.js", media_type="application/javascript"
+                )
 
             @app.get("/{path:path}")
             def frontend(path: str):
@@ -324,6 +546,9 @@ def main():
 
             server.run()
     finally:
+        metadata_stop.set()
+        if metadata_thread:
+            metadata_thread.join(timeout=5)
         if smtp:
             smtp.stop()
         if created:

@@ -26,6 +26,7 @@ class AiJob(WebValue):
         "overview",
         "chat",
         "changes",
+        "architecture",
     ]
     created_at: AwareDatetime
     finished_at: AwareDatetime | None
@@ -39,6 +40,9 @@ class AiQuota(WebValue):
     reserved_micro_usd: int
     known_actual_micro_usd: int
     unknown_actual_count: int
+    available_calls: int = Field(default=0, ge=0)
+    can_request: bool = False
+    blocked_reason: Literal["ai_quota_exhausted"] | None = None
 
 
 class ExcerptRange(WebValue):

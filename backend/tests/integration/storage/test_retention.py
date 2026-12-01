@@ -13,6 +13,35 @@ from smartregression.application.notes import NoteService
 from smartregression.contracts.notes import NoteCreate, ViewStateInput
 
 
+def test_semantic_architecture_preserves_snapshot_evidence(request, migrated):
+    from smartregression.adapters.storage.repository_job_store import PostgresRepositoryJobStore
+    from smartregression.core.explorer.architecture import (
+        artifact_for,
+        preview_sources,
+        static_meaning,
+    )
+
+    service, user, _, project, _ = request.getfixturevalue("explorer")
+    owner, _, _ = migrated
+    commit = "b" * 40
+    service.materialize(user, project, commit)
+    preview = preview_sources(commit, {"README.md": {"source": "A library."}})
+    artifact = artifact_for(
+        "https://github.com/owner/repo", preview, static_meaning(preview), lambda doc, _: doc
+    )
+    PostgresRepositoryJobStore(service.store.engine).save_architecture(user, project, artifact)
+    with owner.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE smartregression.web_explorer_snapshots SET created_at=:old "
+                "WHERE owner_id=:owner AND project_id=:project"
+            ),
+            {"old": datetime.now(UTC) - timedelta(days=100), "owner": user, "project": project},
+        )
+    prune_cache(owner, apply=True)
+    assert service.read(user, project, commit)[0].tree.commit == commit
+
+
 def test_retention_dryrun_expired_cache_and_business_reference(request, migrated):
     service, user, _, project, _ = request.getfixturevalue("explorer")
     owner, _, _ = migrated

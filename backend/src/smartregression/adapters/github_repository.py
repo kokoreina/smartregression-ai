@@ -11,8 +11,11 @@ from urllib.parse import quote
 
 import httpx
 
+from smartregression.adapters.github_errors import RepositoryRateLimit as RepositoryRateLimit
+from smartregression.adapters.github_errors import response_error
 from smartregression.contracts.models import ChangedComponent
 from smartregression.contracts.repository import (
+    RepositoryCommit,
     RepositoryLookup,
     RepositoryOverview,
     RepositoryTree,
@@ -22,7 +25,13 @@ from smartregression.core.git.snapshots import TreeEntry, validate_snapshot_path
 
 class GithubRepository:
     def __init__(
-        self, url: str, workspace: Path, client: httpx.Client, *, token: str | None = None
+        self,
+        url: str,
+        workspace: Path,
+        client: httpx.Client,
+        *,
+        token: str | None = None,
+        gate=None,
     ) -> None:
         self.url = RepositoryLookup(repository_url=url).repository_url
         self.slug = self.url.removeprefix("https://github.com/")
@@ -36,21 +45,30 @@ class GithubRepository:
         ):
             raise ValueError("invalid_github_credential")
         self._token = token
+        self.gate = gate
+        self.automatic = False
+        self.metadata_heartbeat = None
+        self.response_headers = {}
         self.deadline = time.monotonic() + 75
         self._entries: dict[str, tuple[TreeEntry, ...]] = {}
         self._blobs: dict[str, bytes] = {}
         self._verified_public = False
 
-    def _get(self, path: str, *, archive: bool = False) -> bytes:
+    def _get(self, path: str, *, archive: bool = False, etag=None, allow_304=False):
         host = "codeload.github.com" if archive else "api.github.com"
         if time.monotonic() >= self.deadline:
             raise ValueError("github_timeout")
+        if self.metadata_heartbeat:
+            self.metadata_heartbeat()
+        if self.gate and not archive:
+            self.gate.reserve(automatic=self.automatic)
         try:
             with self.client.stream(
                 "GET",
                 f"https://{host}/{path}",
                 headers={
                     "Accept": "application/vnd.github+json",
+                    **({"If-None-Match": etag} if etag else {}),
                     "User-Agent": "SmartRegression-AI",
                     "Accept-Encoding": "identity",
                     **(
@@ -62,14 +80,22 @@ class GithubRepository:
                 timeout=min(20, self.deadline - time.monotonic()),
                 follow_redirects=False,
             ) as response:
-                if response.is_redirect:
-                    raise ValueError("github_redirect_rejected")
-                if response.status_code in {403, 429}:
-                    raise ValueError("github_rate_limit")
-                if response.status_code == 404:
-                    raise ValueError("github_repository_or_commit_not_found")
-                if response.status_code != 200:
-                    raise ValueError("github_unavailable")
+                self.response_headers = dict(response.headers)
+                raw_error = bytearray()
+                if response.status_code not in {200, 304}:
+                    for chunk in response.iter_bytes(65536):
+                        raw_error.extend(chunk[: 65536 - len(raw_error)])
+                        if len(raw_error) >= 65536:
+                            break
+                failure = response_error(response.status_code, response.headers, bytes(raw_error))
+                if self.gate and not archive:
+                    self.gate.observe(response.headers, failure)
+                if failure:
+                    raise failure
+                if response.status_code == 304:
+                    if not allow_304:
+                        raise ValueError("github_invalid_response")
+                    return None
                 if response.headers.get("content-encoding", "identity") != "identity":
                     raise ValueError("github_unexpected_encoding")
                 limit = 20_000_000 if archive else 2_000_000
@@ -101,22 +127,297 @@ class GithubRepository:
         self._verified_public = True
         return value
 
-    def inspect(self) -> RepositoryOverview:
-        value = self._public()
-        commits = self._json(f"repos/{self.slug}/commits?per_page=10")
-        return RepositoryOverview(
-            repository_url=self.url,
-            full_name=value["full_name"],
-            default_branch=value["default_branch"],
-            commits=[
-                dict(
-                    sha=c["sha"],
-                    message=c["commit"]["message"].split("\n")[0][:300],
-                    date=c["commit"]["author"]["date"],
-                )
-                for c in commits[:10]
-            ],
+    def verify_public(self):
+        if not self._verified_public:
+            self._public()
+
+    def _metadata_resource(self, path, etag, previous):
+        try:
+            raw = self._get(path, etag=etag if previous is not None else None, allow_304=True)
+        except ValueError as error:
+            if str(error) == "github_repository_empty" and "/commits?" in path:
+                return [], None
+            raise
+        if raw is None:
+            if previous is None:
+                raw = self._get(path)
+            else:
+                return previous, self.response_headers.get("etag", etag)
+        try:
+            return json.loads(raw), self.response_headers.get("etag")
+        except ValueError, UnicodeError:
+            raise ValueError("github_invalid_response") from None
+
+    def metadata(self, previous=None):
+        # Metadata polling has its own smaller wall-clock budget than acquisition.
+        self.deadline = min(self.deadline, time.monotonic() + 60)
+        previous = previous or {}
+        repository, repo_etag = self._metadata_resource(
+            "repos/" + self.slug, previous.get("repo_etag"), previous.get("repository")
         )
+        if (
+            not isinstance(repository, dict)
+            or repository.get("private") is not False
+            or repository.get("full_name", "").lower() != self.slug.lower()
+        ):
+            raise ValueError("public_github_repository_required")
+        self._verified_public = True
+        branch = repository["default_branch"]
+        if not isinstance(branch, str) or not branch or len(branch) > 200:
+            raise ValueError("github_invalid_response")
+        same_branch = previous.get("repository", {}).get("default_branch") == branch
+        commits, commits_etag = self._metadata_resource(
+            f"repos/{self.slug}/commits?sha={quote(branch, safe='')}&per_page=10",
+            previous.get("commits_etag") if same_branch else None,
+            previous.get("commits") if same_branch else None,
+        )
+        if not isinstance(commits, list):
+            raise ValueError("github_invalid_response")
+        items = [
+            dict(
+                sha=c["sha"],
+                message=c["commit"]["message"].split("\n")[0][:300],
+                date=(c["commit"].get("author") or c["commit"].get("committer") or {}).get(
+                    "date", ""
+                ),
+                parents=[p["sha"] for p in c.get("parents", [])],
+            )
+            for c in commits[:10]
+        ]
+        overview = RepositoryOverview(
+            repository_url=self.url,
+            full_name=repository["full_name"],
+            default_branch=branch,
+            commits=items,
+        )
+        # Persist only the fields needed to reconstruct conditional responses.
+        return {
+            "repository": {k: repository[k] for k in ("private", "full_name", "default_branch")},
+            "commits": [
+                {
+                    "sha": c["sha"],
+                    "commit": {"message": c["message"], "author": {"date": c["date"]}},
+                    "parents": [{"sha": p} for p in c["parents"]],
+                }
+                for c in items
+            ],
+            "repo_etag": repo_etag,
+            "commits_etag": commits_etag,
+            "overview": overview.model_dump(mode="json"),
+        }
+
+    def inspect(self) -> RepositoryOverview:
+        return RepositoryOverview.model_validate(self.metadata()["overview"])
+
+    def commit_info(self, sha: str) -> RepositoryCommit:
+        if not re.fullmatch("[0-9a-f]{40}", sha):
+            raise ValueError("invalid_commit")
+        if not self._verified_public:
+            self._public()
+        item = self._json(f"repos/{self.slug}/git/commits/{sha}")
+        if item["sha"] != sha:
+            raise ValueError("snapshot_mismatch")
+        return RepositoryCommit(
+            sha=sha,
+            message=item.get("message", "").split("\n")[0][:300],
+            date=item.get("author", {}).get("date", ""),
+            parents=[p["sha"] for p in item.get("parents", [])],
+        )
+
+    def web_manifest(self, sha: str):
+        """Metadata first. Links/binaries are displayed, never materialized as source."""
+        from smartregression.core.explorer.web_index import candidate_path
+
+        return self._selected_manifest(sha, candidate_path)
+
+    def architecture_manifest(self, sha: str, scope: str = ""):
+        from smartregression.core.architecture_system import candidate_path
+
+        if scope:
+            validate_snapshot_paths([scope])
+        try:
+            tree = self.tree(sha)
+            self.architecture_complete = True
+        except ValueError as error:
+            if str(error) not in {"repository_tree_limit", "repository_tree_incomplete"}:
+                raise
+            tree = self._architecture_tree(sha, scope)
+        entries = [
+            TreeEntry(e.path, e.git_mode or "100644", e.blob_sha, e.size)
+            for e in tree.entries
+            if e.kind == "file"
+            and e.blob_sha
+            and e.size is not None
+            and e.size <= 1_000_000
+            and (not scope or e.path.startswith(scope + "/"))
+            and candidate_path(e.path)
+        ]
+        if scope and not any(e.path == scope and e.kind == "directory" for e in tree.entries):
+            raise ValueError("unknown_focus_path")
+        return tree, sorted(entries, key=lambda e: e.path)
+
+    def _architecture_tree(self, sha, scope):
+        """Bounded breadth-first metadata fallback, never an implicit complete tree."""
+        from collections import deque
+
+        if not re.fullmatch("[0-9a-f]{40}", sha):
+            raise ValueError("invalid_commit")
+        commit = self._json(f"repos/{self.slug}/git/commits/{sha}")
+        root = commit.get("tree", {}).get("sha", "")
+        if commit.get("sha") != sha or not re.fullmatch("[0-9a-f]{40}", root):
+            raise ValueError("snapshot_mismatch")
+        queue, entries, calls = deque([("", root)]), [], 0
+        kinds = {
+            ("tree", "040000"): "directory",
+            ("blob", "100644"): "file",
+            ("blob", "100755"): "file",
+            ("blob", "120000"): "symlink",
+            ("commit", "160000"): "submodule",
+        }
+        complete = True
+        while queue and calls < 64 and len(entries) < 5000:
+            prefix, oid = queue.popleft()
+            cache_key = prefix + "|" + oid
+            cached = getattr(self, "architecture_cached_trees", {}).get(cache_key)
+            if cached and cached.get("root_sha") == root:
+                value = cached["value"]
+            else:
+                value = self._json(f"repos/{self.slug}/git/trees/{oid}")
+                calls += 1
+            if value.get("sha") != oid or not isinstance(value.get("tree"), list):
+                raise ValueError("snapshot_mismatch")
+            checkpoint = getattr(self, "architecture_checkpoint", None)
+            if checkpoint and not cached:
+                bounded = {
+                    **value,
+                    "tree": value["tree"][:5000],
+                    "truncated": value.get("truncated") is not False or len(value["tree"]) > 5000,
+                }
+                checkpoint(
+                    cache_key,
+                    {
+                        "artifact_kind": "system_inventory_tree",
+                        "scope": scope,
+                        "root_sha": root,
+                        "value": bounded,
+                    },
+                )
+            complete &= value.get("truncated") is False
+            for item in sorted(value["tree"], key=lambda e: e["path"]):
+                path = prefix + item["path"]
+                kind = kinds.get((item.get("type"), item.get("mode")))
+                if not kind or not re.fullmatch("[0-9a-f]{40}", item.get("sha", "")):
+                    raise ValueError("github_invalid_response")
+                validate_snapshot_paths([path])
+                wanted = (
+                    not scope
+                    or path == scope
+                    or path.startswith(scope + "/")
+                    or scope.startswith(path + "/")
+                )
+                if not wanted:
+                    continue
+                if len(entries) == 5000:
+                    complete = False
+                    break
+                entries.append(
+                    dict(
+                        path=path,
+                        kind=kind,
+                        size=item.get("size"),
+                        blob_sha=item["sha"],
+                        git_mode=item["mode"],
+                    )
+                )
+                if kind == "directory":
+                    queue.append((path + "/", item["sha"]))
+        self.architecture_complete = complete and not queue
+        return RepositoryTree(repository_url=self.url, commit=sha, tree_sha=root, entries=entries)
+
+    def _selected_manifest(self, sha, candidate_path):
+
+        tree = self.tree(sha)
+        value = self._json(f"repos/{self.slug}/git/trees/{tree.tree_sha}?recursive=1")
+        if value.get("sha") != tree.tree_sha or value.get("truncated") is not False:
+            raise ValueError("snapshot_mismatch")
+        entries = []
+        for item in value["tree"]:
+            if item["type"] != "blob" or item["mode"] not in {"100644", "100755"}:
+                continue
+            if (
+                candidate_path(item["path"])
+                and type(item.get("size")) is int
+                and 0 <= item["size"] <= 1_000_000
+            ):
+                entries.append(TreeEntry(item["path"], item["mode"], item["sha"], item["size"]))
+        validate_snapshot_paths([e.path for e in entries])
+        return tree, sorted(entries, key=lambda e: e.path)
+
+    def web_blob(self, sha: str, entry: TreeEntry) -> bytes:
+        """Read one verified public blob; no archive extraction or lazy Git execution."""
+        if not self._verified_public:
+            self._public()
+        if not re.fullmatch("[0-9a-f]{40}", sha) or entry.mode not in {"100644", "100755"}:
+            raise ValueError("invalid_commit")
+        validate_snapshot_paths([entry.path])
+        if not 0 <= entry.size <= 1_000_000:
+            raise ValueError("snapshot_limit")
+        if sha in self._entries and entry.blob_id in self._blobs:
+            raw = self._blobs[entry.blob_id]
+            if len(raw) != entry.size:
+                raise ValueError("snapshot_mismatch")
+            return raw
+        if self.gate:
+            self.gate.validate(self.gate.state(), automatic=self.automatic)
+        try:
+            with self.client.stream(
+                "GET",
+                f"https://raw.githubusercontent.com/{self.slug}/{sha}/"
+                f"{quote(entry.path, safe='/')}",
+                headers={"Accept-Encoding": "identity", "User-Agent": "SmartRegression-AI"},
+                timeout=20,
+                follow_redirects=False,
+            ) as response:
+                failure = response_error(response.status_code, response.headers)
+                if failure:
+                    if self.gate:
+                        self.gate.observe({}, failure)
+                    raise failure
+                content = bytearray()
+                for part in response.iter_bytes(65536):
+                    content.extend(part)
+                    if len(content) > entry.size or len(content) > 1_000_000:
+                        raise ValueError("snapshot_limit")
+        except httpx.TimeoutException:
+            raise ValueError("github_timeout") from None
+        except httpx.HTTPError:
+            raise ValueError("github_unavailable") from None
+        raw = bytes(content)
+        if (
+            len(raw) != entry.size
+            or hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+            != entry.blob_id
+        ):
+            raise ValueError("snapshot_mismatch")
+        return raw
+
+    def prepare_web_batch(self, sha, tree):
+        regular = [e for e in tree.entries if e.kind != "directory"]
+        if (
+            len(regular) <= 250
+            and all(
+                e.kind == "file" and e.size is not None and e.size <= 1_000_000 for e in regular
+            )
+            and sum(e.size for e in regular) <= 16_000_000
+        ):
+            try:
+                self.snapshot_entries(sha)
+            except ValueError as error:
+                if str(error) not in {"repository_limit", "snapshot_limit"}:
+                    raise
+                # A bounded archive may fail even for small text manifests. Selected
+                # reads remain hash-verified; never cache an unverified partial ZIP.
+                self._blobs.clear()
 
     def resolve_branch(self, branch: str) -> str:
         from smartregression.contracts.repo_assistant import WatchInput
@@ -161,7 +462,15 @@ class GithubRepository:
             kind = kinds.get((item["type"], item["mode"]))
             if kind is None or not re.fullmatch("[0-9a-f]{40}", item["sha"]):
                 raise ValueError("github_invalid_response")
-            entries.append(dict(path=item["path"], kind=kind, size=item.get("size")))
+            entries.append(
+                dict(
+                    path=item["path"],
+                    kind=kind,
+                    size=item.get("size"),
+                    blob_sha=item["sha"],
+                    git_mode=item["mode"],
+                )
+            )
         return RepositoryTree(
             repository_url=self.url, commit=sha, tree_sha=value["sha"], entries=entries
         )

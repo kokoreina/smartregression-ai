@@ -25,7 +25,11 @@ class PostgresWebReporting:
             "end": filters.end,
             "zone": filters.timezone,
         }
-        predicate = "owner_id=:owner AND started_at>=:start AND started_at<:end"
+        predicate = (
+            "owner_id=:owner AND started_at>=:start AND started_at<:end "
+            "AND EXISTS(SELECT 1 FROM smartregression.web_projects p "
+            "WHERE p.id=project_id AND p.owner_id=:owner AND NOT p.deleted)"
+        )
         if filters.project_id:
             predicate += " AND project_id=:project"
             params["project"] = str(filters.project_id)

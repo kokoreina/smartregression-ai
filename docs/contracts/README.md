@@ -61,3 +61,17 @@ bằng OpenAPI hoặc TypeScript.
 Repository assistant, conversations and remote-change monitoring use the
 [repository assistant API](repository-assistant.md). Existing report versions
 remain separate from these owner-scoped product contracts.
+
+The three-mode Explorer uses the additive, owner-scoped
+[repository diagram API](diagrams.md), with independent snapshot/view-state and
+export semantics. Canonical analysis reports remain unchanged.
+
+Selected-source jobs, semantic architecture2 and commit-based impact:
+[repository experience API](repository-experience.md).
+
+Shared public GitHub metadata, owner-authorized freshness/source status, explicit
+refresh and historical architecture: [repository synchronization](repository-sync.md).
+
+System roles, environment views, durable parser checkpoints and native Archify:
+[system architecture v1](system-architecture.md). This replaces the current
+Architecture tab while keeping historical module artifacts on their original API.

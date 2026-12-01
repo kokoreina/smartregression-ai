@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, StringConstraints
+from pydantic import AwareDatetime, Field, StringConstraints, field_validator
 
 from smartregression.contracts.repository import RepositoryLookup, WebValue
 
@@ -19,6 +19,12 @@ class ProjectUpdate(WebValue):
     version: int = Field(ge=1, strict=True)
     title: Title
     description: str = Field(default="", max_length=2000)
+    repository_url: str | None = Field(default=None, max_length=240)
+
+    @field_validator("repository_url")
+    @classmethod
+    def public_repository(cls, value: str | None) -> str | None:
+        return RepositoryLookup(repository_url=value).repository_url if value is not None else None
 
 
 class ProjectVersion(WebValue):
@@ -32,6 +38,8 @@ class Project(WebValue):
     description: str
     repository_url: str
     archived: bool
+    deleted: bool = False
+    repository_locked: bool = False
     version: int
     created_at: AwareDatetime
     updated_at: AwareDatetime

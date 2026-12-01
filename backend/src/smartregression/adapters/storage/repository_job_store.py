@@ -1,0 +1,414 @@
+"""PostgreSQL checkpoints and cross-process work admission; source never enters logs."""
+
+import hashlib
+import json
+import math
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from smartregression.adapters.storage.connection import database_transaction
+from smartregression.adapters.storage.project_store import BoundProjectStore
+from smartregression.application.auth import AuthFailure
+from smartregression.contracts.repository_jobs import ArchitectureArtifact, RepositoryJob
+from smartregression.core.explorer.graph import PARSER_CONFIG
+from smartregression.core.explorer.web_index import PROFILE
+
+
+def packed(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def signature(value):
+    return hashlib.sha256(packed(value).encode()).hexdigest()
+
+
+def view(row):
+    if row is None:
+        raise AuthFailure("analysis_job_not_found", 404)
+    return RepositoryJob.model_validate({key: row[key] for key in RepositoryJob.model_fields})
+
+
+class PostgresRepositoryJobStore:
+    def __init__(self, engine):
+        self.engine = engine
+
+    @staticmethod
+    def expire_leases(tx):
+        # A second worker starting must not interrupt another worker's live lease.
+        tx.execute(
+            "UPDATE smartregression.web_repository_jobs SET status='interrupted', "
+            "phase='Tác vụ bị gián đoạn; có thể tiếp tục',lease=NULL,lease_until=NULL "
+            "WHERE status IN ('queued','reading','parsing','summarizing') "
+            "AND COALESCE(lease_until,updated_at+interval '180 seconds')<CURRENT_TIMESTAMP"
+        )
+
+    def create(self, owner, project, body, commit, base, repository):
+        digest = signature([PROFILE, PARSER_CONFIG, repository, body.operation, commit, base])
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.execute("SELECT pg_advisory_xact_lock(741031)")
+            tx.lock_owner(owner)
+            current = tx.get(owner, project, lock=True)
+            self.expire_leases(tx)
+            if current.repository_url != repository:
+                raise AuthFailure("snapshot_identity_mismatch", 409)
+            previous = (
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs WHERE "
+                    "owner_id=:owner AND project_id=:project AND idempotency_key=:key",
+                    owner=owner,
+                    project=project,
+                    key=body.idempotency_key,
+                )
+                .mappings()
+                .first()
+            )
+            if previous:
+                if previous["input_digest"] != digest:
+                    raise AuthFailure("idempotency_conflict", 409)
+                return view(previous), False
+            same = (
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs WHERE "
+                    "owner_id=:owner AND project_id=:project AND input_digest=:digest "
+                    "AND status NOT IN ('failed','interrupted') ORDER BY created_at DESC "
+                    "LIMIT 1",
+                    owner=owner,
+                    project=project,
+                    digest=digest,
+                )
+                .mappings()
+                .first()
+            )
+            if same:
+                return view(same), False
+            if current.archived:
+                raise AuthFailure("project_archived", 409)
+            from smartregression.adapters.storage.work_admission import active_work
+
+            active = active_work(tx)
+            if owner in {str(x) for x in active} or len(active) >= 2:
+                raise AuthFailure("analysis_busy", 409)
+            row = (
+                tx.execute(
+                    "INSERT INTO "
+                    "smartregression.web_repository_jobs(id,owner_id,project_id,commit,"
+                    "base,operation,input_digest,idempotency_key,status,phase) VALUES(:"
+                    "id,:owner,:project,:commit,:base,:operation,:digest,:key,'queued',"
+                    "'Đang chờ đọc dự án') RETURNING *",
+                    id=str(uuid4()),
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                    base=base,
+                    operation=body.operation,
+                    digest=digest,
+                    key=body.idempotency_key,
+                )
+                .mappings()
+                .one()
+            )
+            tx.activity(owner, project, "repository_analysis_requested", str(row["id"]))
+            return view(row), True
+
+    def get(self, owner, project, identity):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            self.expire_leases(tx)
+            return view(
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs WHERE "
+                    "owner_id=:owner AND project_id=:project AND id=:id",
+                    owner=owner,
+                    project=project,
+                    id=identity,
+                )
+                .mappings()
+                .first()
+            )
+
+    def listing(self, owner, project, cursor=None, limit=25):
+        from smartregression.application.projects import decode_cursor, page_cursor
+        from smartregression.contracts.repository_jobs import RepositoryJobPage
+
+        position = decode_cursor(cursor)
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            rows = (
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs "
+                    "WHERE owner_id=:owner AND project_id=:project "
+                    + ("AND (created_at,id)<(:stamp,CAST(:last AS uuid)) " if position else "")
+                    + "ORDER BY created_at DESC,id DESC LIMIT :limit",
+                    owner=owner,
+                    project=project,
+                    limit=limit + 1,
+                    **({"stamp": position[0], "last": position[1]} if position else {}),
+                )
+                .mappings()
+                .all()
+            )
+            values = [view(r) for r in rows]
+            return RepositoryJobPage(items=values[:limit], next_cursor=page_cursor(values, limit))
+
+    def latest_job(self, owner, project, commit=None):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            self.expire_leases(tx)
+            row = (
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs WHERE "
+                    "owner_id=:owner AND project_id=:project "
+                    + ("AND commit=:commit " if commit else "")
+                    + "ORDER BY created_at DESC LIMIT 1",
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                )
+                .mappings()
+                .first()
+            )
+            return view(row) if row else None
+
+    def start(self, owner, project, identity):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            lease = str(uuid4())
+            row = tx.execute(
+                "UPDATE smartregression.web_repository_jobs SET "
+                "status='reading',lease=:lease,lease_until=CURRENT_TIMESTAMP+interval "
+                "'180 seconds',updated_at=CURRENT_TIMESTAMP WHERE id=:id AND "
+                "owner_id=:owner AND project_id=:project AND status='queued' RETURNING id",
+                lease=lease,
+                id=identity,
+                owner=owner,
+                project=project,
+            ).first()
+            return lease if row else None
+
+    def progress(
+        self,
+        owner,
+        project,
+        identity,
+        lease,
+        processed,
+        total,
+        phase,
+        status="reading",
+        result=None,
+        error=None,
+    ):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = tx.execute(
+                "UPDATE smartregression.web_repository_jobs SET "
+                "processed=:processed,total=:total,phase=:phase,status=:status,result=C"
+                "AST(:result AS jsonb),error_code=:error,lease_until=CURRENT_TIMESTAMP+"
+                "interval '180 seconds',updated_at=CURRENT_TIMESTAMP WHERE id=:id AND o"
+                "wner_id=:owner AND project_id=:project AND lease=:lease AND status IN "
+                "('reading','parsing','summarizing') RETURNING id",
+                processed=processed,
+                total=total,
+                phase=phase,
+                status=status,
+                result=packed(result) if result is not None else None,
+                error=error,
+                id=identity,
+                owner=owner,
+                project=project,
+                lease=lease,
+            ).first()
+            if not row:
+                raise AuthFailure("analysis_lease_lost", 409)
+
+    def resume(self, owner, project, identity):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.execute("SELECT pg_advisory_xact_lock(741031)")
+            tx.lock_owner(owner)
+            current = tx.get(owner, project, lock=True)
+            if current.archived:
+                raise AuthFailure("project_archived", 409)
+            previous = tx.execute(
+                "SELECT result FROM smartregression.web_repository_jobs WHERE owner_id="
+                ":owner AND project_id=:project AND id=:id",
+                owner=owner,
+                project=project,
+                id=identity,
+            ).scalar_one_or_none()
+            if previous and previous.get("retry_at"):
+                remaining = math.ceil(
+                    (
+                        datetime.fromisoformat(previous["retry_at"]) - datetime.now(UTC)
+                    ).total_seconds()
+                )
+                if remaining > 0:
+                    raise AuthFailure("github_rate_limit", 429, retry_after=remaining)
+            from smartregression.adapters.storage.work_admission import active_work
+
+            active = active_work(tx)
+            if owner in {str(x) for x in active} or len(active) >= 2:
+                raise AuthFailure("analysis_busy", 409)
+            row = (
+                tx.execute(
+                    "UPDATE smartregression.web_repository_jobs SET "
+                    "status='queued',error_code=NULL,lease=NULL,lease_until=NULL,phase="
+                    "'Tiếp tục từ dữ liệu đã đọc',updated_at=CURRENT_TIMESTAMP WHERE ow"
+                    "ner_id=:owner AND project_id=:project AND id=:id AND status IN ('i"
+                    "nterrupted','failed') RETURNING *",
+                    owner=owner,
+                    project=project,
+                    id=identity,
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise AuthFailure("analysis_not_resumable", 409)
+            return view(row)
+
+    def recover(self):
+        with database_transaction(self.engine) as conn:
+            self.expire_leases(BoundProjectStore(conn))
+
+    def files(self, owner, project, commit):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            rows = (
+                tx.execute(
+                    "SELECT path,blob_sha,payload,payload_digest FROM "
+                    "smartregression.web_repository_files WHERE owner_id=:owner AND "
+                    "project_id=:project AND commit=:commit AND profile=:profile",
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                    profile=PROFILE,
+                )
+                .mappings()
+                .all()
+            )
+            result = {}
+            for row in rows:
+                if signature(row["payload"]) != row["payload_digest"]:
+                    raise AuthFailure("snapshot_integrity_failed", 503)
+                result[row["path"]] = {"blob_sha": row["blob_sha"], **row["payload"]}
+            return result
+
+    def reusable_files(self, owner, project, entries):
+        """Reuse only immutable, verified facts for the same owned path/blob/profile."""
+        expected = {entry.path: entry.blob_id for entry in entries}
+        if not expected:
+            return []
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            rows = (
+                tx.execute(
+                    "SELECT DISTINCT ON (path,blob_sha) path,blob_sha,payload,payload_digest "
+                    "FROM smartregression.web_repository_files WHERE owner_id=:owner "
+                    "AND project_id=:project AND profile=:profile "
+                    "AND path=ANY(:paths) AND blob_sha=ANY(:blobs)",
+                    owner=owner,
+                    project=project,
+                    profile=PROFILE,
+                    paths=list(expected),
+                    blobs=list(set(expected.values())),
+                )
+                .mappings()
+                .all()
+            )
+            result = []
+            for row in rows:
+                if expected.get(row["path"]) != row["blob_sha"]:
+                    continue
+                if signature(row["payload"]) != row["payload_digest"]:
+                    raise AuthFailure("snapshot_integrity_failed", 503)
+                result.append((row["path"], row["blob_sha"], row["payload"]))
+            return result
+
+    def save_files(self, owner, project, commit, records):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            for path, blob, value in records:
+                inserted = tx.execute(
+                    "INSERT INTO "
+                    "smartregression.web_repository_files(owner_id,project_id,commit,pr"
+                    "ofile,path,blob_sha,payload,payload_digest) VALUES(:owner,:project"
+                    ",:commit,:profile,:path,:blob,CAST(:payload AS jsonb),:digest) ON "
+                    "CONFLICT DO NOTHING RETURNING path",
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                    profile=PROFILE,
+                    path=path,
+                    blob=blob,
+                    payload=packed(value),
+                    digest=signature(value),
+                ).first()
+                if not inserted:
+                    previous = tx.execute(
+                        "SELECT blob_sha,payload_digest FROM "
+                        "smartregression.web_repository_files WHERE owner_id=:owner AND "
+                        "project_id=:project AND commit=:commit AND profile=:profile AND "
+                        "path=:path",
+                        owner=owner,
+                        project=project,
+                        commit=commit,
+                        profile=PROFILE,
+                        path=path,
+                    ).one()
+                    if tuple(previous) != (blob, signature(value)):
+                        raise AuthFailure("snapshot_conflict", 409)
+
+    def architecture(self, owner, project, *, commit=None, origin=None):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "SELECT payload,payload_digest FROM "
+                    "smartregression.web_architectures WHERE owner_id=:owner AND "
+                    "project_id=:project "
+                    + ("AND commit=:commit " if commit else "")
+                    + ("AND origin=:origin " if origin else "")
+                    + "ORDER BY created_at DESC LIMIT 1",
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                    origin=origin,
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return None
+            if signature(row["payload"]) != row["payload_digest"]:
+                raise AuthFailure("diagram_integrity_failed", 503)
+            return ArchitectureArtifact.model_validate(row["payload"])
+
+    def save_architecture(self, owner, project, artifact):
+        payload = artifact.model_dump(mode="json")
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            tx.execute(
+                "INSERT INTO "
+                "smartregression.web_architectures(owner_id,project_id,commit,context_h"
+                "ash,origin,payload,payload_digest) VALUES(:owner,:project,:commit,:has"
+                "h,:origin,CAST(:payload AS jsonb),:digest) ON CONFLICT DO NOTHING",
+                owner=owner,
+                project=project,
+                commit=artifact.commit,
+                hash=artifact.context_hash,
+                origin=artifact.origin,
+                payload=packed(payload),
+                digest=signature(payload),
+            )
