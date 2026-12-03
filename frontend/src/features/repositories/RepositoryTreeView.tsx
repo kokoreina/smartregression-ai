@@ -44,7 +44,7 @@ export function RepositoryTreeView({ tree, onSelect, selectedPath, expandedPaths
     <div className="section-heading"><h3 id="tree-title">Cây thư mục dự án</h3>
       <button type="button" onClick={download}>Tải cây dạng văn bản</button></div>
     <p>{folderCount} thư mục · {fileCount} file · {tree.entries.length - folderCount - fileCount} liên kết/submodule</p>
-    <p className="muted">Repo: <code>{tree.repository_url}</code><br />Dữ liệu Git tại target commit <code>{tree.commit}</code>. Chỉ liệt kê đường dẫn đã commit, không tải nội dung file và không gọi Gemini.</p>
+    <p className="muted">Repo: <code>{tree.repository_url}</code><br />Dữ liệu Git tại target commit <code>{tree.commit}</code>. Chỉ liệt kê đường dẫn đã commit, không tải nội dung file và không gọi trợ lý.</p>
     <label htmlFor="tree-search">Tìm file hoặc thư mục</label>
     <input id="tree-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} placeholder="Ví dụ: src, App.js, README" />

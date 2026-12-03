@@ -49,6 +49,10 @@ def test_foundation_and_inventory_have_scoped_keys_and_foreign_keys():
             "web_architecture_documents",
             "web_architecture_job_steps",
             "web_architecture_consents",
+            "web_chat_contexts",
+            "web_chat_threads",
+            "web_chat_messages",
+            "web_chat_consents",
             "web_scenarios",
             "web_reporting_views",
             "web_assistant_threads",
@@ -84,8 +88,9 @@ def test_migration_chain_has_one_head_and_ordered_revisions():
     root = Path(__file__).resolve().parents[3]
     config = Config(str(root / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261201_24"]
+    assert script.get_heads() == ["20261202_25"]
     assert [(r.revision, r.down_revision) for r in script.walk_revisions()] == [
+        ("20261202_25", "20261201_24"),
         ("20261201_24", "20261201_23"),
         ("20261201_23", "20261201_22"),
         ("20261201_22", "20261201_21"),

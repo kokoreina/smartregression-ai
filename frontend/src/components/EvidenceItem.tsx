@@ -21,25 +21,25 @@ const RESOLUTION_CONFIG: Record<
     label: 'Đã xác minh nguồn',
     indicator: '✓',
     badgeClass: 'evidence-badge-resolved',
-    description: 'Vị trí tệp và dòng khớp chính xác với snapshot.',
+    description: "Vị trí tệp và dòng khớp chính xác với dữ liệu phiên bản.",
   },
   missing: {
     label: 'Thiếu nguồn',
     indicator: '✗',
     badgeClass: 'evidence-badge-missing',
-    description: 'Tệp hoặc phạm vi dòng không tồn tại trong snapshot.',
+    description: "Tệp hoặc phạm vi dòng không tồn tại trong dữ liệu phiên bản.",
   },
   mismatched: {
     label: 'Nội dung lệch',
     indicator: '!',
     badgeClass: 'evidence-badge-mismatched',
-    description: 'Nội dung thực tế tại snapshot không khớp với đoạn trích dẫn.',
+    description: "Nội dung thực tế tại dữ liệu phiên bản không khớp với đoạn trích dẫn.",
   },
   unverified: {
     label: 'Chưa kiểm chứng nguồn',
     indicator: '?',
     badgeClass: 'evidence-badge-unverified',
-    description: 'Chưa đối chiếu với snapshot tin cậy của kho mã nguồn.',
+    description: "Chưa đối chiếu với dữ liệu phiên bản tin cậy của kho mã nguồn.",
   },
 }
 
@@ -175,7 +175,7 @@ export function EvidenceItem({ evidence, className = '' }: EvidenceItemProps) {
           <>
             <span aria-hidden="true">·</span>
             <span>
-              Snapshot:{' '}
+              Dữ liệu phiên bản:{' '}
               <code title={item.snapshotId}>{item.snapshotId.slice(0, 8)}…</code>
             </span>
           </>

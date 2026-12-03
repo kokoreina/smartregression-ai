@@ -452,7 +452,13 @@ class RepositoryJobService:
         records = self.store.files(owner, project, commit)
         if not records:
             raise AuthFailure("snapshot_not_ready", 409)
-        return preview_sources(commit, records)
+        preview = preview_sources(commit, records)
+        preview.provider = getattr(self.ai, "provider_label", "AI")
+        if getattr(self.ai, "identity", ""):
+            preview.context_hash = hashlib.sha256(
+                (preview.context_hash + ":" + self.ai.identity).encode()
+            ).hexdigest()
+        return preview
 
     def generate(self, owner, project, body):
         if not body.allow_metadata_egress:
@@ -478,6 +484,7 @@ class RepositoryJobService:
                 "commit": body.commit,
                 "context_hash": preview.context_hash,
                 "excerpt_ranges": [e.evidence.model_dump(mode="json") for e in preview.excerpts],
+                "provider_identity": getattr(self.ai, "identity", ""),
             },
         }
         return self.ai.store.reserve(
@@ -511,6 +518,11 @@ class RepositoryJobService:
                     ensure_ascii=False,
                 ).encode()
             ).hexdigest()
+            provider_identity = getattr(self.ai, "identity", "")
+            if job.provenance.get("provider_identity", "") != provider_identity:
+                raise ValueError("provider_changed")
+            if provider_identity:
+                digest = hashlib.sha256((digest + ":" + provider_identity).encode()).hexdigest()
             preview = ArchitecturePreview(
                 commit=commit,
                 context_hash=digest,

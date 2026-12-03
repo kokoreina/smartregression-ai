@@ -1,5 +1,9 @@
 # Contracts
 
+The simplified assistant and folder browser use the additive
+[project chat v2 and directory contracts](project-chat.md). They reuse the system
+reader and existing quota ledger without changing canonical research reports.
+
 Sprint 3 task 3.15 adds [workflow contracts v3.0.0](workflow-reports.md): a
 versioned envelope around the unchanged v2 analysis, typed provider boundaries,
 selection manifests and execution observations. Shared reader/CLI support all

@@ -313,7 +313,7 @@ def merge_proposal(document, proposal, excerpts, *, ordinal=0, model=None):
         "flows": flows,
         "introduction": proposal.introduction,
         "limitations": list(dict.fromkeys(document.limitations + proposal.limitations)),
-        "origin": "gemini",
+        "origin": "nvidia" if model and model.startswith("nvidia/") else "gemini",
         "model": model,
     }
     return type(document).model_validate(payload)

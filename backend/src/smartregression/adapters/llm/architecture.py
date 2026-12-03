@@ -1,4 +1,4 @@
-"""One bounded structured generation using the current Gemini client and budget ledger."""
+"""One bounded structured generation using the selected provider and existing ledger."""
 
 import asyncio
 import hashlib
@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from google.genai import types
 
 from smartregression.adapters.llm.gemini import _error_code
+from smartregression.adapters.llm.structured import StructuredSession
 from smartregression.contracts.repository import NarrativeResult, RepositoryExplanation
 from smartregression.contracts.repository_jobs import ArchitectureMeaning
 from smartregression.contracts.workflow import ProviderUsage
@@ -29,9 +30,15 @@ IDs following a meaningful entry/usage journey, not an arbitrary sorted edge lis
 Return compact JSON matching the schema, ideally 5-10 components, within the output budget.
 Use short Vietnamese role labels and action labels on relationships. Do not use file paths as
 component names. If evidence is insufficient, keep the graph small and disclose the limitation."""
+INSTRUCTION += (
+    " Component and connection IDs must be short ASCII identifiers. Every connection source and "
+    "target must exactly match a returned component ID. walkthrough contains ONLY returned "
+    "connection IDs, never sentences or component IDs. "
+    "Use an empty walkthrough without connections."
+)
 
 
-class GeminiArchitectureGenerator:
+class ArchitectureGenerator:
     def __init__(
         self, provider, ledger, *, schema=None, validate=None, instruction=None, max_output=2048
     ):
@@ -105,27 +112,16 @@ class GeminiArchitectureGenerator:
         started = time.monotonic()
         try:
             async with asyncio.timeout(80):
-                client = self.provider.client_factory(options)
+                client = StructuredSession(self.provider, options)
                 count = budget.reserve("count", 0)
                 async with asyncio.timeout(5):
-                    tokens = await client.aio.models.count_tokens(
-                        model=self.provider.settings.model,
-                        contents=None,
-                        config=types.CountTokensConfig(
-                            http_options=types.HttpOptions(
-                                extra_body={"generateContentRequest": body}
-                            )
-                        ),
-                    )
+                    tokens = await client.count(body)
                 budget.settle(count, 0)
                 input_limit = 6144 if self.max_output == 4096 else 8192
-                if (
-                    type(tokens.total_tokens) is not int
-                    or not 0 <= tokens.total_tokens <= input_limit
-                ):
+                if type(tokens) is not int or not 0 <= tokens <= input_limit:
                     logging.getLogger(__name__).warning(
                         "Architecture input rejected: tokens=%s limit=%s",
-                        tokens.total_tokens,
+                        tokens,
                         input_limit,
                     )
                     raise ValueError("provider_budget")
@@ -137,43 +133,27 @@ class GeminiArchitectureGenerator:
                 budget.reserve(
                     "generation",
                     20000
-                    if self.max_output == 4096
+                    if getattr(self.provider, "name", None) == "nvidia" or self.max_output == 4096
                     else 13824
                     if self.provider.settings.model == "gemini-3.8-flash"
                     else 7578,
                 )
                 async with asyncio.timeout(60):
-                    response = await client.aio.models.generate_content(
-                        model=self.provider.settings.model,
-                        contents=None,
-                        config=types.GenerateContentConfig(
-                            automatic_continuation=False,
-                            automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                                disable=True
-                            ),
-                            http_options=types.HttpOptions(
-                                extra_body={k: v for k, v in body.items() if k != "model"}
-                            ),
-                        ),
-                    )
-                if not response.candidates or str(response.candidates[0].finish_reason) not in {
-                    "STOP",
-                    "FinishReason.STOP",
-                }:
+                    response = await client.generate(body)
+                if response.finish_reason != "stop":
                     raise ValueError("provider_invalid_output")
                 meaning = self.validate(json.loads(response.text or ""), preview)
-                usage = response.usage_metadata
+                usage = response.usage
                 if usage and (
-                    (usage.prompt_token_count or 0) > input_limit
-                    or (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
-                    > self.max_output
+                    (usage.input_tokens or 0) > input_limit
+                    or (usage.output_tokens or 0) + (usage.thinking_tokens or 0) > self.max_output
                 ):
                     raise ValueError("provider_budget")
                 observed = ProviderUsage(
-                    input_tokens=usage.prompt_token_count if usage else None,
-                    output_tokens=usage.candidates_token_count if usage else None,
-                    thinking_tokens=usage.thoughts_token_count if usage else None,
-                    total_tokens=usage.total_token_count if usage else None,
+                    input_tokens=usage.input_tokens if usage else None,
+                    output_tokens=usage.output_tokens if usage else None,
+                    thinking_tokens=usage.thinking_tokens if usage else None,
+                    total_tokens=usage.total_tokens if usage else None,
                     duration_seconds=time.monotonic() - started,
                     cost_usd=None,
                 )
@@ -186,7 +166,7 @@ class GeminiArchitectureGenerator:
                         findings=[],
                         limitations=meaning.limitations[:8],
                     ),
-                    model=response.model_version or self.provider.settings.model,
+                    model=response.model or self.provider.settings.model,
                     usage=observed,
                     prompt_sha256=digest,
                 )
@@ -206,4 +186,9 @@ class GeminiArchitectureGenerator:
             )
             return None, NarrativeResult(status="failed", error_code=code, prompt_sha256=digest)
         finally:
-            await self.provider._close(client, options)
+            if client is not None:
+                await client.close()
+
+
+# Compatibility for historical integrations/tests; runtime selection is provider-neutral.
+GeminiArchitectureGenerator = ArchitectureGenerator

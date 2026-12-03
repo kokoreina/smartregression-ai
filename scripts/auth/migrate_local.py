@@ -46,25 +46,30 @@ def main():
         or url.username != "postgres"
     ):
         raise ValueError("development_database_mismatch")
-    backup = subprocess.run(
-        [
-            "docker",
-            "exec",
-            context["container_id"],
-            "pg_dump",
-            "-U",
-            "postgres",
-            "-d",
-            "smartregression_auth_local",
-            "--format=custom",
-            "--no-owner",
-            "--no-acl",
-        ],
-        capture_output=True,
-        check=True,
-        timeout=60,
-    )
-    (directory / ("before-upgrade-" + uuid4().hex + ".dump")).write_bytes(backup.stdout)
+    backup_path = directory / ("before-upgrade-" + uuid4().hex + ".dump")
+    partial_path = backup_path.with_suffix(".partial")
+    with partial_path.open("xb") as output:
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                context["container_id"],
+                "pg_dump",
+                "-U",
+                "postgres",
+                "-d",
+                "smartregression_auth_local",
+                "--format=custom",
+                "--compress=1",
+                "--no-owner",
+                "--no-acl",
+            ],
+            stdout=output,
+            stderr=subprocess.PIPE,
+            check=True,
+            timeout=240,
+        )
+    partial_path.replace(backup_path)
     with database_engine(DatabaseSettings(url, allow_loopback_test=True)) as engine:
         with engine.connect() as connection:
             cfg = Config(str(ROOT / "alembic.ini"))
@@ -73,28 +78,32 @@ def main():
         with engine.begin() as connection:
             connection.execute(
                 text(
-                    "GRANT SELECT,INSERT,UPDATE ON smartregression.web_projects, "
-                    "smartregression.web_runs,smartregression.web_notes, "
-                    "smartregression.web_view_states,smartregression.web_diagram_states, "
-                    "smartregression.web_repository_jobs,smartregress"
-                    "ion.web_architecture_jobs,smartregression.web_ar"
-                    "chitecture_job_steps "
-                    "TO smartregression_web_runtime"
+                    "GRANT SELECT,INSERT,UPDATE ON smartregression.web_proje"
+                    "cts, smartregression.web_runs,smartregression.web_notes"
+                    ", smartregression.web_chat_threads,smartregression.web_"
+                    "chat_messages,smartregression.web_chat_consents,smartre"
+                    "gression.web_view_states,smartregression.web_diagram_st"
+                    "ates, smartregression.web_repository_jobs,smartregressi"
+                    "on.web_architecture_jobs,smartregression.web_architectu"
+                    "re_job_steps TO smartregression_web_runtime"
                 )
             )
             connection.execute(
                 text(
-                    "GRANT SELECT,INSERT ON smartregression.web_archi"
-                    "tecture_sources,smartregression.web_architecture"
-                    "_documents,smartregression.web_architecture_consents,smartregression.web_repository_files,"
-                    " "
-                    "smartregression.web_architectures,smartregression.web_activity, "
-                    "smartregression.repositories, smartregression.snapshots, "
-                    "smartregression.analysis_runs, smartregression.artifacts, "
-                    "smartregression.run_reports, smartregression.evidence_bundles, "
-                    "smartregression.run_stage_payloads, smartregression.web_explorer_snapshots, "
-                    "smartregression.web_scenarios,smartregression.web_diagrams "
-                    "TO smartregression_web_runtime"
+                    "GRANT SELECT,INSERT ON smartregression.web_architecture"
+                    "_sources,smartregression.web_architecture_documents,sma"
+                    "rtregression.web_architecture_consents,smartregression."
+                    "web_chat_contexts,smartregression.web_chat_threads,smar"
+                    "tregression.web_chat_messages,smartregression.web_chat_"
+                    "consents,smartregression.web_repository_files, smartreg"
+                    "ression.web_architectures,smartregression.web_activity,"
+                    " smartregression.repositories, smartregression.snapshot"
+                    "s, smartregression.analysis_runs, smartregression.artif"
+                    "acts, smartregression.run_reports, smartregression.evid"
+                    "ence_bundles, smartregression.run_stage_payloads, smart"
+                    "regression.web_explorer_snapshots, smartregression.web_"
+                    "scenarios,smartregression.web_diagrams TO smartregressi"
+                    "on_web_runtime"
                 )
             )
             connection.execute(

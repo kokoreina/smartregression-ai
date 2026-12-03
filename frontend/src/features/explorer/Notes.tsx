@@ -15,7 +15,7 @@ export function ResumeLink({ projectId }: { projectId: string }) {
     productRequest<State | null>(`/projects/${projectId}/view-state`).then(value => { if (active) setState(value) }).catch(() => undefined)
     return () => { active = false }
   }, [projectId])
-  return state ? <p><Link className="text-link" to={`/app/projects/${projectId}/explorer?commit=${state.commit}${state.path ? '&path=' + encodeURIComponent(state.path) : ''}`}>Tiếp tục tại {state.path ?? state.commit.slice(0, 12)} →</Link>{state.stale && <span> · Đường dẫn cũ không còn trong snapshot.</span>}</p> : null
+  return state ? <p><Link className="text-link" to={`/app/projects/${projectId}/explorer?commit=${state.commit}${state.path ? '&path=' + encodeURIComponent(state.path) : ''}`}>Tiếp tục tại {state.path ?? state.commit.slice(0, 12)} →</Link>{state.stale && <span> · Đường dẫn cũ không còn trong dữ liệu phiên bản.</span>}</p> : null
 }
 
 export function Notes({ projectId, commit, path }: { projectId: string; commit: string; path: string }) {
@@ -73,7 +73,7 @@ export function Notes({ projectId, commit, path }: { projectId: string; commit: 
       <button disabled={busy || (!path && !editing)}>{editing ? 'Lưu chỉnh sửa ghi chú' : 'Lưu ghi chú / ghim'}</button>{editing && <button type="button" onClick={() => { setEditing(null); setTitle(''); setBody('') }}>Hủy chỉnh sửa</button>}</form>
     <ul className="notes-list">{notes.map(note => <li key={note.id}><strong>{note.kind === 'pin' ? 'Ghim: ' : ''}{note.title}</strong><p>{note.body}</p>
       <Link to={`/app/projects/${projectId}/explorer?commit=${note.commit}&path=${encodeURIComponent(note.path)}`}>{note.path} · {note.commit.slice(0, 8)}</Link>
-      {note.stale && <p>Đường dẫn này không còn ở snapshot đang xem; mở liên kết để quay lại SHA gốc.</p>}
+      {note.stale && <p>Đường dẫn này không còn ở dữ liệu phiên bản đang xem; mở liên kết để quay lại SHA gốc.</p>}
       <div className="dialog-actions"><button disabled={busy} onClick={() => { setEditing(note); setTitle(note.title); setBody(note.body ?? ''); setKind(note.kind ?? 'note') }}>Sửa</button><button disabled={busy} onClick={() => void archive(note)}>Lưu trữ ghi chú</button></div></li>)}</ul>
     {cursor && <button disabled={busy} onClick={() => void more()}>Tải thêm ghi chú</button>}
   </details>

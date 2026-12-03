@@ -13,6 +13,7 @@ from smartregression.adapters.storage.auth_schema import add_auth_tables
 from smartregression.adapters.storage.diagram_schema import add_diagram_tables
 from smartregression.adapters.storage.explorer_schema import add_explorer_tables
 from smartregression.adapters.storage.note_schema import add_note_tables
+from smartregression.adapters.storage.project_chat_schema import add_project_chat_tables
 from smartregression.adapters.storage.project_schema import add_project_tables
 from smartregression.adapters.storage.repository_job_schema import add_repository_job_tables
 from smartregression.adapters.storage.repository_sync_schema import add_repository_sync_tables
@@ -36,6 +37,7 @@ add_scenario_tables(metadata)
 add_reporting_tables(metadata)
 add_assistant_tables(metadata)
 add_architecture_tables(metadata)
+add_project_chat_tables(metadata)
 _SHA = "^([0-9a-f]{40}|[0-9a-f]{64})$"
 _DIGEST = "^[0-9a-f]{64}$"
 _STATES = "('not_implemented','not_run','completed','partial','failed')"

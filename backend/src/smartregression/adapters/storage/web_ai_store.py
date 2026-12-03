@@ -136,10 +136,10 @@ class PostgresAiStore:
                     "INSERT INTO smartregression.web_ai_requests(id,owner_id,proj"
                     "ect_id,run_id,campaign_id,idempotency_key,input_digest,actio"
                     "n,status,reservation_micro_usd,campaign_call,batch,scope_key,context_hash,"
-                    "provenance,snapshot_commit,snapshot_config) VALUES(:"
+                    "provenance,snapshot_commit,snapshot_config,chat_context_id) VALUES(:"
                     "id,:owner,:project,:run,:campaign,:key,:digest,:action,'que"
                     "ued',20000,:number,:batch,:scope,:hash,CAST(:provenance AS jsonb),"
-                    ":commit,:config) RETURNING *",
+                    ":commit,:config,:chat_context) RETURNING *",
                     id=identity,
                     owner=owner,
                     project=project,
@@ -153,8 +153,9 @@ class PostgresAiStore:
                     scope=scope_key,
                     hash=scope["hash"] if scope else None,
                     provenance=json.dumps(scope["provenance"] if scope else {}),
-                    commit=scope["commit"] if scope else None,
-                    config=scope["config"] if scope else None,
+                    commit=scope["commit"] if scope and not scope.get("chat_context_id") else None,
+                    config=scope["config"] if scope and not scope.get("chat_context_id") else None,
+                    chat_context=scope.get("chat_context_id") if scope else None,
                 )
                 .mappings()
                 .one()

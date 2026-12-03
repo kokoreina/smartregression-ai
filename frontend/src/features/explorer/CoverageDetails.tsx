@@ -40,12 +40,12 @@ export function CoverageDetails({ coverage, unresolvedCount, compact = false }: 
     <Heading id={`${id}-title`}>Phạm vi đã phân tích của phiên bản này</Heading>
     <dl className="coverage-file-counts"><div><dt>File đọc được cú pháp</dt><dd>{coverage.analyzed_files.length}</dd></div><div><dt>File không đọc được cú pháp</dt><dd>{coverage.unparsed_files.length}</dd></div><div><dt>File ngoài phạm vi đọc mã</dt><dd>{coverage.unsupported_files.length}</dd></div></dl>
     <p>Đọc được cú pháp chưa có nghĩa đã xác định hết quan hệ trong file. Kết quả ảnh hưởng hiện dựa trên import nội bộ; call graph là thông tin bổ sung.</p>
-    <details><summary>{unresolved == null ? coverage.status === 'partial' ? 'Vì sao snapshot còn giới hạn?' : 'Chi tiết về quan hệ và phạm vi' : `${unresolved.toLocaleString('vi-VN')} trường hợp chưa xác định · xem nguyên nhân`}</summary>
-      <p>Số này đếm các lần xuất hiện trên toàn snapshot, không phải số lỗi của file đang chọn hay số hàm duy nhất.</p>
+    <details><summary>{unresolved == null ? coverage.status === 'partial' ? "Vì sao dữ liệu phiên bản còn giới hạn?" : 'Chi tiết về quan hệ và phạm vi' : `${unresolved.toLocaleString('vi-VN')} trường hợp chưa xác định · xem nguyên nhân`}</summary>
+      <p>Số này đếm các lần xuất hiện trên toàn dữ liệu phiên bản, không phải số lỗi của file đang chọn hay số hàm duy nhất.</p>
       {diagnostics ? <>
         {Object.keys(diagnostics.unresolved_by_reason).length ? <dl className="coverage-reasons">{Object.entries(diagnostics.unresolved_by_reason).map(([reason, count]) => <div key={reason}><dt>{reasons[reason] ?? reason}</dt><dd>{count.toLocaleString('vi-VN')}</dd></div>)}</dl> : <p>Không còn trường hợp chưa xác định được trong các loại quan hệ đang hỗ trợ. Đây không phải xác nhận an toàn của chương trình.</p>}
         {Object.keys(diagnostics.classified_by_kind).length > 0 && <><h4>Được nhận diện riêng, không gộp vào phần chưa biết</h4><dl className="coverage-reasons">{Object.entries(diagnostics.classified_by_kind).map(([kind, count]) => <div key={kind}><dt>{classified[kind] ?? kind}</dt><dd>{count.toLocaleString('vi-VN')}</dd></div>)}</dl><p>Các tham chiếu này không được biến thành cạnh gọi nội bộ. Không có thư viện hoặc mã nguồn đầu vào nào được chạy để phân tích.</p></>}
-      </> : <p>Snapshot cũ chưa có phân loại chi tiết. Mở lại phiên bản bằng bộ phân tích hiện tại để cập nhật; không suy đoán nguyên nhân từ số tổng.</p>}
+      </> : <p>Dữ liệu phiên bản cũ chưa có phân loại chi tiết. Mở lại phiên bản bằng bộ phân tích hiện tại để cập nhật; không suy đoán nguyên nhân từ số tổng.</p>}
     </details>
     {(coverage.unparsed_files.length > 0 || coverage.unsupported_files.length > 0) && <details><summary>File nào chưa được phân tích?</summary>
       {coverage.unparsed_files.length > 0 && <><h4>Không đọc được cú pháp</h4><ul>{coverage.unparsed_files.map(path => <li key={path}><code>{path}</code></li>)}</ul></>}

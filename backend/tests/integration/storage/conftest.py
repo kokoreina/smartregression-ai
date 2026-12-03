@@ -130,16 +130,17 @@ def migrated(engines):
         )
         connection.execute(
             sa.text(
-                "GRANT SELECT, INSERT, UPDATE ON smartregression.web_users, "
-                "smartregression.web_sessions, smartregression.web_account_tokens, "
-                "smartregression.web_rate_limits, smartregression.web_projects, "
-                "smartregression.web_runs, "
-                "smartregression.web_notes, smartregression.web_view_states, "
-                "smartregression.web_diagram_states,smartregressi"
-                "on.web_repository_jobs,smartregression.web_archi"
-                "tecture_jobs,smartregression.web_architecture_jo"
-                "b_steps "
-                "TO smartregression_runtime"
+                "GRANT SELECT, INSERT, UPDATE ON smartregression.web_use"
+                "rs, smartregression.web_sessions, smartregression.web_a"
+                "ccount_tokens, smartregression.web_rate_limits, smartre"
+                "gression.web_projects, smartregression.web_runs, smartr"
+                "egression.web_notes, smartregression.web_chat_threads,s"
+                "martregression.web_chat_messages,smartregression.web_ch"
+                "at_consents,smartregression.web_view_states, smartregre"
+                "ssion.web_diagram_states,smartregression.web_repository"
+                "_jobs,smartregression.web_architecture_jobs,smartregres"
+                "sion.web_architecture_job_steps TO smartregression_runt"
+                "ime"
             )
         )
         connection.execute(
@@ -159,13 +160,15 @@ def migrated(engines):
         )
         connection.execute(
             sa.text(
-                "GRANT SELECT,INSERT ON smartregression.web_archi"
-                "tecture_sources,smartregression.web_architecture"
-                "_documents,smartregression.web_architecture_consents,smartregression.web_repository_files,"
-                " "
-                "smartregression.web_architectures,smartregression.web_diagrams, "
-                "smartregression.web_explorer_snapshots, "
-                "smartregression.web_scenarios TO smartregression_runtime"
+                "GRANT SELECT,INSERT ON smartregression.web_architecture"
+                "_sources,smartregression.web_architecture_documents,sma"
+                "rtregression.web_architecture_consents,smartregression."
+                "web_chat_contexts,smartregression.web_chat_threads,smar"
+                "tregression.web_chat_messages,smartregression.web_chat_"
+                "consents,smartregression.web_repository_files, smartreg"
+                "ression.web_architectures,smartregression.web_diagrams,"
+                " smartregression.web_explorer_snapshots, smartregressio"
+                "n.web_scenarios TO smartregression_runtime"
             )
         )
         connection.execute(

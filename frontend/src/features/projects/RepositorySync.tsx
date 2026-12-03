@@ -1,3 +1,4 @@
+import { progressLabel } from '../../content/presentation'
 import { RepositorySyncContext as Context, useRepositorySync } from './repositorySyncContext'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -100,16 +101,11 @@ export function RepositorySyncBanner() {
     const job = await value?.readLatest(system)
     if (job) setParams(previous => { const next = new URLSearchParams(previous); next.delete('artifact_commit'); if (next.get('mode') && next.get('mode') !== 'architecture') { next.set('commit', job.commit); for (const k of ['path', 'scope', 'base', 'job']) next.delete(k) }; return next })
   }
-  return <section className={`repository-sync${code ? ' is-stale' : ''}`} aria-label="Phiên bản và đồng bộ GitHub">
-    <div className="repository-sync-summary"><strong>{pending ? 'Đang kiểm tra phiên bản trên GitHub…' : latest && prepared !== latest ? 'Repo có phiên bản chưa được đọc' : 'Thông tin phiên bản repo'}</strong>
-      <span>{repo ? `Nhánh ${repo.default_branch} · ${latest ? latest.slice(0, 10) : 'Repo chưa có commit'}` : 'Chưa có thông tin phiên bản từ GitHub'}</span>
-      <small>Kiểm tra thành công: {date(status.last_success_at)}</small></div>
-    <div className="repository-sync-actions"><button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Kiểm tra lại sau ${seconds}s` : 'Kiểm tra phiên bản mới'}</button>
-      {latest && prepared !== latest && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc mã nguồn…' : 'Đọc phiên bản mới'}</button>}</div>
-    {(value.error || code) && <p role="status">{value.error || errors[code ?? ''] || 'Lần kiểm tra gần nhất chưa hoàn tất. Dữ liệu đã lưu vẫn mở được.'}{status.retry_at && ` Có thể thử lại sau ${date(status.retry_at)}.`}</p>}
-    {status.paused ? <p>Dự án đã lưu trữ: không tạo lượt kiểm tra hoặc đọc mã mới.</p> : <small>{status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lịch tiếp theo: ${date(status.next_check_at)}.` : status.token_configured ? 'Kiểm tra định kỳ đang tắt trong cấu hình backend.' : 'Chưa có GitHub token ở backend; kiểm tra định kỳ chưa bật.'} Kiểm tra phiên bản không gọi AI.</small>}
-    {status.automatic && status.worker_available === false && <small>Chưa nhận heartbeat gần đây từ worker. Bạn vẫn có thể kiểm tra thủ công và mở dữ liệu đã lưu.</small>}
-    {readJob && <p role="status">{readJob.phase} · {readJob.processed}/{readJob.total} {readJob.phase.includes('AI') ? 'gói' : 'file'}{readJob.status === 'partial' ? ' · Chưa phân tích hết dự án' : ''}</p>}
-    <details><summary>Chi tiết phiên bản</summary><p>Commit mới nhất đã kiểm tra: <code>{latest ?? 'Chưa xác định'}</code></p><p>Dữ liệu mã nguồn đã đọc: <code>{prepared ?? 'Chưa đọc phiên bản mới nhất'}</code></p><p>Kiến trúc AI giữ nguyên phiên bản cho đến khi bạn chủ động cập nhật và đồng ý dữ liệu gửi.</p>{code && <code>{code}</code>}</details>
+  return <section className={`repository-sync${code ? ' is-stale' : ''}`} aria-label="Cập nhật dữ liệu dự án">
+    <div className="repository-sync-summary"><strong>{pending ? 'Đang kiểm tra cập nhật…' : latest && prepared !== latest ? 'Dự án có phiên bản mới' : 'Dữ liệu dự án đã lưu'}</strong><small>Kiểm tra lần cuối: {date(status.last_success_at)}</small></div>
+    <div className="repository-sync-actions"><button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Chờ ${seconds}s` : 'Kiểm tra cập nhật'}</button>{latest && prepared !== latest && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc dữ liệu…' : 'Đọc phiên bản mới'}</button>}</div>
+    {(value.error || code) && <p role="status">{value.error || errors[code ?? ''] || 'Chưa kiểm tra được bản mới. Bạn vẫn mở được dữ liệu đã lưu.'}</p>}
+    {reading && readJob && <p role="status">{progressLabel(readJob.status, readJob.phase)} {readJob.total ? `${readJob.processed}/${readJob.total} file` : ''}</p>}
+    <details><summary>Chi tiết phiên bản</summary><p>Nhánh: {repo?.default_branch ?? 'Chưa xác định'}</p><p>Phiên bản mới nhất: <code>{latest ?? 'Chưa xác định'}</code></p><p>Dữ liệu đang xem: <code>{prepared ?? 'Chưa đọc'}</code></p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</details>
   </section>
 }

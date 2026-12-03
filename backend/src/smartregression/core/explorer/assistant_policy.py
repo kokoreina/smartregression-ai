@@ -46,7 +46,8 @@ _TASK = re.compile(
     r"\b(?:giai thich|explain|overview|tong quan|la gi|lam gi|chuc nang|function|"
     r"symbol|ham|class|module|file|thu muc|folder|repo|repository|du an|"
     r"import|depend|dependency|call|goi|anh huong|impact|thay doi|change|sua|"
-    r"commit|diff|test|entrypoint|thu tu doc|cau truc|structure|bug|loi|bao mat)\b"
+    r"commit|diff|test|entrypoint|thu tu doc|cau truc|structure|bug|loi|bao mat|"
+    r"thanh toan|tai khoan|tro choi|vip|bo sung|nang cap|phan do|phan nay|o dau)\b"
 )
 
 

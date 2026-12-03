@@ -124,6 +124,9 @@ class SystemArchitectureService:
             and (not doc.source_paths or p in doc.source_paths)
         }
         preview = architecture_context(doc, sources)
+        preview.provider = getattr(self.ai, "provider_label", "AI")
+        if getattr(self.ai, "identity", ""):
+            preview.context_hash = signature([preview.context_hash, self.ai.identity])
         return self.store.preview(owner, project, preview) if persist else preview
 
     def generate(self, owner, project, body):
@@ -899,7 +902,7 @@ class SystemArchitectureService:
             doc.revision = signature([preview.context_hash, ordinal, "partial"])
             doc.ai_complete = False
             doc.created_at = datetime.now(UTC).isoformat()
-            partial_key = "gemini-partial-" + doc.revision
+            partial_key = doc.origin + "-partial-" + doc.revision
             self._save_revision(
                 owner,
                 project,
@@ -920,7 +923,7 @@ class SystemArchitectureService:
             lease,
             job.commit,
             "web_architecture_documents",
-            {"gemini-" + preview.context_hash: doc.model_dump(mode="json")},
+            {doc.origin + "-" + preview.context_hash: doc.model_dump(mode="json")},
         )
         self.store.progress(
             owner,

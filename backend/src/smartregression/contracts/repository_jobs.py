@@ -131,7 +131,7 @@ class ArchitectureArtifact(WebValue):
     created_at: str
     model: str | None = None
     usage: dict | None = None
-    origin: Literal["static", "gemini"] = "static"
+    origin: Literal["static", "gemini", "nvidia"] = "static"
     meaning: ArchitectureMeaning
     evidence: list[GraphEvidence]
     diagram: DiagramDocument
@@ -153,6 +153,7 @@ class ArchitectureExcerpt(WebValue):
 
 class ArchitecturePreview(WebValue):
     commit: GitHubCommit
+    provider: str = "AI"
     context_hash: str
     excerpts: list[ArchitectureExcerpt] = Field(max_length=5)
     bytes: int

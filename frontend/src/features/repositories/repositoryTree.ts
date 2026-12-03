@@ -10,7 +10,7 @@ export function treeValue(value: unknown, url: string, commit: string): GitTree 
     || !('commit' in value) || value.commit !== commit
     || !('tree_sha' in value) || typeof value.tree_sha !== 'string' || !/^[a-f0-9]{40}$/.test(value.tree_sha)
     || !('entries' in value) || !Array.isArray(value.entries) || value.entries.length > 5000) {
-    throw new Error('Cây thư mục không khớp repository hoặc commit đã chọn.')
+    throw new Error("Cây thư mục không khớp dự án hoặc commit đã chọn.")
   }
   const paths = new Map<string, string>()
   for (const entry of value.entries) {

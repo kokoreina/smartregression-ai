@@ -22,7 +22,7 @@ async function reportIdentity(value: unknown): Promise<Result> {
     const bytes = new TextEncoder().encode(result.repository.full_name.toLowerCase())
     const digest = await crypto.subtle.digest('SHA-256', bytes)
     const expected = 'github-' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-    if (result.report.identity.repository_id !== expected) throw new Error('Báo cáo không khớp định danh repository.')
+    if (result.report.identity.repository_id !== expected) throw new Error("Báo cáo không khớp định danh dự án.")
   }
   return result
 }

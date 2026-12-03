@@ -19,6 +19,7 @@ from smartregression.adapters.storage.connection import database_engine
 from smartregression.auth_config import web_environment
 from smartregression.composition import (
     account_service,
+    ai_provider,
     personal_project_service,
     product_ai_service,
     product_explorer_service,
@@ -26,7 +27,6 @@ from smartregression.composition import (
 )
 from smartregression.contracts.repo_assistant import MessageCreate, ThreadCreate
 from smartregression.core.explorer.graph import PARSER_CONFIG
-from smartregression.gemini_config import GeminiCredential, credential_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 CAMPAIGN = "repo-assistant-acceptance-20261119"
@@ -47,8 +47,7 @@ def main():
         else "var/assistant-acceptance-20261119"
     )
     env = web_environment()
-    key_file = env.get("SMARTREGRESSION_GEMINI_ENV_FILE")
-    GeminiCredential.from_environment(credential_environment(Path(key_file) if key_file else None))
+    ai_provider()  # Validate the selected backend provider without sending a request.
     context = json.loads((ROOT / "var/auth/local-context.json").read_text())
     info = json.loads(
         subprocess.check_output(["docker", "inspect", context["container_id"]], timeout=15)

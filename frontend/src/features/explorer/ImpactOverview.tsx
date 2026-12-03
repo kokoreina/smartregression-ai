@@ -14,7 +14,7 @@ export function ImpactOverview({ value, onChoose, title = 'Ảnh hưởng tiềm
   const chain = target ? value.paths[target] : null
   return <section className="impact-overview" aria-labelledby={`${id}-heading`}>
     <h3 id={`${id}-heading`}>{title}</h3>
-    <p className="impact-overview-intro">So với {value.denominator == null ? 'số file chưa xác định' : `${value.denominator} file phân tích được`} trong snapshot.</p>
+    <p className="impact-overview-intro">So với {value.denominator == null ? 'số file chưa xác định' : `${value.denominator} file phân tích được`} trong dữ liệu phiên bản.</p>
     <dl className="impact-comparison">{groups.map(([key, label]) => {
       const count = value.counts[key]
       const percentage = value.percentages[key]
@@ -23,7 +23,7 @@ export function ImpactOverview({ value, onChoose, title = 'Ảnh hưởng tiềm
       </div>
     })}</dl>
     <p className="impact-overview-note">Ảnh hưởng tiềm năng theo quan hệ tĩnh; tỷ lệ không phải xác suất gây lỗi.</p>
-    {(value.coverage.status !== 'complete' || value.unresolved_count > 0 || value.unknown_changed_count > 0) && <div className="impact-coverage-note"><strong>Giới hạn chung của snapshot</strong><p>{value.unresolved_count} quan hệ chưa giải được · {value.coverage.unsupported_files.length} file ngoài phạm vi{value.unknown_changed_count ? ` · ${value.unknown_changed_count} file thay đổi chưa phân tích được` : ''}.</p><p>Đây là số tổng của snapshot, không phải số lỗi của file đang chọn.</p><details><summary>Giải thích phạm vi và nguyên nhân</summary><CoverageDetails coverage={value.coverage} unresolvedCount={value.unresolved_count} compact /></details></div>}
+    {(value.coverage.status !== 'complete' || value.unresolved_count > 0 || value.unknown_changed_count > 0) && <div className="impact-coverage-note"><strong>Giới hạn chung của dữ liệu phiên bản</strong><p>{value.unresolved_count} quan hệ chưa giải được · {value.coverage.unsupported_files.length} file ngoài phạm vi{value.unknown_changed_count ? ` · ${value.unknown_changed_count} file thay đổi chưa phân tích được` : ''}.</p><p>Đây là số tổng của dữ liệu phiên bản, không phải số lỗi của file đang chọn.</p><details><summary>Giải thích phạm vi và nguyên nhân</summary><CoverageDetails coverage={value.coverage} unresolvedCount={value.unresolved_count} compact /></details></div>}
     {chain && <details className="impact-propagation" open><summary>Đường lan truyền ảnh hưởng</summary>
       <label htmlFor={`${id}-target`}>File cần đối chiếu</label><select id={`${id}-target`} value={target} onChange={event => setChosen(event.target.value)}>{targets.map(path => <option value={path} key={path}>{path}</option>)}</select>
       <ol aria-label="Chuỗi lan truyền ảnh hưởng">{chain.map((path, index) => <li key={`${path}-${index}`}><span className="impact-path-step" aria-hidden="true">{index + 1}</span>{onChoose ? <button type="button" onClick={() => onChoose(path)}>{path}</button> : <code>{path}</code>}</li>)}</ol>

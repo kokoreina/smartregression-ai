@@ -1,4 +1,4 @@
-"""Gemini metadata explanation, sharing the existing client factory and atomic ledger."""
+"""Grounded metadata explanation with the selected provider and existing atomic ledger."""
 
 import asyncio
 import hashlib
@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from smartregression.adapters.llm.budget import BudgetLedger
 from smartregression.adapters.llm.gemini import GeminiProvider, _error_code
+from smartregression.adapters.llm.structured import StructuredSession
 from smartregression.contracts.repository import NarrativeResult, RepositoryExplanation
 from smartregression.contracts.workflow import ProviderUsage
 from smartregression.core.explorer.assistant_policy import (
@@ -124,7 +125,7 @@ def compact_references(payload: dict) -> tuple[dict, dict[str, str]]:
     return wire, {alias: reference for reference, alias in forward.items()}
 
 
-class GeminiRepositoryNarrator:
+class RepositoryNarrator:
     def __init__(
         self,
         provider: GeminiProvider,
@@ -198,27 +199,21 @@ class GeminiRepositoryNarrator:
         started = time.monotonic()
         try:
             async with asyncio.timeout(80):
-                client = provider.client_factory(options)
+                client = StructuredSession(provider, options)
                 count_entry = budget.reserve("count", 0)
                 async with asyncio.timeout(5):
-                    counted = await client.aio.models.count_tokens(
-                        model=provider.settings.model,
-                        contents=None,
-                        config=types.CountTokensConfig(
-                            http_options=types.HttpOptions(
-                                extra_body={"generateContentRequest": body}
-                            )
-                        ),
-                    )
+                    counted = await client.count(body)
                 budget.settle(count_entry, 0)
-                if type(counted.total_tokens) is not int or not 0 <= counted.total_tokens <= 8192:
+                if type(counted) is not int or not 0 <= counted <= 8192:
                     return NarrativeResult(
                         status="failed", error_code="provider_budget", prompt_sha256=digest
                     )
                 # Retain full unknown reservation. Observed usage is not a billing invoice.
                 # Flash 3.8: 8192 * $0.75/M + 2048 * $3.75/M, standard pricing
                 # through 2026-12-31. This is a bound, not the account's invoice.
-                if provider.settings.model == "gemini-3.8-flash":
+                if getattr(provider, "name", None) == "nvidia":
+                    reservation = 20000
+                elif provider.settings.model == "gemini-3.8-flash":
                     from datetime import UTC, datetime
 
                     if datetime.now(UTC).date().isoformat() > "2026-12-31":
@@ -229,23 +224,9 @@ class GeminiRepositoryNarrator:
                 else:
                     reservation = 7578
                 budget.reserve("generation", reservation)
-                generation = {k: v for k, v in body.items() if k != "model"}
                 async with asyncio.timeout(60):
-                    response = await client.aio.models.generate_content(
-                        model=provider.settings.model,
-                        contents=None,
-                        config=types.GenerateContentConfig(
-                            automatic_continuation=False,
-                            http_options=types.HttpOptions(extra_body=generation),
-                            automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                                disable=True
-                            ),
-                        ),
-                    )
-                if not response.candidates or str(response.candidates[0].finish_reason) not in {
-                    "STOP",
-                    "FinishReason.STOP",
-                }:
+                    response = await client.generate(body)
+                if response.finish_reason != "stop":
                     raise ValueError("provider_invalid_output")
                 result = validate_explanation(response.text or "", wire_payload)
                 if aliases:
@@ -257,11 +238,10 @@ class GeminiRepositoryNarrator:
                     result = validate_explanation(
                         json.dumps(canonical, ensure_ascii=False), payload
                     )
-                usage = response.usage_metadata
+                usage = response.usage
                 if usage and (
-                    (usage.prompt_token_count is not None and usage.prompt_token_count > 8192)
-                    or (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
-                    > 2048
+                    (usage.input_tokens is not None and usage.input_tokens > 8192)
+                    or (usage.output_tokens or 0) + (usage.thinking_tokens or 0) > 2048
                 ):
                     return NarrativeResult(
                         status="failed", error_code="provider_budget", prompt_sha256=digest
@@ -269,13 +249,13 @@ class GeminiRepositoryNarrator:
                 return NarrativeResult(
                     status="completed",
                     data=result,
-                    model=response.model_version,
+                    model=response.model,
                     prompt_sha256=digest,
                     usage=ProviderUsage(
-                        input_tokens=usage.prompt_token_count if usage else None,
-                        output_tokens=usage.candidates_token_count if usage else None,
-                        thinking_tokens=usage.thoughts_token_count if usage else None,
-                        total_tokens=usage.total_token_count if usage else None,
+                        input_tokens=usage.input_tokens if usage else None,
+                        output_tokens=usage.output_tokens if usage else None,
+                        thinking_tokens=usage.thinking_tokens if usage else None,
+                        total_tokens=usage.total_tokens if usage else None,
                         duration_seconds=time.monotonic() - started,
                         cost_usd=None,
                     ),
@@ -287,7 +267,7 @@ class GeminiRepositoryNarrator:
                 else _error_code(exc)
             )
             logging.getLogger(__name__).warning(
-                "Gemini narrative failure: type=%s http_status=%s",
+                "AI narrative failure: type=%s http_status=%s",
                 type(exc).__name__,
                 exc.code if isinstance(exc, errors.APIError) else None,
             )
@@ -304,4 +284,8 @@ class GeminiRepositoryNarrator:
                     logging.getLogger(__name__).warning("Operator diagnostic recording failed.")
             return NarrativeResult(status="failed", error_code=code, prompt_sha256=digest)
         finally:
-            await provider._close(client, options)
+            if client is not None:
+                await client.close()
+
+
+GeminiRepositoryNarrator = RepositoryNarrator

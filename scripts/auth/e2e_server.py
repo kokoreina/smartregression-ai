@@ -200,34 +200,44 @@ def main():
                 conn.execute(text('GRANT USAGE ON SCHEMA smartregression TO "' + name + '"'))
                 conn.execute(
                     text(
-                        "GRANT SELECT,INSERT,UPDATE ON smartregression.web_users,"
-                        "smartregression.web_sessions,smartregression.web_account_tokens,"
-                        "smartregression.web_rate_limits,smartregression.web_projects,"
-                        "smartregression.web_runs,smartregression.web_ai_requests,"
-                        "smartregression.web_notes,smartregression.web_view_states,"
-                        "smartregression.web_architecture_jobs,smartregre"
-                        "ssion.web_architecture_job_steps,smartregression"
-                        ".web_repository_jobs,smartregression.web_reposit"
-                        "ory"
-                        "_metadata,"
-                        "smartregression.web_repository_sync_checks,smartregression.web_git"
-                        "hub_rate_limits,"
-                        'smartregression.web_diagram_states TO "' + name + '"'
+                        (
+                            "GRANT SELECT,INSERT,UPDATE ON smartregression.web_users"
+                            ",smartregression.web_sessions,smartregression.web_accou"
+                            "nt_tokens,smartregression.web_rate_limits,smartregressi"
+                            "on.web_projects,smartregression.web_runs,smartregressio"
+                            "n.web_ai_requests,smartregression.web_notes,smartregres"
+                            "sion.web_chat_threads,smartregression.web_chat_messages"
+                            ",smartregression.web_chat_consents,smartregression.web_"
+                            "view_states,smartregression.web_architecture_jobs,smart"
+                            "regression.web_architecture_job_steps,smartregression.w"
+                            "eb_repository_jobs,smartregression.web_repository_metad"
+                            "ata,smartregression.web_repository_sync_checks,smartreg"
+                            "ression.web_github_rate_limits,smartregression.web_diag"
+                            'ram_states TO "'
+                        )
+                        + name
+                        + '"'
                     )
                 )
                 conn.execute(
                     text(
-                        "GRANT SELECT,INSERT ON smartregression.web_activity,"
-                        "smartregression.repositories,smartregression.snapshots,"
-                        "smartregression.analysis_runs,smartregression.artifacts,"
-                        "smartregression.run_reports,smartregression.evidence_bundles,"
-                        "smartregression.run_stage_payloads,smartregression.web_explorer_snapshots,"
-                        "smartregression.web_diagrams,"
-                        "smartregression.web_architecture_sources,smartre"
-                        "gression.web_architecture_documents,smartregression.web_architecture_consents,smartregress"
-                        "ion.web_repository_files,smartregression.web_arc"
-                        "hitectures,"
-                        'smartregression.web_scenarios TO "' + name + '"'
+                        (
+                            "GRANT SELECT,INSERT ON smartregression.web_activity,sma"
+                            "rtregression.repositories,smartregression.snapshots,sma"
+                            "rtregression.analysis_runs,smartregression.artifacts,sm"
+                            "artregression.run_reports,smartregression.evidence_bund"
+                            "les,smartregression.run_stage_payloads,smartregression."
+                            "web_explorer_snapshots,smartregression.web_diagrams,sma"
+                            "rtregression.web_architecture_sources,smartregression.w"
+                            "eb_architecture_documents,smartregression.web_architect"
+                            "ure_consents,smartregression.web_chat_contexts,smartreg"
+                            "ression.web_chat_threads,smartregression.web_chat_messa"
+                            "ges,smartregression.web_chat_consents,smartregression.w"
+                            "eb_repository_files,smartregression.web_architectures,s"
+                            'martregression.web_scenarios TO "'
+                        )
+                        + name
+                        + '"'
                     )
                 )
                 conn.execute(
@@ -428,6 +438,50 @@ def main():
                     "smartregression.composition", fromlist=["product_reporting_service"]
                 ).product_reporting_service(auth),
                 mode="product",
+            )
+
+            from smartregression.adapters.storage.project_chat_store import ProjectChatStore
+            from smartregression.application.project_chat import ProjectChatService
+            from smartregression.contracts.project_chat import ChatAnswer, ChatChange
+
+            def synthetic_chat(packet, *_):
+                if "kết nối" in packet.context["question"]:
+                    return None, NarrativeResult(status="failed", error_code="provider_unavailable")
+                value = ChatAnswer(
+                    summary=("Cần bổ sung quản lý VIP và kiểm tra quyền chơi ở máy chủ."),
+                    changes=[
+                        ChatChange(
+                            title="Gói VIP và thanh toán",
+                            kind="add",
+                            explanation="Lưu thời hạn VIP sau khi xác nhận thanh toán hợp lệ.",
+                        ),
+                        ChatChange(
+                            title="Quyền truy cập trò chơi",
+                            kind="add",
+                            explanation="Kiểm tra quyền ở máy chủ trước khi cho phép vào trò chơi.",
+                        ),
+                    ],
+                    flow=[
+                        ("Người dùng chọn gói và thanh toán"),
+                        ("Máy chủ xác nhận rồi cập nhật quyền"),
+                        ("Kiểm tra quyền trước khi chơi"),
+                    ],
+                    next_steps=["Kiểm tra thanh toán lỗi, thông báo lặp và VIP hết hạn"],
+                    limitations=["Dữ liệu kiểm thử synthetic, không gọi dịch vụ AI thật."],
+                )
+                return value, NarrativeResult(
+                    status="completed",
+                    model="synthetic-chat-only",
+                    data=RepositoryExplanation(summary=value.summary, findings=[], limitations=[]),
+                )
+
+            app.state.project_chat_service = ProjectChatService(
+                ProjectChatStore(engine, ai.store),
+                system_architecture,
+                projects,
+                ai,
+                synthetic_chat,
+                app.state.repo_assistant_service,
             )
 
             @app.get("/__test__/mail")

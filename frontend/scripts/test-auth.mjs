@@ -68,7 +68,7 @@ try {
   assert.equal(expired, 0, 'Wrong current password must not clear a valid session')
   checks++
   globalThis.fetch = async () => { throw new TypeError('private network detail') }
-  await assert.rejects(accountApi.me(), error => !error.message.includes('private network detail') && error.message.includes('API'))
+  await assert.rejects(accountApi.me(), error => !error.message.includes('private network detail') && error.message.includes('Không kết nối được máy chủ'))
   checks++
   console.log(`${checks} auth UI/transport checks passed (SSR, not browser)`)
 } finally {
