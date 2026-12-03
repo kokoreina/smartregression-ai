@@ -14,4 +14,31 @@
 main.workspace-main:has(.explorer-page) { max-width: 1800px; padding: 28px; }
 @media(max-width:1200px) { .explorer-grid { grid-template-columns: minmax(170px,.7fr) minmax(300px,1.3fr); }.explorer-inspector { grid-column: 1/-1; }.graph-frame { height: 480px; } }
 @media(max-width:768px) { .explorer-tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }.explorer-tabs button[aria-pressed=true] { background: #255c42; color: #fff; }.explorer-grid { display: block; }.explorer-grid > * { display: none; }.tab-tree .explorer-tree,.tab-graph .explorer-canvas,.tab-details .explorer-inspector { display: block; }.graph-frame { height: 420px; }main.workspace-main:has(.explorer-page) { padding: 24px 16px; } }
-@media print { .react-flow__controls,.explorer-toolbar,.explorer-tabs { display: none; }.explorer-grid { display: block; }.explorer-grid > * { display: block; break-inside: avoid; } }
+@media print { .react-flow__controls,.explorer-toolbar,.explorer-tabs,.whatif-stepper,.whatif-guide-drawer { display: none; }.explorer-grid { display: block; }.explorer-grid > * { display: block; break-inside: avoid; } }
+.whatif-page .whatif-lead { color: var(--muted); max-width: 780px; margin: 0 0 18px; }
+.whatif-stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; margin: 0 0 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.whatif-step-pills { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.whatif-step-pills li { display: inline-flex; align-items: center; gap: 7px; font-weight: 500; }
+.whatif-step-pills li + li::before { content: '→'; color: var(--muted); margin-right: 4px; opacity: .65; }
+.whatif-step-pills li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--subtle-surface); font-size: 12px; font-weight: 600; color: var(--muted); }
+.whatif-step-pills li.is-current { color: var(--foreground); font-weight: 600; }
+.whatif-step-pills li.is-current span { border-color: var(--primary); background: var(--selected-surface); color: var(--primary); }
+.whatif-step-pills li.is-done { color: var(--primary); }
+.whatif-step-pills li.is-done span { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.workspace-main .whatif-guide-toggle { min-height: 36px; padding: 6px 12px; font-size: 13px; border-color: var(--accent-border); background: var(--selected-surface); color: var(--primary); }
+.whatif-guide-drawer { margin-bottom: 20px; background: var(--subtle-surface); border-color: var(--accent-border); }
+.whatif-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.whatif-guide-grid article { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+.workspace-main .whatif-guide-grid h3 { margin: 0 0 6px; font-size: 15px; }
+.workspace-main .whatif-guide-grid p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.whatif-workbench { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .95fr); gap: 24px; align-items: start; margin-bottom: 24px; }
+.whatif-column { display: grid; gap: 20px; min-width: 0; }
+.workspace-main .whatif-card { max-width: none; margin: 0; }
+.whatif-card h2 { margin-top: 0; }
+.whatif-label-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.workspace-main .whatif-inline-fill { min-height: 30px; padding: 4px 10px; font-size: 12px; border-radius: 999px; background: var(--selected-surface); border-color: var(--accent-border); color: var(--primary); }
+.whatif-field-help { display: block; margin-top: -6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.workspace-main .whatif-mode-callout { margin: 0; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--accent-border); background: var(--selected-surface); color: var(--foreground); font-size: 13px; line-height: 1.55; }
+.whatif-version-details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--foreground); }
+.workspace-main .whatif-version-form { max-width: none; padding: 16px 0 0; margin: 0; }
+@media (max-width: 1120px) { .whatif-workbench { grid-template-columns: 1fr; } }

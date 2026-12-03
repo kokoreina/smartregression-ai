@@ -26,15 +26,22 @@ class PythonResolver:
         symbols: Mapping[tuple[str, str], ExplorerNode],
         resolve: Callable[[str, str, set[str]], str | None],
         known_paths: Iterable[str] = (),
+        *,
+        source_roots: tuple[str, ...] = ("",),
     ) -> None:
         self.parsed, self.symbols, self.resolve = parsed, symbols, resolve
         self.files = set(parsed)
         self.bindings: dict[tuple[str, str, str], tuple[ImportFact, str]] = {}
-        self.local_roots = {
-            p.split("/")[0].removesuffix(".py")
-            for p in self.files | set(known_paths)
-            if p.endswith(".py")
-        }
+        all_py = [p for p in self.files | set(known_paths) if p.endswith(".py")]
+        local_roots = {p.split("/")[0].removesuffix(".py") for p in all_py}
+        for root in source_roots:
+            if not root:
+                continue
+            prefix = root + "/"
+            for p in all_py:
+                if p.startswith(prefix):
+                    local_roots.add(p[len(prefix) :].split("/")[0].removesuffix(".py"))
+        self.local_roots = local_roots
         for path, facts in parsed.items():
             if not path.endswith(".py"):
                 continue

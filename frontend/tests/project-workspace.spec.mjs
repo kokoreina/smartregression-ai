@@ -307,3 +307,17 @@ test('graph display controls keep data and selection while hiding only visual cl
   await page.getByRole('button', { name: 'Fit View', exact: true }).click()
   await expect(page.locator('.selected-path')).toHaveText('app.py')
 })
+
+test('what-if onboarding explains the 4 steps, fills latest SHA and clarifies input modes', async ({ page }) => {
+  await fixture(page)
+  await page.route(`**/api/v1/projects/${projectId}/scenarios`, route => route.fulfill({ json: { items: [], next_cursor: null } }))
+  await page.goto(`${projectPath}/what-if`)
+  await expect(page.getByRole('heading', { name: 'What-if và so sánh phương án', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Giải thích 4 bước & cách điền', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Giải thích chi tiết 4 bước What-if' })).toContainText('Nạp Snapshot là gì?')
+  await page.getByRole('button', { name: new RegExp(`Điền SHA gần nhất \\(${latest.slice(0, 8)}\\)`) }).click()
+  await expect(page.getByLabel('Baseline SHA', { exact: true })).toHaveValue(latest)
+  await expect(page.locator('.whatif-mode-callout')).toContainText('Giả thuyết chữ')
+  await page.getByLabel('Loại đầu vào', { exact: true }).selectOption('code')
+  await expect(page.locator('.whatif-mode-callout')).toContainText('Overlay từ code mới')
+})

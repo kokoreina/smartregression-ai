@@ -3,20 +3,20 @@ import { ReactFlow, Background, Controls, Handle, Position, BaseEdge, EdgeLabelR
 import '@xyflow/react/dist/style.css'
 import { branchColor, shortLabel, type Camera, type Diagram, type DiagramNode } from './types'
 
-type Card = Node<{ value: DiagramNode; expand: (path: string) => void; opened: boolean; hue: string }, 'diagramCard'>
+type Card = Node<{ value: DiagramNode; expand: (path: string) => void; opened: boolean; hue: string; downTree: boolean; rightTree: boolean }, 'diagramCard'>
 type Link = Edge<{ points: number[][]; active: boolean; labelAt: [number, number] | null }, 'diagramLink'>
 export type DiagramFlow = ReactFlowInstance<Card, Link>
 
 const DiagramCard = memo(function DiagramCard({ data, selected }: NodeProps<Card>) {
-  const { value, hue } = data
+  const { value, hue, downTree, rightTree } = data
   const folder = value.kind === 'directory' || value.kind === 'repository' || value.kind === 'module'
-  return <div className={`sr-diagram-card kind-${value.kind}${selected ? ' is-selected' : ''}`} style={{ '--branch-color': hue } as React.CSSProperties}>
-    <Handle type="target" position={Position.Left} className="sr-diagram-handle" />
+  return <div className={`sr-diagram-card kind-${value.kind}${rightTree ? ' is-right-tree' : ''}${selected ? ' is-selected' : ''}`} style={{ '--branch-color': hue } as React.CSSProperties}>
+    <Handle type="target" position={downTree ? Position.Top : Position.Left} className="sr-diagram-handle" />
     <span className="sr-card-kind"><span aria-hidden="true">{folder ? '▧' : '◇'}</span> {value.kind === 'component' ? 'VAI TRÒ' : value.kind === 'repository' ? 'DỰ ÁN' : value.kind === 'directory' ? 'THƯ MỤC' : value.kind === 'module' ? 'NHÓM' : 'FILE'}</span>
     <strong title={value.path || value.label}>{shortLabel(value.label)}</strong>
     <span className="sr-card-meta">{value.kind === 'symlink' ? '↗ Liên kết · không đọc đích' : value.kind === 'submodule' ? '⊞ Repo con · không đọc đích' : value.kind === 'component' ? 'Xem vai trò và bằng chứng' : folder ? `${value.member_count} file bên trong` : 'Xem bằng chứng và ảnh hưởng'}</span>
     {folder && value.kind !== 'repository' && <button type="button" className="nodrag nopan sr-branch-toggle" aria-label={`${data.opened ? 'Thu gọn' : 'Mở'} ${value.path}`} aria-expanded={data.opened} onClick={event => { event.stopPropagation(); data.expand(value.path) }}>{data.opened ? '−' : '+'}</button>}
-    <Handle type="source" position={Position.Right} className="sr-diagram-handle" />
+    <Handle type="source" position={downTree ? Position.Bottom : Position.Right} className="sr-diagram-handle" />
   </div>
 })
 
@@ -41,13 +41,15 @@ export function DiagramCanvas({ value, selected, selectedNode, expanded, activeS
   impactDistance?: Record<string, number>;
 }) {
   const step = activeStep === null ? null : value.steps[activeStep]
+  const downTree = value.mode === 'structure' && value.view_query?.orientation !== 'right'
+  const rightTree = value.mode === 'structure' && value.view_query?.orientation === 'right'
   const nodes = useMemo<Card[]>(() => value.nodes.map(node => ({ id: node.id, type: 'diagramCard',
     position: { x: node.x, y: node.y }, width: node.width, height: node.height,
-    data: { value: node, expand: onExpand, opened: expanded.includes(node.path), hue: branchColor(node.path) },
+    data: { value: node, expand: onExpand, opened: expanded.includes(node.path), hue: branchColor(node.path), downTree, rightTree },
     selected: (selectedNode ? node.id === selectedNode : node.path === selected) || !!step?.node_ids.includes(node.id),
     ariaLabel: node.kind === 'component' ? `${node.label}. ${node.role ?? ''}` : `${node.label}, ${node.path}, ${node.member_count} file`,
     style: { width: node.width, height: node.height, opacity: step && !step.node_ids.includes(node.id) ? .3 : 1 },
-  })), [value, selected, selectedNode, step, onExpand, expanded])
+  })), [value, selected, selectedNode, step, onExpand, expanded, downTree, rightTree])
   const edges = useMemo<Link[]>(() => value.edges.map(edge => ({ id: edge.id, type: 'diagramLink', source: edge.source, target: edge.target,
     data: { points: edge.points, active: !!step?.edge_ids.includes(edge.id), labelAt: edge.label_at },
     label: value.mode === 'structure' ? undefined : edge.label || `${edge.kind === 'imports' ? 'sử dụng' : edge.kind === 'calls' ? 'gọi' : 'liên kết'}${edge.weight > 1 ? ` ×${edge.weight}` : ''}`,

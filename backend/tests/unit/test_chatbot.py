@@ -29,6 +29,10 @@ def test_product_help_does_not_bypass_repository_evidence_scope():
     reply = answer(graph, sources, "SmartRegression là gì và cách sử dụng?")
     assert reply.kind == "no_evidence"
     assert reply.facts == []
+    what_if_reply = answer(graph, sources, "Baseline SHA là gì và What-if dùng thế nào?")
+    assert what_if_reply.kind == "no_evidence"
+    assert what_if_reply.facts == []
+    assert "40 ký tự hex" in what_if_reply.summary
 
 
 def test_file_question_gets_disjoint_reverse_dependency_impact_not_keyword_matches():

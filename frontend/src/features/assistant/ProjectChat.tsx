@@ -25,6 +25,38 @@ const errors: Record<string, string> = {
   provider_invalid_output: 'Chưa tạo được câu trả lời có đủ căn cứ. Hãy thử hỏi cụ thể hơn.',
 }
 const kinds = { existing: 'Đang có', modify: 'Cần sửa', add: 'Cần bổ sung', uncertain: 'Cần kiểm tra thêm' }
+const quickHelpTopics = [
+  {
+    id: 'baseline',
+    label: 'Baseline SHA là gì?',
+    title: 'Baseline SHA là gì & lấy ở đâu?',
+    text: 'Baseline SHA là mã định danh commit gốc gồm đúng 40 ký tự hex (0–9, a–f). Đây là bản chụp mã nguồn cố định dùng làm mốc đối chiếu để thử sửa file mà không chạm vào GitHub. Bạn có thể mở Khám phá dự án để nạp commit, hoặc bấm nút "Điền SHA gần nhất" ngay trên màn What-if.',
+  },
+  {
+    id: 'input-mode',
+    label: '3 Loại đầu vào What-If?',
+    title: 'Cách chọn Loại đầu vào trong What-If',
+    text: '• Mô tả thay đổi — giả thuyết: chỉ lưu ý tưởng bằng chữ để đối chiếu hoặc hỏi trợ lý, KHÔNG vẽ đồ thị.\n• Nội dung mới của một file: dán toàn bộ code mới của file để tạo Overlay tĩnh và so sánh đồ thị A/B.\n• Unified diff của một file: dán bản vá diff (--- / +++ / @@) khớp Baseline SHA để tạo Overlay tĩnh và so sánh A/B.',
+  },
+  {
+    id: 'ab-steps',
+    label: 'Quy trình 4 bước A/B',
+    title: '4 bước sử dụng What-If & So sánh A/B',
+    text: '① Mở Khám phá dự án để nạp dữ liệu phiên bản của commit gốc.\n② Vào What-if, điền Baseline SHA + Đường dẫn file, chọn Code mới hoặc Unified diff rồi lưu Phương án A.\n③ Giữ nguyên Baseline SHA đó, sửa theo hướng thứ hai rồi lưu Phương án B.\n④ Ở khung So sánh A/B bên phải, chọn A và B rồi bấm "So sánh hai phương án" để xem chênh lệch đồ thị.',
+  },
+  {
+    id: 'impact-levels',
+    label: 'Trực tiếp & gián tiếp?',
+    title: 'Phân biệt ảnh hưởng trực tiếp, gián tiếp & 0 liên kết',
+    text: '• Ảnh hưởng trực tiếp: file import trực tiếp file vừa sửa (cách 1 bước).\n• Ảnh hưởng gián tiếp: file phụ thuộc bắc cầu qua từ 2 bước trở lên.\n• 0 liên kết tĩnh: bình thường với file mới, entrypoint, tài liệu hoặc import động; các tham chiếu chưa giải được tách riêng ở mục Manh mối.\n• Đây là gợi ý ưu tiên kiểm thử hồi quy, không khẳng định file có lỗi.',
+  },
+  {
+    id: 'ai-consent',
+    label: 'Quyền gửi mã cho AI?',
+    title: 'Cơ chế duyệt dữ liệu trước khi gửi trợ lý AI',
+    text: 'Các màn xem tĩnh (Cấu trúc, Diff, Thay đổi & ảnh hưởng, What-if) không gọi AI. Khi hỏi Trợ lý dự án, hệ thống hiện danh sách file trong phạm vi để bạn duyệt một lần cho phiên bản commit đó (có thể tắt tùy chọn gửi trích đoạn mã nguồn) và thu hồi bất cứ lúc nào ở menu ••• → Quyền sử dụng dữ liệu.',
+  },
+] as const
 
 function AnswerView({ value, message, project }: { value: Answer; message: Message; project: string }) {
   return <div className="chat-answer"><p>{value.summary}</p>{(value.changes ?? []).map((item, i) => <section key={i}><h3>{item.title}<span>{kinds[item.kind]}</span></h3><p>{item.explanation}</p></section>)}
@@ -43,6 +75,7 @@ function Widget({ verified }: { verified: boolean }) {
   const [filter, setFilter] = useState(''), [question, setQuestion] = useState(''), [messages, setMessages] = useState<Message[]>([])
   const [context, setContext] = useState<Context | null>(null), [thread, setThread] = useState<Thread | null>(null)
   const [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('')
+  const [quickHelpId, setQuickHelpId] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null), [consentOpen, setConsentOpen] = useState(false)
   const [source, setSource] = useState(true), [agreed, setAgreed] = useState(false), [history, setHistory] = useState<Thread[] | null>(null)
   const consentDialog = useRef<HTMLDialogElement>(null)
@@ -198,6 +231,7 @@ function Widget({ verified }: { verified: boolean }) {
     } catch (cause) { if (alive.current && current === epoch.current) setError(failure(cause)) }
     finally { if (alive.current && current === epoch.current) setBusy(false) }
   }
+  const activeQuickHelp = quickHelpTopics.find(item => item.id === quickHelpId) ?? null
   return <div className="project-chat-root"><button ref={launcher} className="chatbot-launcher" aria-expanded={open} aria-controls="project-chat" onClick={() => { if (open) close(); else { if (routeProject && project !== routeProject) choose(routeProject); setOpen(true) } }}>✦ Hỏi trợ lý</button>
     {open && <aside ref={panel} id="project-chat" className={`project-chat${full ? ' is-full' : ''}`} role={modal ? 'dialog' : 'complementary'} aria-modal={modal || undefined} aria-label="Trợ lý dự án" onKeyDown={e => {
       if (e.key === 'Escape' && !consentOpen) { e.stopPropagation(); close() }
@@ -205,7 +239,12 @@ function Widget({ verified }: { verified: boolean }) {
     }}>
       <header><h2>Trợ lý dự án</h2><div><details className="chat-menu"><summary aria-label="Tùy chọn trò chuyện">•••</summary><div><button disabled={busy} onClick={() => { epoch.current++; flight.current=null; setThread(null); setMessages([]); setContext(null); setHistory(null); setQuestion(''); setError(''); requestKey.current=null; panel.current?.querySelector<HTMLDetailsElement>('.chat-menu')?.removeAttribute('open') }}>Cuộc trò chuyện mới</button><button disabled={!project || busy} onClick={() => void menuAction('history')}>Lịch sử</button><button disabled={!project || busy} onClick={() => void menuAction('privacy')}>Quyền sử dụng dữ liệu</button><label>Chiều rộng<input type="range" min="40" max="65" value={width} onChange={e => setWidth(Number(e.target.value))} /></label></div></details><button aria-label={full ? 'Thu nhỏ trợ lý' : 'Mở toàn màn hình'} onClick={() => setFull(v => !v)}>{full ? '↙' : '⛶'}</button><button aria-label="Đóng trợ lý" onClick={close}>×</button></div></header>
       <div className="chat-project"><label htmlFor="chat-project">Dự án</label><select id="chat-project" disabled={busy} value={project} onChange={e => choose(e.target.value)}><option value="">Chọn dự án</option>{projects.filter(p => p.id === project || !filter || p.title.toLocaleLowerCase().includes(filter.toLocaleLowerCase())).map(p => <option key={p.id} value={p.id}>{p.title}{p.archived ? ' (đã lưu trữ)' : ''}</option>)}</select>{projects.length > 10 && <input aria-label="Tìm dự án" placeholder="Tìm dự án…" value={filter} onChange={e => setFilter(e.target.value)} />}</div>
-      <div className="chat-transcript" ref={transcript} aria-live="polite">{!messages.length && !history && <p className="chat-empty">{verified ? 'Chọn dự án, rồi hỏi điều bạn muốn hiểu hoặc thay đổi.' : 'Đăng nhập và xác thực email để hỏi về dự án của bạn.'}</p>}
+      <div className="chat-transcript" ref={transcript} aria-live="polite">{!messages.length && !history && <><p className="chat-empty">{verified ? 'Chọn dự án, rồi hỏi điều bạn muốn hiểu hoặc thay đổi.' : 'Đăng nhập và xác thực email để hỏi về dự án của bạn.'}</p>
+        <div className="chat-quick-help" aria-label="Hỏi nhanh cách dùng SmartRegression">
+          <span className="chat-quick-title">Giải thích nhanh (không cần gọi AI)</span>
+          <div className="chat-quick-pills">{quickHelpTopics.map(item => <button type="button" key={item.id} aria-pressed={quickHelpId === item.id} onClick={() => setQuickHelpId(current => current === item.id ? null : item.id)}>{item.label}</button>)}</div>
+          {activeQuickHelp && <div className="chat-help-card" role="region" aria-label={activeQuickHelp.title}><div className="chat-help-card-head"><strong>{activeQuickHelp.title}</strong><button type="button" className="chat-help-close" onClick={() => setQuickHelpId(null)}>Ẩn</button></div><p>{activeQuickHelp.text}</p></div>}
+        </div></>}
         {history && <section><h3>Cuộc trò chuyện đã lưu</h3>{history.length ? history.map(t => <button className="chat-history-item" key={t.id} onClick={() => void openThread(t)}>{t.title}<small>{new Date(t.created_at).toLocaleString('vi-VN')}{t.legacy ? ' · Bản cũ' : ''}</small></button>) : <p>Chưa có cuộc trò chuyện nào.</p>}<button onClick={() => setHistory(null)}>Quay lại</button></section>}
         {context?.latest_commit && thread && context.latest_commit !== thread.commit && <p className="chat-version-note">Dự án có phiên bản mới. Cuộc trò chuyện này giữ dữ liệu đã đọc.<button disabled={busy} onClick={() => void menuAction('latest')}>Đọc bản mới</button></p>}
         {thread?.legacy && <p>Đây là hội thoại cũ, bạn vẫn đọc lại được. Chọn “Cuộc trò chuyện mới” để hỏi tiếp bằng dữ liệu hiện tại.</p>}

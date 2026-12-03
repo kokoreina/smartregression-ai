@@ -141,8 +141,8 @@ export function RunDetail() {
     {!run || run.id !== runId ? !error && <p role="status">Đang đọc kết quả đã lưu…</p> : <><p role="status">{states[run.status]}</p><p className="repository-url">{run.base} → {run.target}</p>
       <Link className="text-link" to={`/app/projects/${projectId}/explorer?commit=${run.target}`}>Xem cấu trúc tại phiên bản đã phân tích →</Link>
       {run.error_code && <FormNotice error>Phân tích chưa hoàn tất: {run.error_code}. Hệ thống không tự gọi lại.</FormNotice>}
-      {saved?.run.id === runId && <><RunAi key={runId} projectId={saved.run.project_id} runId={saved.run.id} onResult={narrative => setSaved(current => current ? { ...current, payload: { ...current.payload, narrative } } : null)} />
-        <RepositoryResult result={analysisValue(saved.payload)} headingRef={heading} saved onDownload={() => { void download(saved).catch(cause => setError(cause instanceof Error ? cause.message : 'Không xuất được báo cáo.')) }} /></>}
+      {saved?.run.id === runId && <><RepositoryResult result={analysisValue(saved.payload)} headingRef={heading} saved onDownload={() => { void download(saved).catch(cause => setError(cause instanceof Error ? cause.message : 'Không xuất được báo cáo.')) }} />
+        <RunAi key={runId} projectId={saved.run.project_id} runId={saved.run.id} onResult={narrative => setSaved(current => current ? { ...current, payload: { ...current.payload, narrative } } : null)} /></>}
     </>}
   </section>
 }

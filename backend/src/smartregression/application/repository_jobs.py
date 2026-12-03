@@ -27,8 +27,19 @@ from smartregression.contracts.repository_jobs import (
 from smartregression.contracts.snapshots import ExplorerSnapshot, SourceRange
 from smartregression.core.diagrams import dependency_document
 from smartregression.core.explorer.architecture import artifact_for, preview_sources, static_meaning
+from smartregression.core.explorer.change_details import (
+    collect_unresolved_clues,
+    dependents_for_file,
+    reverse_import_map,
+    summarize_file_change,
+)
 from smartregression.core.explorer.coverage import update_diagnostics
-from smartregression.core.explorer.graph import PARSER_CONFIG, build_graph, impact
+from smartregression.core.explorer.graph import (
+    PARSER_CONFIG,
+    build_graph,
+    impact,
+    python_source_roots,
+)
 from smartregression.core.explorer.web_index import parse_record, selected_manifest, unpack_facts
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
@@ -323,14 +334,53 @@ class RepositoryJobService:
             for e in target.tree.entries
             if e.kind != "directory"
         }
-        changes = [
-            CommitChange(
-                path=p,
-                change="added" if p not in before else "deleted" if p not in after else "modified",
+        raw_changes = [
+            (
+                p,
+                "added" if p not in before else "deleted" if p not in after else "modified",
             )
             for p in sorted(before.keys() | after.keys())
             if p not in before or p not in after or before[p] != after[p]
         ]
+        explorer_store = getattr(self.explorer, "store", None)
+        target_loaded = (
+            explorer_store.load(owner, project, target.graph.commit, PARSER_CONFIG)
+            if explorer_store is not None
+            else None
+        )
+        target_sources = target_loaded[1] if target_loaded else {}
+        old_loaded = (
+            explorer_store.load(owner, project, old.graph.commit, PARSER_CONFIG)
+            if old and explorer_store is not None
+            else None
+        )
+        old_sources = old_loaded[1] if old_loaded else {}
+        target_rev = reverse_import_map(target.graph)
+        old_rev = reverse_import_map(old.graph if old else None)
+        include_diff_budget = len(raw_changes) <= 450
+        changes = []
+        for p, kind in raw_changes:
+            details = summarize_file_change(
+                p,
+                kind,
+                old_sources.get(p) if kind != "added" else None,
+                target_sources.get(p) if kind != "deleted" else None,
+                self.parse_javascript,
+                include_diff=include_diff_budget,
+            )
+            rev = old_rev if kind == "deleted" else target_rev
+            direct_deps, indirect_deps, direct_cnt, indirect_cnt = dependents_for_file(rev, p)
+            changes.append(
+                CommitChange(
+                    path=p,
+                    change=kind,
+                    **details,
+                    direct_dependents=direct_deps,
+                    indirect_dependents=indirect_deps,
+                    direct_impact_count=direct_cnt,
+                    indirect_impact_count=indirect_cnt,
+                )
+            )
         changed = {c.path for c in changes}
         target_known = {n.path for n in target.graph.nodes if n.kind == "file"}
         newer = impact(target.graph, changed & target_known)
@@ -396,6 +446,10 @@ class RepositoryJobService:
             from smartregression.application.diagrams import DiagramService
 
             diagram = DiagramService.simple(diagram)
+        detected_roots = [
+            r for r in python_source_roots([e.path for e in target.tree.entries]) if r
+        ]
+        clues = collect_unresolved_clues(changed, target.graph.unresolved)
         return CommitImpact(
             repository_url=current.repository_url,
             target=job.commit,
@@ -406,6 +460,8 @@ class RepositoryJobService:
             impact=summary,
             evidence=list({p.id: p for p in proofs}.values()),
             diagram=diagram,
+            source_roots=detected_roots[:32],
+            unresolved_clues=clues,
             limitations=[
                 "Ảnh hưởng tiềm năng từ quan hệ sử dụng file; chưa chạy kiểm thử.",
                 "Mẫu số dùng tập file phân tích được ở hai phiên bản; file ngoài phạm v"

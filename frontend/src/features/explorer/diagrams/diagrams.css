@@ -30,7 +30,9 @@
 .sr-diagrams { container-type: inline-size; }
 .sr-diagram-card strong { font-size: 14px; line-height: 20px; }
 .sr-diagram-card .sr-card-meta { font-size: 10px; }
-.sr-diagram-card .sr-branch-toggle { width: 28px; height: 28px; min-width: 28px; min-height: 28px; left: calc(50% - 14px); bottom: -14px; display: grid; place-items: center; line-height: 1; }
+.sr-diagram-card .sr-branch-toggle { position: absolute; z-index: 3; width: 28px; height: 28px; min-width: 28px; min-height: 28px; left: calc(50% - 14px); bottom: -14px; display: grid; place-items: center; line-height: 1; }
+.sr-diagram-card.is-right-tree .sr-branch-toggle { left: auto; right: -14px; bottom: auto; top: calc(50% - 14px); }
+.sr-diagram-handle { opacity: 0; pointer-events: none !important; }
 .sr-edge-label { font-size: 11px; }
 .sr-diagram-canvas .react-flow__controls-button { padding: 6px; width: 29px; height: 29px; display: flex; justify-content: center; align-items: center; }
 .sr-diagram-canvas .react-flow__controls-button svg { width: 13px; height: 13px; fill: currentColor; }

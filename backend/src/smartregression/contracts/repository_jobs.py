@@ -52,9 +52,34 @@ class RepositoryJobPage(WebValue):
     next_cursor: str | None = None
 
 
+class ChangedSymbol(WebValue):
+    name: str
+    kind: Literal["function", "class", "method"]
+    change: Literal["added", "modified", "deleted"]
+    line_start: int | None = None
+    line_end: int | None = None
+
+
+class UnresolvedClue(WebValue):
+    changed_path: str
+    referencing_path: str
+    reference: str
+    reason: str
+    line: int | None = None
+
+
 class CommitChange(WebValue):
     path: str
     change: Literal["added", "modified", "deleted"]
+    added_lines: int | None = None
+    removed_lines: int | None = None
+    changed_symbols: list[ChangedSymbol] = Field(default_factory=list, max_length=40)
+    diff_excerpt: list[str] = Field(default_factory=list, max_length=80)
+    diff_truncated: bool = False
+    direct_dependents: list[str] = Field(default_factory=list, max_length=40)
+    indirect_dependents: list[str] = Field(default_factory=list, max_length=40)
+    direct_impact_count: int = 0
+    indirect_impact_count: int = 0
 
 
 class CommitImpact(WebValue):
@@ -69,6 +94,8 @@ class CommitImpact(WebValue):
     evidence: list[GraphEvidence]
     diagram: DiagramDocument
     limitations: list[str]
+    source_roots: list[str] = Field(default_factory=list, max_length=32)
+    unresolved_clues: list[UnresolvedClue] = Field(default_factory=list, max_length=80)
 
 
 class ArchitectureComponent(WebValue):

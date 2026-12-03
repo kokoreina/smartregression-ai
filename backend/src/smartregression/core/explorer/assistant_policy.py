@@ -47,7 +47,10 @@ _TASK = re.compile(
     r"symbol|ham|class|module|file|thu muc|folder|repo|repository|du an|"
     r"import|depend|dependency|call|goi|anh huong|impact|thay doi|change|sua|"
     r"commit|diff|test|entrypoint|thu tu doc|cau truc|structure|bug|loi|bao mat|"
-    r"thanh toan|tai khoan|tro choi|vip|bo sung|nang cap|phan do|phan nay|o dau)\b"
+    r"thanh toan|tai khoan|tro choi|vip|bo sung|nang cap|phan do|phan nay|o dau|"
+    r"what-if|what if|baseline|sha|snapshot|overlay|scenario|phuong an|loai dau vao|"
+    r"dau vao|gia thuyet|unified|ast|archify|so do|do thi|huong cay|cach su dung|"
+    r"cach dung|huong dan|thao tac|quota|smartregression)\b"
 )
 
 

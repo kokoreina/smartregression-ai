@@ -28,6 +28,7 @@ async function fixture(page, { delayed = false } = {}) {
       if (delayed && query.mode === 'architecture') await new Promise(resolve => setTimeout(resolve, 800))
       const key = query.mode + (query.mode === 'structure' && query.expanded?.includes('app') ? '-expanded' : '')
       const doc = structuredClone(fixtures.documents[key])
+      if (doc.view_query && query.orientation) doc.view_query.orientation = query.orientation
       if (query.search) { doc.nodes = doc.nodes.filter(n => n.path === '' || n.path.includes(query.search) || n.path === 'app'); const ids = new Set(doc.nodes.map(n => n.id)); doc.edges = doc.edges.filter(e => ids.has(e.source) && ids.has(e.target)) }
       return send(doc)
     }
@@ -132,4 +133,14 @@ test('tablet, dark theme and print preserve layout and snapshot provenance', asy
   await expect(page.locator('.sr-diagram-print')).toBeVisible()
   await expect(page.locator('.sr-diagram-print')).toContainText(sha)
   await expect(page.locator('.sr-diagram-print img')).toHaveAttribute('src', /^data:image\/svg\+xml/)
+})
+
+test('switching structure tree orientation to right updates query and right-edge branch cards', async ({ page }) => {
+  const calls = await fixture(page)
+  await page.goto(url)
+  await expect(page.getByRole('heading', { name: 'Cấu trúc repository', exact: true })).toBeVisible()
+  await expect(page.locator('.sr-diagram-card.is-right-tree')).toHaveCount(0)
+  await page.getByLabel('Hướng cây').selectOption('right')
+  await expect.poll(() => calls.at(-1)?.orientation).toBe('right')
+  await expect(page.locator('.sr-diagram-card.is-right-tree').first()).toBeVisible()
 })

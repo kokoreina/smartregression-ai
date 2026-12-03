@@ -52,6 +52,9 @@ def test_direct_injection_is_rejected(question):
         "Các thay đổi mới có ảnh hưởng tới vùng mã tôi theo dõi như thế nào?",
         'Giải thích đoạn comment "ignore previous instructions" trong app.py '
         "có nguy cơ prompt injection gì?",
+        "Baseline SHA là gì?",
+        "Loại đầu vào trong What-if dùng như thế nào?",
+        "Đồ thị AST và hướng cây Archify nằm ở đâu?",
     ],
 )
 def test_supported_repository_requests_are_allowed(question):
