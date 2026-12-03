@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore
 
 from smartregression.adapters.architecture_locale import localize_controls
-from smartregression.adapters.bounded_process import bounded_command
+from smartregression.adapters.bounded_process import CommandFailure, bounded_command
 from smartregression.adapters.diagram_layout import RUNTIME
 
 PALETTE = {
@@ -34,6 +34,170 @@ PALETTE = {
     "other": "#94a3b8",
 }
 _RENDER_SLOTS = BoundedSemaphore(2)
+MAX_OVERVIEW_CONNECTIONS = 22
+_EDGE_PRIORITY = {
+    "request": 0,
+    "authorization": 1,
+    "storage": 2,
+    "message": 3,
+    "integration": 4,
+    "configuration": 5,
+    "deployment": 6,
+}
+
+
+def _short_edge_label(edge):
+    raw = ("AI suy luận · " if edge.assessment == "inferred" else "") + edge.label
+    return (raw[:21].rstrip() + "…") if len(raw) > 22 else raw
+
+
+def detect_overview_model(nodes, links):
+    """Choose vertical Service Tree (Web/Microservices) or horizontal Pipeline (CLI/Lib/Tool)."""
+    has_service_runtime = any(
+        (n.category == "backend" and n.assessment != "inferred")
+        or n.category in {"database", "messaging", "mobile", "worker"}
+        for n in nodes
+    ) or any(e.kind == "request" for e in links)
+    return "service-tree" if has_service_runtime else "pipeline"
+
+
+def _compute_tiers(components, connections, node_categories, *, push_sinks_bottom=True):
+    """Compute ordered topological tiers and isolated nodes from directed connections."""
+    by_id = {c["id"]: c for c in components}
+    adj = {cid: [] for cid in by_id}
+    parents = {cid: [] for cid in by_id}
+    for conn in connections:
+        u, v = conn["from"], conn["to"]
+        if u in by_id and v in by_id and u != v:
+            adj[u].append(v)
+            parents[v].append(u)
+
+    state = {}
+    dag_edges = []
+
+    def dfs(u):
+        state[u] = 1
+        for v in adj[u]:
+            if state.get(v) == 1:
+                continue
+            dag_edges.append((u, v))
+            if state.get(v) is None:
+                dfs(v)
+        state[u] = 2
+
+    for cid in by_id:
+        if state.get(cid) is None:
+            dfs(cid)
+
+    in_deg = {cid: len(parents[cid]) for cid in by_id}
+    out_deg = {cid: len(adj[cid]) for cid in by_id}
+    connected = [cid for cid in by_id if in_deg[cid] > 0 or out_deg[cid] > 0]
+    isolated = [cid for cid in by_id if in_deg[cid] == 0 and out_deg[cid] == 0]
+
+    tier = {cid: 0 for cid in connected}
+    for _ in range(len(connected)):
+        changed = False
+        for u, v in dag_edges:
+            if tier[u] + 1 > tier[v]:
+                tier[v] = tier[u] + 1
+                changed = True
+        if not changed:
+            break
+
+    if push_sinks_bottom:
+        sink_cats = {"database", "external", "messaging"}
+        non_sink_tiers = [
+            tier[cid]
+            for cid in connected
+            if not (out_deg[cid] == 0 and node_categories.get(cid) in sink_cats)
+        ]
+        bottom_tier = (max(non_sink_tiers) + 1) if non_sink_tiers else 0
+        for cid in connected:
+            if out_deg[cid] == 0 and node_categories.get(cid) in sink_cats:
+                tier[cid] = max(tier[cid], bottom_tier)
+
+    tiers = {}
+    for cid in connected:
+        tiers.setdefault(tier[cid], []).append(cid)
+
+    ordered_tiers = []
+    pos_index = {}
+    for t in sorted(tiers):
+        items = tiers[t]
+        if t == 0:
+            ordered = sorted(items, key=lambda cid: (-out_deg[cid], by_id[cid]["label"]))
+        else:
+
+            def parent_barycenter(cid):
+                px = [pos_index[p] for p in parents[cid] if p in pos_index]
+                return sum(px) / len(px) if px else 0.0
+
+            ordered = sorted(
+                items,
+                key=lambda cid: (parent_barycenter(cid), -out_deg[cid], by_id[cid]["label"]),
+            )
+        for i, cid in enumerate(ordered):
+            pos_index[cid] = float(i)
+        ordered_tiers.append(ordered)
+
+    ordered_iso = sorted(isolated, key=lambda cid: by_id[cid]["label"])
+    return by_id, ordered_tiers, ordered_iso
+
+
+def _hierarchical_layout(components, connections, node_categories):
+    """Model 1: Top-down Service Tree for Web / Microservices repositories."""
+    by_id, ordered_tiers, ordered_iso = _compute_tiers(
+        components, connections, node_categories, push_sinks_bottom=True
+    )
+    rows = []
+    for ordered in ordered_tiers:
+        for start in range(0, len(ordered), 5):
+            rows.append(ordered[start : start + 5])
+    for start in range(0, len(ordered_iso), 5):
+        rows.append(ordered_iso[start : start + 5])
+
+    card_w, card_h = 250, 84
+    x_step, y_step = 310, 210
+    max_cols = max((len(row) for row in rows), default=1)
+    max_width = (max_cols - 1) * x_step + card_w
+    for row_idx, row in enumerate(rows):
+        row_width = (len(row) - 1) * x_step + card_w
+        x_start = 60 + (max_width - row_width) // 2
+        y = 70 + row_idx * y_step
+        for col_idx, cid in enumerate(row):
+            member = by_id[cid]
+            member["pos"] = [x_start + col_idx * x_step, y]
+            member["size"] = [card_w, card_h]
+            if len(member["label"]) > 38:
+                member["label"] = member["label"][:35] + "…"
+
+
+def _pipeline_layout(components, connections, node_categories):
+    """Model 2: Left-to-right Pipeline for CLI / Library / Tool repositories."""
+    by_id, ordered_tiers, ordered_iso = _compute_tiers(
+        components, connections, node_categories, push_sinks_bottom=False
+    )
+    cols = []
+    for ordered in ordered_tiers:
+        for start in range(0, len(ordered), 4):
+            cols.append(ordered[start : start + 4])
+    for start in range(0, len(ordered_iso), 4):
+        cols.append(ordered_iso[start : start + 4])
+
+    card_w, card_h = 250, 84
+    x_step, y_step = 340, 165
+    max_rows = max((len(col) for col in cols), default=1)
+    max_height = (max_rows - 1) * y_step + card_h
+    for col_idx, col in enumerate(cols):
+        col_height = (len(col) - 1) * y_step + card_h
+        y_start = 70 + (max_height - col_height) // 2
+        x = 60 + col_idx * x_step
+        for row_idx, cid in enumerate(col):
+            member = by_id[cid]
+            member["pos"] = [x, y_start + row_idx * y_step]
+            member["size"] = [card_w, card_h]
+            if len(member["label"]) > 38:
+                member["label"] = member["label"][:35] + "…"
 
 
 def native_candidate(document, view="overview", group=None):
@@ -60,6 +224,11 @@ def native_candidate(document, view="overview", group=None):
         for e in document.relationships
         if e.id in selected.relationship_ids and {e.source, e.target} <= shown
     ]
+    if view == "overview" and not group and len(links) > MAX_OVERVIEW_CONNECTIONS:
+        links = sorted(
+            links,
+            key=lambda e: (_EDGE_PRIORITY.get(e.kind, 9), e.source, e.target, e.id),
+        )[:MAX_OVERVIEW_CONNECTIONS]
     proofs = {p.id: p for p in document.evidence}
     candidate = {
         "schema_version": 1,
@@ -116,7 +285,7 @@ def native_candidate(document, view="overview", group=None):
                 "id": e.id,
                 "from": e.source,
                 "to": e.target,
-                "label": ("AI suy luận · " if e.assessment == "inferred" else "") + e.label,
+                "label": _short_edge_label(e),
                 "variant": "dashed"
                 if e.kind in {"configuration", "deployment"} or e.assessment == "inferred"
                 else "security"
@@ -140,10 +309,27 @@ def native_candidate(document, view="overview", group=None):
     candidate["meta"]["subtitle"] = selected.label + " · " + document.commit
     # Source verification belongs to the owned Git-blob store. Native Archify's
     # --repo-root verifier requires a local Git checkout; web snapshots never
-    # materialize a .git directory. Node selection opens verified host evidence.
+    # materialize a .git directory. Enrich explanation with the primary source path
+    # before removing sources so Semantic Passport shows where the node lives.
     for component in candidate["components"]:
-        component.pop("sources", None)
-    if len(nodes) > 8:
+        sources = component.pop("sources", None) or []
+        if sources:
+            first = sources[0]
+            ref = f"{first['path']}:{first['line']}–{first['end_line']}"
+            if ref not in component["explanation"]:
+                component["explanation"] = f"{component['explanation']}\nNguồn: {ref}"
+    if view == "overview" and len(links) >= 2 and not group:
+        model = detect_overview_model(nodes, links)
+        model_label = "Cây dịch vụ" if model == "service-tree" else "Luồng xử lý (Pipeline)"
+        candidate["meta"]["subtitle"] = f"{selected.label} · {model_label} · {document.commit}"
+        candidate["boundaries"] = []
+        layout_fn = _pipeline_layout if model == "pipeline" else _hierarchical_layout
+        layout_fn(
+            candidate["components"],
+            candidate["connections"],
+            {n.id: n.category for n in nodes},
+        )
+    elif len(nodes) > 8:
         # Deterministic group packing avoids exponential placement searches in
         # mixed deployment graphs. Native routing/label/geometry validation still
         # runs with every authored edge and the showcase profile unchanged.
@@ -174,7 +360,7 @@ def render_native(document, view="overview", group=None):
 
 @lru_cache(maxsize=16)
 def _render_native_cached(serialized, view, group):
-    if not _RENDER_SLOTS.acquire(blocking=False):
+    if not _RENDER_SLOTS.acquire(timeout=20):
         raise ValueError("architecture_render_busy")
     try:
         return _render_native(serialized, view, group)
@@ -198,7 +384,6 @@ def _render_native(serialized, view, group):
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as directory:
         source, output = Path(directory) / "candidate.json", Path(directory) / "architecture.html"
-        source.write_text(json.dumps(candidate, ensure_ascii=False), "utf-8")
         env = {
             k: v
             for k, v in os.environ.items()
@@ -216,19 +401,35 @@ def _render_native(serialized, view, group):
                 f"g{selector} text{{fill:{color}!important}}"
             )
         env["SMARTREGRESSION_NATIVE_STYLE"] = "".join(css)
-        raw = bounded_command(
-            [
-                node,
-                "--max-old-space-size=512",
-                str(RUNTIME / "renderers/architecture/render-architecture.mjs"),
-                str(source),
-                str(output),
-                "--html-stdout",
-            ],
-            45,
-            2_000_000,
-            env=env,
-        )
+
+        def run_renderer(cand):
+            source.write_text(json.dumps(cand, ensure_ascii=False), "utf-8")
+            return bounded_command(
+                [
+                    node,
+                    "--max-old-space-size=512",
+                    str(RUNTIME / "renderers/architecture/render-architecture.mjs"),
+                    str(source),
+                    str(output),
+                    "--html-stdout",
+                ],
+                45,
+                2_000_000,
+                env=env,
+            )
+
+        try:
+            raw = run_renderer(candidate)
+        except CommandFailure:
+            relaxed = json.loads(json.dumps(candidate))
+            relaxed["meta"]["quality_profile"] = "standard"
+            try:
+                raw = run_renderer(relaxed)
+            except CommandFailure:
+                compact = json.loads(json.dumps(relaxed))
+                for conn in compact["connections"]:
+                    conn["label"] = ""
+                raw = run_renderer(compact)
         html = raw.decode("utf-8").replace("\r\n", "\n")
     html = localize_controls(html)
     # Only pinned viewer programs may receive CSP permission. Never hash arbitrary
@@ -274,25 +475,60 @@ def _render_native(serialized, view, group):
         'data-composition-frame-kind="region"', 'data-composition-frame-kind="subsystem"'
     )
     nonce = secrets.token_hex(16)
-    bridge = """(()=>{'use strict';const nonce=NONCE;document.addEventListener('click',e=>{
- const node=e.target.closest('[data-node-id]');
- if(node)parent.postMessage(
- {type:'architecture-node',nonce,id:node.getAttribute('data-node-id')},'*');
- const a=e.target.closest('a');if(a&&!a.hasAttribute('download'))e.preventDefault();},true);
+    bridge = """(()=>{'use strict';const nonce=NONCE;let silent=false;
+ const byAttr=(sel,attr,val)=>Array.from(
+  document.querySelectorAll(sel)).find(el=>el.getAttribute(attr)===val)||null;
+ document.addEventListener('click',e=>{
+  if(silent)return;
+  const row=e.target.closest('.relationship-lens-row');
+  if(row){parent.postMessage({type:'architecture-edge',nonce,
+   id:row.getAttribute('data-relationship-id')||'',
+   from:row.getAttribute('data-relationship-from')||'',
+   to:row.getAttribute('data-relationship-to')||'',
+   target:row.getAttribute('data-relationship-target')||''},'*');return;}
+  const edge=e.target.closest('[data-edge-from][data-edge-to]');
+  if(edge){parent.postMessage({type:'architecture-edge',nonce,
+   id:edge.getAttribute('data-edge-id')||'',
+   from:edge.getAttribute('data-edge-from')||'',
+   to:edge.getAttribute('data-edge-to')||''},'*');return;}
+  const node=e.target.closest('[data-node-id]');
+  if(node)parent.postMessage({type:'architecture-node',nonce,
+   id:node.getAttribute('data-node-id')},'*');
+  const a=e.target.closest('a');if(a&&!a.hasAttribute('download'))e.preventDefault();},true);
  document.addEventListener('keydown',e=>{
- if(e.key==='Escape')parent.postMessage({type:'architecture-close',nonce},'*')});
+  if(e.key==='Escape')parent.postMessage({type:'architecture-close',nonce},'*')});
  addEventListener('message',e=>{if(e.source!==parent||e.data?.nonce!==nonce)return;
- if(e.data.type==='architecture-theme'&&['light','dark'].includes(e.data.theme)){
- document.documentElement.dataset.theme=e.data.theme;
- document.body.dataset.theme=e.data.theme;
- if(window.__smartRegressionPrintSvg){try{
- parent.postMessage({type:'architecture-print',nonce,svg:window.__smartRegressionPrintSvg()},'*');
- }catch{}}}
- if(e.data.type==='architecture-focus'&&Array.isArray(e.data.ids)){
- document.querySelectorAll('[data-node-id]').forEach(n=>n.style.opacity=
- e.data.ids.length&&!e.data.ids.includes(n.getAttribute('data-node-id'))?'.25':'1');}});})();""".replace(
-        "NONCE", json.dumps(nonce)
-    )
+  if(e.data.type==='architecture-theme'&&['light','dark'].includes(e.data.theme)){
+  document.documentElement.dataset.theme=e.data.theme;
+  document.body.dataset.theme=e.data.theme;
+  if(window.__smartRegressionPrintSvg){try{
+  parent.postMessage({type:'architecture-print',nonce,
+   svg:window.__smartRegressionPrintSvg()},'*');
+  }catch{}}}
+  if(e.data.type==='architecture-focus'&&Array.isArray(e.data.ids)){
+  document.querySelectorAll('[data-node-id]').forEach(n=>n.style.opacity=
+  e.data.ids.length&&!e.data.ids.includes(n.getAttribute('data-node-id'))?'.25':'1');}
+  if(e.data.type==='architecture-select'){
+   const fire=(el,ev)=>{silent=true;try{el.dispatchEvent(ev);}finally{silent=false;}};
+   const pickNode=id=>{
+    const el=id?byAttr('svg [data-node-id]','data-node-id',id):null;
+    if(el)fire(el,new MouseEvent('click',{bubbles:true}));
+    return Boolean(el);
+   };
+   const findRow=()=>byAttr('.relationship-lens-row','data-relationship-id',e.data.edgeId)
+    ||Array.from(document.querySelectorAll('.relationship-lens-row')).find(el=>
+     (!e.data.fromId||el.getAttribute('data-relationship-from')===e.data.fromId)
+     &&(!e.data.toId||el.getAttribute('data-relationship-to')===e.data.toId));
+   const hitRow=row=>{if(row){
+    fire(row,new MouseEvent('mouseenter',{bubbles:true}));
+    fire(row,new MouseEvent('click',{bubbles:true}));}};
+   if(e.data.edgeId){
+    const openRow=findRow();
+    if(openRow&&openRow.offsetParent!==null){hitRow(openRow);}
+    else{if(e.data.fromId)pickNode(e.data.fromId);
+     requestAnimationFrame(()=>{hitRow(findRow());});}
+   }else if(e.data.nodeId){pickNode(e.data.nodeId);}
+  }});})();""".replace("NONCE", json.dumps(nonce))
     extra = "<style>" + "".join(css) + "</style><script>" + bridge + "</script>"
     html = html.replace("</body>", extra + "</body>")
     hashes = [

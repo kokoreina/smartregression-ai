@@ -10,6 +10,10 @@
 .system-caption {padding:0 16px;font-size:.875rem;line-height:1.6}.system-layout {display:grid;grid-template-columns:minmax(0,1fr)}.system-layout.has-inspector {grid-template-columns:minmax(0,1fr) 340px}
 .system-native {min-width:0;min-height:720px;background:var(--sys-panel)}.system-native iframe {display:block;width:100%;height:780px;border:0;min-width:0}
 .system-inspector {padding:20px;border-left:1px solid var(--sys-border);min-width:0;overflow-wrap:anywhere}.system-inspector button {margin:8px 0}.system-inspector pre {max-height:500px;overflow:auto;max-width:100%;white-space:pre-wrap}
+.system-edge-endpoints,.system-link-list {display:grid;gap:8px;list-style:none;padding:0;margin:8px 0 12px}
+.system-edge-endpoints button,.system-link-list button {width:100%;text-align:left;margin:0;padding:8px 10px;border-radius:8px;display:grid;gap:2px}
+.system-link-list small {opacity:.8;font-size:.8125rem}
+.system-proof.is-active {border-left:3px solid #2563eb;padding-left:10px}
 .system-coverage,.system-ai,.system-progress {padding:20px}.system-coverage summary,.system-accessible summary {min-height:44px;cursor:pointer;font-weight:600}.system-coverage code {overflow-wrap:anywhere}
 .system-notice {border:1px solid #93c5fd;border-radius:10px;padding:16px;background:var(--sys-panel);line-height:1.6}.system-notice button {margin-left:12px}.system-notice.is-error {border-color:#f87171}.system-progress progress {width:100%;height:12px}
 .system-consent {display:grid;gap:16px;margin-top:16px}.system-consent pre {max-height:340px;overflow:auto;white-space:pre-wrap;font-size:.8125rem}.system-consent details {max-width:100%;overflow-wrap:anywhere}.system-consent label {display:flex;align-items:start;gap:12px;line-height:1.6}.system-consent input {min-height:24px;min-width:24px;margin:0}

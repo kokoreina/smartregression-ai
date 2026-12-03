@@ -135,7 +135,7 @@ function NativeSystemDiagram({ doc, project }: { doc: Document; project: string 
   const [printable,setPrintable] = useState<{nonce:string;svg:string;url:string}|null>(null)
   const printSnapshot = useRef<typeof printable>(null)
   const printUrl = printable?.url ?? ''
-  const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [expanded,setExpanded] = useState(false)
+  const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [activeProofId,setActiveProofId] = useState(''), [expanded,setExpanded] = useState(false)
   const sourceFlight = useRef(0)
   const iframe = useRef<HTMLIFrameElement>(null), dialog = useRef<HTMLDialogElement>(null), expandButton = useRef<HTMLButtonElement>(null)
   const view = doc.views.find(v=>v.id === params.get('architecture_view')) ?? doc.views.find(v=>v.component_ids.length) ?? doc.views[0]
@@ -143,6 +143,8 @@ function NativeSystemDiagram({ doc, project }: { doc: Document; project: string 
   const flow = doc.flows.find(f=>f.id === params.get('architecture_flow'))
   const node = doc.components.find(c=>c.id === selected), edge = doc.relationships.find(e=>e.id === selected)
   const proofs = (node?.evidence_ids ?? edge?.evidence_ids ?? []).map(id=>doc.evidence.find(e=>e.id===id)!).filter(Boolean)
+  const outgoing = node ? doc.relationships.filter(e=>(!view || view.relationship_ids.includes(e.id)) && e.source===node.id) : []
+  const incoming = node ? doc.relationships.filter(e=>(!view || view.relationship_ids.includes(e.id)) && e.target===node.id) : []
   const base = `/projects/${project}/architecture/system`
   const renderKey = `${base}:${doc.commit}:${doc.scope}:${doc.revision}:${doc.context_hash}:${doc.origin}:${view?.id}:${group}`
   const render = loaded?.key === renderKey ? loaded.value : null
@@ -159,22 +161,45 @@ function NativeSystemDiagram({ doc, project }: { doc: Document; project: string 
     iframe.current.contentWindow.postMessage({type:'architecture-focus',nonce:render.nonce,ids},'*')
   },[render,flow,doc.relationships])
   useEffect(()=>{ signal(); const observer=new MutationObserver(signal);observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});return()=>observer.disconnect() },[signal])
+  const read = useCallback(async (proof:Document['evidence'][number])=>{
+    const request = ++sourceFlight.current
+    setActiveProofId(proof.id)
+    try{const value=await productRequest<Source>(`${base}/source?commit=${doc.commit}&path=${encodeURIComponent(proof.path)}&start=${proof.line_start ?? 1}&end=${proof.line_end ?? 80}`);if(value.commit!==doc.commit || value.path!==proof.path)throw new Error('Bằng chứng không khớp phiên bản.');if(request===sourceFlight.current)setSource(value)}catch(cause){if(request===sourceFlight.current)setError(message(cause))}
+  },[base,doc.commit])
+  const openSelection = useCallback((id:string)=>{
+    sourceFlight.current++
+    setSelected(id)
+    setSource(null)
+    setActiveProofId('')
+    const chosenNode=doc.components.find(c=>c.id===id)
+    const chosenEdge=doc.relationships.find(e=>e.id===id)
+    const firstId=chosenNode?.evidence_ids[0] ?? chosenEdge?.evidence_ids[0]
+    const firstProof=firstId ? doc.evidence.find(e=>e.id===firstId) : undefined
+    if(firstProof) void read(firstProof)
+  },[doc.components,doc.relationships,doc.evidence,read])
+  const focusInDiagram = useCallback((opts:{nodeId?:string;edgeId?:string;fromId?:string;toId?:string})=>{
+    if(!render || !iframe.current?.contentWindow)return
+    iframe.current.contentWindow.postMessage({type:'architecture-select',nonce:render.nonce,...opts},'*')
+  },[render])
   useEffect(()=>{
     function receive(event:MessageEvent){
       if(event.source!==iframe.current?.contentWindow || event.origin!=='null' || !render || event.data?.nonce!==render.nonce)return
       if(event.data.type==='architecture-print' && typeof event.data.svg==='string' && event.data.svg.length<2000000){const old=printSnapshot.current;if(old?.nonce!==render.nonce || old.svg!==event.data.svg){if(old)URL.revokeObjectURL(old.url);const next={nonce:render.nonce,svg:event.data.svg,url:URL.createObjectURL(new Blob([event.data.svg],{type:'image/svg+xml'}))};printSnapshot.current=next;setPrintable(next)}return}
       if(event.data.type==='architecture-close'){setExpanded(false);return}
-      if(event.data.type==='architecture-node' && typeof event.data.id==='string' && doc.components.some(c=>c.id===event.data.id)){sourceFlight.current++;setSelected(event.data.id);setSource(null)}
+      if(event.data.type==='architecture-node' && typeof event.data.id==='string' && doc.components.some(c=>c.id===event.data.id)){openSelection(event.data.id);return}
+      if(event.data.type==='architecture-edge'){
+        const id=typeof event.data.id==='string' ? event.data.id : ''
+        const from=typeof event.data.from==='string' ? event.data.from : ''
+        const to=typeof event.data.to==='string' ? event.data.to : ''
+        const matched=doc.relationships.find(e=>id && e.id===id) ?? doc.relationships.find(e=>from && to && e.source===from && e.target===to)
+        if(matched) openSelection(matched.id)
+      }
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[render,doc.components])
+  },[render,doc.components,doc.relationships,openSelection])
   useEffect(()=>()=>{if(printSnapshot.current)URL.revokeObjectURL(printSnapshot.current.url)},[])
   useEffect(()=>{ if(expanded) dialog.current?.showModal();else if(dialog.current?.open){dialog.current.close();expandButton.current?.focus()} },[expanded])
-  function select(key:string,value:string){sourceFlight.current++;setSource(null);setSelected('');setParams(old=>{const next=new URLSearchParams(old);if(value)next.set(key,value);else next.delete(key);if(key==='architecture_view'){next.delete('architecture_group');next.delete('architecture_flow')}return next})}
-  async function read(proof:Document['evidence'][number]){
-    const request = ++sourceFlight.current
-    try{const value=await productRequest<Source>(`${base}/source?commit=${doc.commit}&path=${encodeURIComponent(proof.path)}&start=${proof.line_start ?? 1}&end=${proof.line_end ?? 80}`);if(value.commit!==doc.commit || value.path!==proof.path)throw new Error('Bằng chứng không khớp phiên bản.');if(request===sourceFlight.current)setSource(value)}catch(cause){if(request===sourceFlight.current)setError(message(cause))}
-  }
+  function select(key:string,value:string){sourceFlight.current++;setSource(null);setActiveProofId('');setSelected('');setParams(old=>{const next=new URLSearchParams(old);if(value)next.set(key,value);else next.delete(key);if(key==='architecture_view'){next.delete('architecture_group');next.delete('architecture_flow')}return next})}
   function exportJson(){const url=URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),document:doc},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`kien-truc-he-thong-${doc.commit.slice(0,12)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
   const frame=render?.html ? <iframe ref={iframe} title="Sơ đồ kiến trúc Archify" srcDoc={render.html} sandbox="allow-scripts allow-downloads allow-modals" onLoad={signal} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
   return <section className="system-diagram" aria-label="Kiến trúc hệ thống có bằng chứng"><div className="system-toolbar">
@@ -187,10 +212,15 @@ function NativeSystemDiagram({ doc, project }: { doc: Document; project: string 
     {render?.truncated && <p className="system-notice">Đang hiển thị tối đa 150 thành phần. Chọn nhóm để xem phần còn lại.</p>}
     {printUrl && printable?.nonce===render?.nonce && <figure className="system-print"><img className="system-print-image" src={printUrl} alt="Sơ đồ kiến trúc cùng thành phần và quan hệ đã lưu"/><figcaption>{doc.repository_url} · {doc.commit}<br/>{view?.label} · {doc.origin!=='static'?'AI có bằng chứng':'Mã và cấu hình'} · {doc.coverage.indexed_files}/{doc.coverage.eligible_files} file · {doc.coverage.partial?'Chưa phân tích hết phạm vi':'Trong phạm vi bộ đọc hỗ trợ'}<br/>{(doc.limitations ?? []).join(' ')}</figcaption></figure>}
     <div className={`system-layout${selected ? ' has-inspector':''}`}><div className="system-native">{!expanded && frame}</div>
-    {selected && <aside className="system-inspector"><button onClick={()=>{sourceFlight.current++;setSelected('');setSource(null)}}>Đóng chi tiết</button><h3>{node?.label ?? edge?.label}</h3><p>{node?.role ?? edge?.condition}</p>{node && <p>{node.technology} · {node.basis==='source'?'Tìm thấy trong mã':node.basis==='configuration'?'Được khai báo trong cấu hình':'Mô tả trong tài liệu'}</p>}{edge && <p>{doc.components.find(c=>c.id===edge.source)?.label} → {doc.components.find(c=>c.id===edge.target)?.label}</p>}
-      <p><strong>{(node?.assessment ?? edge?.assessment)==='inferred'?'AI suy luận — cần kiểm chứng':(node?.assessment ?? edge?.assessment)==='documented'?'Được mô tả trong tài liệu':'Quan sát từ mã hoặc cấu hình'}</strong></p><h4>Bằng chứng</h4>{proofs.map(proof=><div key={proof.id}><code>{proof.path}:{proof.line_start}–{proof.line_end}</code><button onClick={()=>void read(proof)}>Mở bằng chứng trong nguồn</button></div>)}{source && <pre tabIndex={0}>{source.content}</pre>}</aside>}</div>
+    {selected && <aside className="system-inspector"><button onClick={()=>{sourceFlight.current++;setSelected('');setSource(null);setActiveProofId('')}}>Đóng chi tiết</button><h3>{node?.label ?? edge?.label}</h3><p>{node?.role ?? edge?.condition}</p>{node && <p>{node.technology} · {node.basis==='source'?'Tìm thấy trong mã':node.basis==='configuration'?'Được khai báo trong cấu hình':'Mô tả trong tài liệu'}</p>}{edge && <div className="system-edge-endpoints"><button onClick={()=>{openSelection(edge.source);focusInDiagram({nodeId:edge.source})}}>Từ: {doc.components.find(c=>c.id===edge.source)?.label}</button><button onClick={()=>{openSelection(edge.target);focusInDiagram({nodeId:edge.target})}}>Đến: {doc.components.find(c=>c.id===edge.target)?.label}</button></div>}
+      <p><strong>{(node?.assessment ?? edge?.assessment)==='inferred'?'AI suy luận — cần kiểm chứng':(node?.assessment ?? edge?.assessment)==='documented'?'Được mô tả trong tài liệu':'Quan sát từ mã hoặc cấu hình'}</strong></p>
+      {node && (outgoing.length > 0 || incoming.length > 0) && <div className="system-links">
+        {outgoing.length > 0 && <><h4>Đường dẫn đi ra ({outgoing.length})</h4><ul className="system-link-list">{outgoing.map(rel=><li key={rel.id}><button onClick={()=>{openSelection(rel.id);focusInDiagram({edgeId:rel.id,fromId:rel.source,toId:rel.target})}}><span>OUT → {doc.components.find(c=>c.id===rel.target)?.label}</span><small>{rel.label}</small></button></li>)}</ul></>}
+        {incoming.length > 0 && <><h4>Đường dẫn đi vào ({incoming.length})</h4><ul className="system-link-list">{incoming.map(rel=><li key={rel.id}><button onClick={()=>{openSelection(rel.id);focusInDiagram({edgeId:rel.id,fromId:rel.source,toId:rel.target})}}><span>IN ← {doc.components.find(c=>c.id===rel.source)?.label}</span><small>{rel.label}</small></button></li>)}</ul></>}
+      </div>}
+      <h4>Bằng chứng</h4>{proofs.map(proof=><div key={proof.id} className={proof.id===activeProofId ? 'system-proof is-active' : 'system-proof'}><code>{proof.path}:{proof.line_start}–{proof.line_end}</code><button onClick={()=>void read(proof)}>Mở bằng chứng trong nguồn</button></div>)}{source && <pre tabIndex={0}>{source.content}</pre>}</aside>}</div>
     <dialog ref={dialog} className="system-fullscreen" onCancel={()=>setExpanded(false)}><button onClick={()=>setExpanded(false)}>Thu gọn kiến trúc</button>{expanded && frame}</dialog>
     {flow && <p className="system-notice">{flow.description}</p>}
-    <details className="system-accessible"><summary>Danh sách thành phần và quan hệ — dùng bàn phím</summary><ul>{doc.components.filter(c=>view?.component_ids.includes(c.id)).map(c=><li key={c.id}><button onClick={()=>{sourceFlight.current++;setSelected(c.id);setSource(null)}}>{c.label} · {c.technology}</button></li>)}</ul><h4>Quan hệ</h4><ul>{doc.relationships.filter(e=>view?.relationship_ids.includes(e.id)).map(e=><li key={e.id}><button onClick={()=>{sourceFlight.current++;setSelected(e.id);setSource(null)}}>{doc.components.find(c=>c.id===e.source)?.label} → {e.label} → {doc.components.find(c=>c.id===e.target)?.label}</button></li>)}</ul></details>
+    <details className="system-accessible"><summary>Danh sách thành phần và quan hệ — dùng bàn phím</summary><ul>{doc.components.filter(c=>view?.component_ids.includes(c.id)).map(c=><li key={c.id}><button onClick={()=>{openSelection(c.id);focusInDiagram({nodeId:c.id})}}>{c.label} · {c.technology}</button></li>)}</ul><h4>Quan hệ</h4><ul>{doc.relationships.filter(e=>view?.relationship_ids.includes(e.id)).map(e=><li key={e.id}><button onClick={()=>{openSelection(e.id);focusInDiagram({edgeId:e.id,fromId:e.source,toId:e.target})}}>{doc.components.find(c=>c.id===e.source)?.label} → {e.label} → {doc.components.find(c=>c.id===e.target)?.label}</button></li>)}</ul></details>
   </section>
 }

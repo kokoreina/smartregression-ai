@@ -74,6 +74,9 @@ def page_cursor(items: list, limit: int) -> str | None:
     ).decode()
 
 
+MAX_ACTIVE_PROJECTS = 20
+
+
 class ProjectService:
     def __init__(
         self,
@@ -121,7 +124,7 @@ class ProjectService:
             ) from None
         with self.store.transaction() as tx:
             tx.lock_owner(owner)
-            if tx.active_count(owner) >= 3:
+            if tx.active_count(owner) >= MAX_ACTIVE_PROJECTS:
                 raise AuthFailure("active_project_limit", 409)
             result = tx.create(owner, str(uuid4()), body)
             tx.activity(owner, str(result.id), "project_created", str(result.id))
@@ -191,7 +194,7 @@ class ProjectService:
                 raise AuthFailure("version_conflict", 409)
             if not current.deleted:
                 raise AuthFailure("project_not_deleted", 409)
-            if not current.archived and tx.active_count(owner) >= 3:
+            if not current.archived and tx.active_count(owner) >= MAX_ACTIVE_PROJECTS:
                 raise AuthFailure("active_project_limit", 409)
             result = tx.set_deleted(owner, identity, False)
             tx.activity(owner, identity, "project_recovered", identity)
@@ -205,7 +208,7 @@ class ProjectService:
                 raise AuthFailure("version_conflict", 409)
             if current.archived == archived:
                 return current
-            if not archived and tx.active_count(owner) >= 3:
+            if not archived and tx.active_count(owner) >= MAX_ACTIVE_PROJECTS:
                 raise AuthFailure("active_project_limit", 409)
             result = tx.archive(owner, identity, archived)
             tx.activity(
