@@ -14,6 +14,9 @@ def add_auth_tables(metadata):
         sa.Column("password_hash", sa.Text, nullable=False),
         sa.Column("verified", sa.Boolean, nullable=False, server_default=sa.text("FALSE")),
         sa.Column("enabled", sa.Boolean, nullable=False, server_default=sa.text("TRUE")),
+        sa.Column("github_login", sa.Text),
+        sa.Column("github_user_id", sa.BigInteger),
+        sa.Column("github_avatar_url", sa.Text),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -22,6 +25,16 @@ def add_auth_tables(metadata):
         ),
         sa.CheckConstraint("email = lower(btrim(email))"),
         sa.CheckConstraint("length(display_name) BETWEEN 1 AND 80"),
+        sa.CheckConstraint(
+            "github_login IS NULL OR "
+            "github_login ~ '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'"
+        ),
+        sa.CheckConstraint("github_user_id IS NULL OR github_user_id > 0"),
+        sa.CheckConstraint(
+            "github_avatar_url IS NULL OR "
+            "(length(github_avatar_url) <= 300 AND "
+            "github_avatar_url LIKE 'https://avatars.githubusercontent.com/%')"
+        ),
     )
     for name, index in [
         ("web_sessions", "ix_web_sessions_user"),

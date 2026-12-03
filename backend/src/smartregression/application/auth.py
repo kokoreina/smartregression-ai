@@ -26,10 +26,19 @@ class User:
     password_hash: str = field(repr=False)
     verified: bool = False
     enabled: bool = True
+    github_login: str | None = None
+    github_user_id: int | None = None
+    github_avatar_url: str | None = None
 
     def public(self) -> CurrentUser:
         return CurrentUser(
-            id=self.id, email=self.email, display_name=self.display_name, verified=self.verified
+            id=self.id,
+            email=self.email,
+            display_name=self.display_name,
+            verified=self.verified,
+            github_login=self.github_login,
+            github_user_id=self.github_user_id,
+            github_avatar_url=self.github_avatar_url,
         )
 
 
@@ -47,6 +56,13 @@ class AuthTransaction(Protocol):
     def set_verified(self, user_id: str) -> None: ...
     def set_password(self, user_id: str, password_hash: str) -> None: ...
     def set_name(self, user_id: str, name: str) -> None: ...
+    def set_github_profile(
+        self,
+        user_id: str,
+        github_login: str | None,
+        github_user_id: int | None,
+        github_avatar_url: str | None,
+    ) -> None: ...
     def disable(self, user_id: str) -> None: ...
     def take_limit(self, key: str, start: datetime, limit: int) -> bool: ...
 
@@ -88,9 +104,11 @@ class AuthService:
         mailer: AccountMailer,
         digest: Callable[[str], str],
         clock: Callable[[], datetime] | None = None,
+        github_lookup: Callable[[str], tuple[str, int | None, str | None]] | None = None,
     ):
         self.store, self.hasher, self.mailer, self.digest = store, hasher, mailer, digest
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.github_lookup = github_lookup
 
     def _limits(self, action: str, ip: str, email: str = "") -> None:
         seconds, maximum = (
@@ -164,10 +182,35 @@ class AuthService:
         with self.store.transaction() as tx:
             tx.revoke_session(self.digest(session))
 
-    def profile(self, session: str, name: str) -> User:
+    def resolve_github_profile(self, raw: str) -> tuple[str | None, int | None, str | None]:
+        from smartregression.core.collaboration import parse_github_profile_input
+
+        stripped = raw.strip()
+        if not stripped:
+            return None, None, None
+        try:
+            login = parse_github_profile_input(stripped)
+            if self.github_lookup is not None:
+                return self.github_lookup(login)
+            return login, None, None
+        except ValueError as error:
+            code = str(error)
+            if code == "github_user_not_found":
+                raise AuthFailure("github_user_not_found", 422) from None
+            raise AuthFailure("invalid_github_username", 422) from None
+
+    def profile(self, session: str, name: str, github_profile: str | None = None) -> User:
+        # Resolve optional GitHub lookup before taking the user row lock.
+        resolved_github: tuple[str | None, int | None, str | None] | None = None
+        if github_profile is not None:
+            # Verify session exists before outbound GitHub lookup.
+            self.current(session)
+            resolved_github = self.resolve_github_profile(github_profile)
         with self.store.transaction() as tx:
             user = self._current(tx, session)
             tx.set_name(user.id, name)
+            if resolved_github is not None and hasattr(tx, "set_github_profile"):
+                tx.set_github_profile(user.id, *resolved_github)
             result = tx.user_by_id(user.id)
             assert result is not None
             return result

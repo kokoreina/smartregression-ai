@@ -94,6 +94,22 @@ const messages: Record<string, string> = {
   report_view_not_found: "Dữ liệu phiên bản dashboard không còn khả dụng hoặc đã hết hạn. Hãy cập nhật tổng quan.",
   export_row_limit: 'Bộ lọc vượt 10.000 dòng. Hãy thu hẹp dự án hoặc khoảng thời gian.',
   invalid_report_filter: 'Bộ lọc thời gian chưa hợp lệ. Hãy chọn khoảng trong quá khứ và múi giờ hợp lệ.',
+  invalid_github_username: 'Đường dẫn hoặc username GitHub chưa hợp lệ (ví dụ: https://github.com/ten-cua-ban hoặc ten-cua-ban).',
+  github_user_not_found: 'Không tìm thấy tài khoản GitHub này. Hãy kiểm tra lại username.',
+  project_owner_required: 'Chỉ chủ dự án mới có quyền thực hiện thao tác này.',
+  project_member_limit: 'Dự án đã đạt giới hạn 20 thành viên đang hoạt động.',
+  project_invite_limit: 'Dự án đang có quá nhiều lời mời chờ xử lý. Hãy thu hồi bớt trước khi tạo mới.',
+  invite_not_found: 'Lời mời không tồn tại hoặc đã bị thu hồi.',
+  invite_invalid_or_expired: 'Lời mời không tồn tại, đã được sử dụng hoặc đã hết hạn.',
+  invite_expired_or_used: 'Lời mời đã hết hạn hoặc đã được sử dụng.',
+  invite_email_mismatch: 'Lời mời này được gửi cho email khác với tài khoản bạn đang đăng nhập.',
+  already_project_owner: 'Bạn đã là chủ sở hữu của dự án này.',
+  member_not_found: 'Không tìm thấy thành viên trong dự án.',
+  invalid_watch_path: 'Đường dẫn theo dõi không hợp lệ (dùng đường dẫn tương đối như backend/src hoặc frontend/src).',
+  too_many_watch_paths: 'Tối đa 20 đường dẫn theo dõi cho mỗi dự án.',
+  notification_not_found: 'Thông báo không tồn tại hoặc bạn không có quyền xem.',
+  commit_digest_context_changed: 'Nội dung bản tóm tắt tĩnh đã thay đổi. Hãy mở lại xem trước trước khi gọi AI.',
+  ai_provider_unavailable: 'Dịch vụ AI tạm thời chưa sẵn sàng. Bạn vẫn xem được bản tóm tắt tĩnh đầy đủ.',
 }
 
 export class AccountError extends Error {

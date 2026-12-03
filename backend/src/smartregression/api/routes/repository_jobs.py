@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request
 
-from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.api.project_dependencies import product_csrf, project_access, verified_owner
 from smartregression.application.auth import AuthFailure, User
 from smartregression.application.repository_jobs import RepositoryJobService
 from smartregression.contracts.ai_requests import AiJob
@@ -20,8 +20,10 @@ from smartregression.contracts.repository_jobs import (
     RepositoryJobPage,
 )
 from smartregression.contracts.snapshots import SnapshotRequest, SourceRange
+from smartregression.core.collaboration import ProjectAccess
 
 Owner = Annotated[User, Depends(verified_owner)]
+Access = Annotated[ProjectAccess, Depends(project_access)]
 Commit = Annotated[str, Path(pattern="^[0-9a-f]{40}$")]
 
 
@@ -39,18 +41,18 @@ def repository_job_router():
     router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["repository preparation"])
 
     @router.get("/repository/commits/{commit}", response_model=RepositoryCommit)
-    def commit(project_id: UUID, commit: Commit, user: Owner, jobs: Service):
-        return jobs.commit_info(user.id, str(project_id), commit)
+    def commit(project_id: UUID, commit: Commit, access: Access, jobs: Service):
+        return jobs.commit_info(access.owner_id, str(project_id), commit)
 
     @router.get("/analysis-jobs", response_model=RepositoryJobPage)
     def listing(
         project_id: UUID,
-        user: Owner,
+        access: Access,
         jobs: Service,
         cursor: str | None = Query(None, max_length=256),
         limit: int = Query(25, ge=1, le=100),
     ):
-        return jobs.store.listing(user.id, str(project_id), cursor, limit)
+        return jobs.store.listing(access.owner_id, str(project_id), cursor, limit)
 
     @router.post(
         "/analysis-jobs",
@@ -61,22 +63,22 @@ def repository_job_router():
     def create(
         project_id: UUID,
         body: RepositoryJobInput,
-        user: Owner,
+        access: Access,
         jobs: Service,
         tasks: BackgroundTasks,
     ):
-        result, created = jobs.create(user.id, str(project_id), body)
+        result, created = jobs.create(access.owner_id, str(project_id), body)
         if created:
-            tasks.add_task(jobs.execute, user.id, str(project_id), str(result.id))
+            tasks.add_task(jobs.execute, access.owner_id, str(project_id), str(result.id))
         return result
 
     @router.get("/analysis-jobs/{identity}", response_model=RepositoryJob)
-    def get(project_id: UUID, identity: UUID, user: Owner, jobs: Service):
-        return jobs.store.get(user.id, str(project_id), str(identity))
+    def get(project_id: UUID, identity: UUID, access: Access, jobs: Service):
+        return jobs.store.get(access.owner_id, str(project_id), str(identity))
 
     @router.get("/analysis-jobs/{identity}/impact", response_model=CommitImpact)
-    def impact_result(project_id: UUID, identity: UUID, user: Owner, jobs: Service):
-        value = jobs.store.get(user.id, str(project_id), str(identity))
+    def impact_result(project_id: UUID, identity: UUID, access: Access, jobs: Service):
+        value = jobs.store.get(access.owner_id, str(project_id), str(identity))
         if (
             value.operation != "changes"
             or value.status not in {"completed", "partial"}
@@ -92,32 +94,32 @@ def repository_job_router():
         dependencies=[Depends(product_csrf)],
     )
     def resume(
-        project_id: UUID, identity: UUID, user: Owner, jobs: Service, tasks: BackgroundTasks
+        project_id: UUID, identity: UUID, access: Access, jobs: Service, tasks: BackgroundTasks
     ):
-        result = jobs.store.resume(user.id, str(project_id), str(identity))
-        tasks.add_task(jobs.execute, user.id, str(project_id), str(identity))
+        result = jobs.store.resume(access.owner_id, str(project_id), str(identity))
+        tasks.add_task(jobs.execute, access.owner_id, str(project_id), str(identity))
         return result
 
     @router.get("/architecture", response_model=ArchitectureView)
     def architecture(
         project_id: UUID,
-        user: Owner,
+        access: Access,
         jobs: Service,
         commit: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
     ):
-        return jobs.architecture(user.id, str(project_id), commit)
+        return jobs.architecture(access.owner_id, str(project_id), commit)
 
     @router.get("/architecture/source", response_model=SourceRange)
     def source(
         project_id: UUID,
-        user: Owner,
+        access: Access,
         jobs: Service,
         commit: str = Query(pattern="^[0-9a-f]{40}$"),
         path: str = Query(max_length=2048),
         start: int = Query(1, ge=1),
         end: int = Query(100, ge=1),
     ):
-        return jobs.source(user.id, str(project_id), commit, path, start, end)
+        return jobs.source(access.owner_id, str(project_id), commit, path, start, end)
 
     @router.post(
         "/architecture/context-preview",

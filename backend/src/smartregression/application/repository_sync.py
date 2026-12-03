@@ -9,10 +9,20 @@ from smartregression.contracts.repository import RepositoryOverview
 
 
 class RepositorySyncService:
-    def __init__(self, store, source_factory, gate=None, *, token_configured=False, enabled=True):
+    def __init__(
+        self,
+        store,
+        source_factory,
+        gate=None,
+        *,
+        token_configured=False,
+        enabled=True,
+        on_new_commits=None,
+    ):
         self.store, self.source_factory, self.gate = store, source_factory, gate
         self.token_configured = token_configured
         self.automatic = token_configured and enabled
+        self.on_new_commits = on_new_commits
 
     def status(self, project, owner=None):
         value = self.store.status(project.repository_url)
@@ -90,6 +100,8 @@ class RepositorySyncService:
                 payload = source.metadata(previous)
             self.store.finish(job, payload)
             logging.getLogger(__name__).info("GitHub metadata check completed")
+            if self.on_new_commits is not None:
+                self._notify_head_change(job["repository_url"], previous, payload)
         except Exception as error:
             if isinstance(error, AuthFailure) and error.code == "repository_metadata_lease_lost":
                 return True
@@ -102,3 +114,35 @@ class RepositorySyncService:
             )
             logging.getLogger(__name__).warning("GitHub metadata check failed: code=%s", code)
         return True
+
+    def _notify_head_change(self, repository_url: str, previous: dict | None, payload: dict):
+        try:
+            old_commits = (previous or {}).get("overview", {}).get("commits", [])
+            new_overview = payload.get("overview", {})
+            new_commits = new_overview.get("commits", [])
+            if not old_commits or not new_commits:
+                return
+            old_head = old_commits[0].get("sha")
+            new_head = new_commits[0].get("sha")
+            if not old_head or not new_head or old_head == new_head:
+                return
+            batch: list[dict] = []
+            for entry in new_commits:
+                if entry.get("sha") == old_head:
+                    break
+                batch.append(entry)
+                if len(batch) >= 10:
+                    break
+            if not batch:
+                return
+            self.on_new_commits(
+                repository_url,
+                new_overview.get("default_branch", "main"),
+                old_head,
+                new_head,
+                batch,
+            )
+        except Exception as error:
+            logging.getLogger(__name__).warning(
+                "Commit notification emission skipped: type=%s", type(error).__name__
+            )

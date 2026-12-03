@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from smartregression.adapters.storage.architecture_schema import add_architecture_tables
 from smartregression.adapters.storage.assistant_schema import add_assistant_tables
 from smartregression.adapters.storage.auth_schema import add_auth_tables
+from smartregression.adapters.storage.collaboration_schema import add_collaboration_tables
 from smartregression.adapters.storage.diagram_schema import add_diagram_tables
 from smartregression.adapters.storage.explorer_schema import add_explorer_tables
 from smartregression.adapters.storage.note_schema import add_note_tables
@@ -38,6 +39,7 @@ add_reporting_tables(metadata)
 add_assistant_tables(metadata)
 add_architecture_tables(metadata)
 add_project_chat_tables(metadata)
+add_collaboration_tables(metadata)
 _SHA = "^([0-9a-f]{40}|[0-9a-f]{64})$"
 _DIGEST = "^[0-9a-f]{64}$"
 _STATES = "('not_implemented','not_run','completed','partial','failed')"

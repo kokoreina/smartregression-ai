@@ -40,11 +40,13 @@ def create_app(
     repository_job_service=None,
     system_architecture_service=None,
     project_chat_service=None,
+    collaboration_service=None,
     mode: str | None = None,
 ) -> FastAPI:
     from smartregression.api.routes.architecture_system import architecture_system_router
     from smartregression.api.routes.auth import auth_router
     from smartregression.api.routes.chatbot import chatbot_router
+    from smartregression.api.routes.collaboration import collaboration_router
     from smartregression.api.routes.diagrams import diagram_router
     from smartregression.api.routes.explorer import explorer_router
     from smartregression.api.routes.notes import note_router
@@ -142,6 +144,18 @@ def create_app(
                     app.state.web_ai_service,
                     app.state.repo_assistant_service,
                 )
+                from smartregression.composition import product_collaboration_service
+
+                app.state.collaboration_service = product_collaboration_service(
+                    app.state.auth_service,
+                    app.state.project_service,
+                    app.state.repository_job_service,
+                    app.state.web_ai_service,
+                )
+                if getattr(app.state.project_service, "repository_sync", None) is not None:
+                    app.state.project_service.repository_sync.on_new_commits = (
+                        app.state.collaboration_service.publish_commit_batch
+                    )
             yield
 
     app = FastAPI(title="SmartRegression AI", version="0.1.0", lifespan=lifespan)
@@ -158,11 +172,13 @@ def create_app(
     app.state.repository_job_service = repository_job_service
     app.state.system_architecture_service = system_architecture_service
     app.state.project_chat_service = project_chat_service
+    app.state.collaboration_service = collaboration_service
     app.include_router(router)
     app.include_router(auth_router())
     app.include_router(chatbot_router())
     app.include_router(project_chat_router())
     app.include_router(project_router())
+    app.include_router(collaboration_router())
     app.include_router(repo_assistant_router())
     app.include_router(github_webhook_router())
     app.include_router(web_run_router())

@@ -16,6 +16,7 @@ import { WorkspaceIcon } from '../components/WorkspaceIcon'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ThemeController } from './theme'
 import { Chatbot } from '../features/assistant/Chatbot'
+import { InviteAcceptPage, NotificationBell } from '../features/projects/NotificationBell'
 
 function NavigationFocus() {
   const { pathname } = useLocation()
@@ -51,7 +52,7 @@ function Shell() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Đăng xuất chưa hoàn tất.') }
     finally { inFlight.current = false; setBusy(false) }
   }
-  const sectionTitle = location.pathname === '/reports' ? 'Báo cáo đã lưu' : location.pathname.includes('/projects') ? 'Dự án' : location.pathname.includes('/account') ? 'Tài khoản' : 'Tổng quan'
+  const sectionTitle = location.pathname === '/reports' ? 'Báo cáo đã lưu' : location.pathname.includes('/invites') ? 'Lời mời dự án' : location.pathname.includes('/projects') ? 'Dự án' : location.pathname.includes('/account') ? 'Tài khoản' : 'Tổng quan'
   return <div className={`workspace-shell${navigationOpen ? ' navigation-open' : ''}`}><aside id="workspace-navigation" className="workspace-sidebar">
     <Link className="brand" to="/app"><b className="brand-mark">SR</b><span>SmartRegression<small>Phân tích mã nguồn</small></span></Link>
     <nav aria-label="Điều hướng chính" onClick={() => setNavigationOpen(false)}>
@@ -60,7 +61,7 @@ function Shell() {
       <div><strong>{user.display_name}</strong><small>{user.email}</small></div></div>
       <button disabled={busy} onClick={() => setConfirmLogout(true)}>{busy ? 'Đang đăng xuất…' : 'Đăng xuất'}</button></> : <><p>Đọc báo cáo trên máy mà không cần đăng nhập.</p><Link className="secondary-action" to="/login">Đăng nhập</Link></>}</div>
   </aside><div className="workspace-content"><header className="workspace-header"><div className="workspace-breadcrumb"><button type="button" className="navigation-toggle" aria-label={navigationOpen ? 'Đóng điều hướng' : 'Mở điều hướng'} aria-controls="workspace-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(value => !value)}><WorkspaceIcon name={navigationOpen ? 'close' : 'menu'} /></button><span>Không gian cá nhân</span><span aria-hidden="true">/</span><strong>{sectionTitle}</strong></div>
-    <div className="workspace-header-actions"><ThemeToggle /><span className="status-pill"><span className="status-dot" />{user ? user.verified ? 'Email đã xác thực' : 'Chờ xác thực email' : 'Chế độ đọc file'}</span></div></header>
+    <div className="workspace-header-actions">{user?.verified && <NotificationBell />}<ThemeToggle /><span className="status-pill"><span className="status-dot" />{user ? user.verified ? 'Email đã xác thực' : 'Chờ xác thực email' : 'Chế độ đọc file'}</span></div></header>
     <main id="main-content" className="workspace-main">{error && <FormNotice error>{error}</FormNotice>}<div className="route-content" key={location.pathname}><Outlet /></div></main></div>
     <ConfirmDialog open={confirmLogout} title="Đăng xuất khỏi tài khoản?" confirmLabel="Đăng xuất" appearance="signout"
       onClose={() => setConfirmLogout(false)} onConfirm={() => { setConfirmLogout(false); void logout() }}>
@@ -101,6 +102,7 @@ export function ApplicationRoutes({ local }: { local: boolean | null }) {
         <Route path="projects/:projectId/explorer" element={<Explorer />} />
         <Route path="projects/:projectId/what-if" element={<WhatIf />} />
         <Route path="projects/:projectId/scenarios/:scenarioId" element={<SavedScenario />} />
+        <Route path="invites/accept" element={<InviteAcceptPage />} />
       </Route>
       <Route path="account" element={<Profile />} />
     </Route></Route>

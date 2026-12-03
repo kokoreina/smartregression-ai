@@ -173,6 +173,8 @@ class GithubRepository:
         )
         if not isinstance(commits, list):
             raise ValueError("github_invalid_response")
+        from smartregression.core.collaboration import safe_github_avatar_url
+
         items = [
             dict(
                 sha=c["sha"],
@@ -181,6 +183,20 @@ class GithubRepository:
                     "date", ""
                 ),
                 parents=[p["sha"] for p in c.get("parents", [])],
+                author_name=(
+                    ((c["commit"].get("author") or {}).get("name") or "").strip()[:120] or None
+                ),
+                author_login=(((c.get("author") or {}).get("login") or "").strip()[:80] or None),
+                author_github_id=(
+                    (c.get("author") or {}).get("id")
+                    if isinstance((c.get("author") or {}).get("id"), int)
+                    and (c.get("author") or {}).get("id", 0) > 0
+                    else None
+                ),
+                author_avatar_url=safe_github_avatar_url((c.get("author") or {}).get("avatar_url")),
+                committer_login=(
+                    ((c.get("committer") or {}).get("login") or "").strip()[:80] or None
+                ),
             )
             for c in commits[:10]
         ]
@@ -196,7 +212,18 @@ class GithubRepository:
             "commits": [
                 {
                     "sha": c["sha"],
-                    "commit": {"message": c["message"], "author": {"date": c["date"]}},
+                    "commit": {
+                        "message": c["message"],
+                        "author": {"date": c["date"], "name": c["author_name"]},
+                    },
+                    "author": {
+                        "login": c["author_login"],
+                        "id": c["author_github_id"],
+                        "avatar_url": c["author_avatar_url"],
+                    }
+                    if c["author_login"] or c["author_github_id"]
+                    else None,
+                    "committer": {"login": c["committer_login"]} if c["committer_login"] else None,
                     "parents": [{"sha": p} for p in c["parents"]],
                 }
                 for c in items
@@ -222,6 +249,7 @@ class GithubRepository:
             message=item.get("message", "").split("\n")[0][:300],
             date=item.get("author", {}).get("date", ""),
             parents=[p["sha"] for p in item.get("parents", [])],
+            author_name=((item.get("author") or {}).get("name") or "").strip()[:120] or None,
         )
 
     def web_manifest(self, sha: str):
@@ -554,3 +582,57 @@ class GithubRepository:
             for p in sorted(old.keys() | new.keys())
             if p not in old or p not in new or old[p] != new[p]
         ]
+
+
+def lookup_github_user(
+    login: str, *, client: httpx.Client | None = None, token: str | None = None
+) -> tuple[str, int | None, str | None]:
+    """Resolve canonical GitHub login, numeric ID and avatar URL via api.github.com.
+
+    Raises ValueError('github_user_not_found') on HTTP 404. On network timeout or rate limit,
+    gracefully returns (login, None, None) so saving a profile link is not blocked offline.
+    """
+    from smartregression.core.collaboration import (
+        parse_github_profile_input,
+        safe_github_avatar_url,
+    )
+
+    canonical = parse_github_profile_input(login)
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "SmartRegression-AI",
+        "Accept-Encoding": "identity",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    owned = client is None
+    http = client or httpx.Client(trust_env=False, timeout=5.0, follow_redirects=False)
+    try:
+        resp = http.get(
+            f"https://api.github.com/users/{quote(canonical, safe='')}", headers=headers
+        )
+        if resp.status_code == 404:
+            raise ValueError("github_user_not_found")
+        if resp.status_code != 200:
+            return canonical, None, None
+        data = resp.json()
+        resolved_login = data.get("login")
+        resolved_id = data.get("id")
+        if (
+            not isinstance(resolved_login, str)
+            or not isinstance(resolved_id, int)
+            or resolved_id <= 0
+        ):
+            return canonical, None, None
+        return (
+            parse_github_profile_input(resolved_login),
+            resolved_id,
+            safe_github_avatar_url(data.get("avatar_url")),
+        )
+    except httpx.HTTPError:
+        return canonical, None, None
+    except ValueError:
+        raise
+    finally:
+        if owned:
+            http.close()

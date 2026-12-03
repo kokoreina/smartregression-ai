@@ -147,6 +147,13 @@ class ProjectService:
         with self.store.transaction() as tx:
             return tx.get(owner, identity)
 
+    def get_accessible(self, actor: str, identity: str) -> Project:
+        with self.store.transaction() as tx:
+            getter = getattr(tx, "get_accessible", None)
+            if getter is not None:
+                return getter(actor, identity)
+            return tx.get(actor, identity)
+
     def update(self, owner: str, identity: str, body: ProjectUpdate) -> Project:
         # Authenticate/authorize before remote I/O; never hold a DB lock while querying GitHub.
         if body.repository_url is not None:

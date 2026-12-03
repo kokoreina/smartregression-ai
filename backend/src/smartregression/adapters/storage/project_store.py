@@ -76,11 +76,35 @@ class BoundProjectStore:
     def get(self, owner, project, *, lock=False, include_deleted=False):
         row = (
             self.execute(
-                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked "
-                "FROM smartregression.web_projects p WHERE p.owner_id=:owner AND p.id=:id"
+                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked,"
+                "'owner' AS access_role, u.display_name AS owner_display_name "
+                "FROM smartregression.web_projects p "
+                "JOIN smartregression.web_users u ON u.id=p.owner_id "
+                "WHERE p.owner_id=:owner AND p.id=:id"
                 + ("" if include_deleted else " AND NOT p.deleted")
                 + (" FOR UPDATE OF p" if lock else ""),
                 owner=owner,
+                id=project,
+            )
+            .mappings()
+            .first()
+        )
+        return self.project(row)
+
+    def get_accessible(self, actor, project):
+        row = (
+            self.execute(
+                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked,"
+                "CASE WHEN p.owner_id=:actor THEN 'owner' ELSE 'member' END AS access_role,"
+                "u.display_name AS owner_display_name "
+                "FROM smartregression.web_projects p "
+                "JOIN smartregression.web_users u ON u.id=p.owner_id "
+                "LEFT JOIN smartregression.web_project_members m "
+                "ON m.project_id=p.id AND m.owner_id=p.owner_id "
+                "AND m.user_id=:actor AND m.status='active' "
+                "WHERE p.id=:id AND NOT p.deleted "
+                "AND (p.owner_id=:actor OR m.user_id IS NOT NULL)",
+                actor=actor,
                 id=project,
             )
             .mappings()
@@ -209,18 +233,39 @@ class BoundProjectStore:
         params = dict(owner=owner, search=search, archived=archived, limit=limit, deleted=deleted)
         clause = ""
         if cursor:
-            clause = " AND (created_at,id)<(:stamp,CAST(:cursor_id AS uuid))"
+            clause = " AND (p.created_at,p.id)<(:stamp,CAST(:cursor_id AS uuid))"
             params.update(stamp=cursor[0], cursor_id=cursor[1])
-        rows = self.execute(
-            "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked "
-            "FROM smartregression.web_projects p "
-            "WHERE owner_id=:owner AND deleted=:deleted AND (:deleted OR archived=:archived) "
-            "AND (strpos(lower(title),lower(:search))>0 OR "
-            "strpos(lower(repository_url),lower(:search))>0)"
-            + clause
-            + " ORDER BY created_at DESC,id DESC LIMIT :limit",
-            **params,
-        ).mappings()
+        if deleted:
+            rows = self.execute(
+                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked,"
+                "'owner' AS access_role, u.display_name AS owner_display_name "
+                "FROM smartregression.web_projects p "
+                "JOIN smartregression.web_users u ON u.id=p.owner_id "
+                "WHERE p.owner_id=:owner AND p.deleted=TRUE "
+                "AND (strpos(lower(p.title),lower(:search))>0 OR "
+                "strpos(lower(p.repository_url),lower(:search))>0)"
+                + clause
+                + " ORDER BY p.created_at DESC,p.id DESC LIMIT :limit",
+                **params,
+            ).mappings()
+        else:
+            rows = self.execute(
+                "SELECT p.*,(" + _REPOSITORY_LOCKED + ") AS repository_locked,"
+                "CASE WHEN p.owner_id=:owner THEN 'owner' ELSE 'member' END AS access_role,"
+                "u.display_name AS owner_display_name "
+                "FROM smartregression.web_projects p "
+                "JOIN smartregression.web_users u ON u.id=p.owner_id "
+                "LEFT JOIN smartregression.web_project_members m "
+                "ON m.project_id=p.id AND m.owner_id=p.owner_id "
+                "AND m.user_id=:owner AND m.status='active' "
+                "WHERE NOT p.deleted AND p.archived=:archived "
+                "AND (p.owner_id=:owner OR m.user_id IS NOT NULL) "
+                "AND (strpos(lower(p.title),lower(:search))>0 OR "
+                "strpos(lower(p.repository_url),lower(:search))>0)"
+                + clause
+                + " ORDER BY p.created_at DESC,p.id DESC LIMIT :limit",
+                **params,
+            ).mappings()
         return [self.project(row) for row in rows]
 
     def activity(self, owner, project, action, object_id):

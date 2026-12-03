@@ -64,7 +64,7 @@ def test_schema_matches_tables_and_upgrade_preserves_data(migrated):
     with owner.connect() as connection:
         assert (
             connection.scalar(sa.text("SELECT version_num FROM smartregression.alembic_version"))
-            == "20261202_25"
+            == "20261203_26"
         )
         assert set(sa.inspect(connection).get_table_names(schema="smartregression")) == {
             "repositories",
@@ -116,6 +116,10 @@ def test_schema_matches_tables_and_upgrade_preserves_data(migrated):
             "web_repo_watches",
             "web_change_notifications",
             "web_github_deliveries",
+            "web_project_members",
+            "web_project_invites",
+            "web_commit_notifications",
+            "web_commit_notification_reads",
         }
         context = MigrationContext.configure(
             connection,

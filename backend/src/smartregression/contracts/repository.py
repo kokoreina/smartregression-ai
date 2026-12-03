@@ -57,6 +57,11 @@ class RepositoryCommit(WebValue):
     message: str = Field(max_length=300)
     date: str = Field(max_length=40)
     parents: list[GitHubCommit] = Field(default_factory=list, max_length=32)
+    author_name: str | None = Field(default=None, max_length=120)
+    author_login: str | None = Field(default=None, max_length=80)
+    author_github_id: int | None = None
+    author_avatar_url: str | None = Field(default=None, max_length=300)
+    committer_login: str | None = Field(default=None, max_length=80)
 
 
 class RepositoryOverview(WebValue):

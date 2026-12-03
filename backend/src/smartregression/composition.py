@@ -24,6 +24,7 @@ def account_service(stack: ExitStack, *, required: bool = False):
     """Runtime-only wiring; no DB connection or credentials required for OpenAPI."""
     from smartregression.adapters.account_mail import GmailMailer
     from smartregression.adapters.auth_security import PasswordHasher, token_hash
+    from smartregression.adapters.github_repository import lookup_github_user
     from smartregression.adapters.storage.auth_store import PostgresAuthStore
     from smartregression.adapters.storage.config import load_database_settings
     from smartregression.adapters.storage.connection import database_engine
@@ -41,7 +42,17 @@ def account_service(stack: ExitStack, *, required: bool = False):
         env.get("SMARTREGRESSION_SMTP_PASSWORD", ""),
         settings.frontend_origin,
     )
-    return AuthService(PostgresAuthStore(engine), PasswordHasher(), mailer, token_hash), settings
+    github_token = env.get("SMARTREGRESSION_GITHUB_TOKEN") or None
+    return (
+        AuthService(
+            PostgresAuthStore(engine),
+            PasswordHasher(),
+            mailer,
+            token_hash,
+            github_lookup=lambda login: lookup_github_user(login, token=github_token),
+        ),
+        settings,
+    )
 
 
 def personal_project_service(auth):
@@ -67,7 +78,7 @@ def product_github_gate(auth):
     )
 
 
-def product_repository_sync_service(auth):
+def product_repository_sync_service(auth, *, on_new_commits=None):
     from smartregression.adapters.storage.repository_sync_store import PostgresRepositorySyncStore
     from smartregression.application.repository_sync import RepositorySyncService
     from smartregression.auth_config import web_environment
@@ -81,6 +92,78 @@ def product_repository_sync_service(auth):
         gate,
         token_configured=bool(env.get("SMARTREGRESSION_GITHUB_TOKEN")),
         enabled=env.get("SMARTREGRESSION_REPOSITORY_SYNC_ENABLED", "1") == "1",
+        on_new_commits=on_new_commits,
+    )
+
+
+def product_collaboration_service(auth, projects, repository_jobs=None, ai=None):
+    import asyncio
+    import json
+
+    from google.genai import types
+
+    from smartregression.adapters.github_repository import lookup_github_user
+    from smartregression.adapters.llm.gemini import _error_code
+    from smartregression.adapters.llm.structured import StructuredSession
+    from smartregression.adapters.storage.collaboration_store import PostgresCollaborationStore
+    from smartregression.ai_config import AiSettings
+    from smartregression.application.collaboration import CollaborationService
+    from smartregression.auth_config import web_environment
+
+    env = web_environment()
+    token = env.get("SMARTREGRESSION_GITHUB_TOKEN") or None
+    settings = AiSettings.load(env)
+
+    def summarize(system_prompt: str, user_prompt: str, schema: dict) -> dict:
+        provider = ai_provider()
+        body = {
+            "model": "models/" + provider.settings.model,
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "temperature": 0,
+                "maxOutputTokens": 1200,
+                "responseMimeType": "application/json",
+                "responseJsonSchema": schema,
+            },
+        }
+
+        async def _run():
+            options = types.HttpOptions(
+                api_version="v1beta",
+                timeout=60000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            )
+            session = None
+            try:
+                async with asyncio.timeout(70):
+                    session = StructuredSession(provider, options)
+                    async with asyncio.timeout(60):
+                        response = await session.generate(body)
+                    if response.finish_reason != "stop":
+                        raise ValueError("provider_invalid_output")
+                    return json.loads(response.text or "")
+            except Exception as error:
+                if isinstance(error, ValueError) and str(error) == "provider_invalid_output":
+                    raise
+                if isinstance(error, (ValueError, json.JSONDecodeError)):
+                    raise ValueError("provider_invalid_output") from None
+                raise ValueError(_error_code(error)) from None
+            finally:
+                if session is not None:
+                    await session.close()
+
+        return asyncio.run(_run())
+
+    return CollaborationService(
+        PostgresCollaborationStore(auth.store.engine),
+        github_lookup=lambda login: lookup_github_user(login, token=token),
+        repository_jobs=repository_jobs,
+        repository_sync=getattr(projects, "repository_sync", None),
+        projects=projects,
+        ai=ai,
+        ai_summarizer=summarize,
+        ai_settings=settings,
     )
 
 

@@ -133,7 +133,10 @@ def main():
                     "GRANT SELECT,INSERT,UPDATE,DELETE ON smartregression.web_assistant_threads,"
                     "smartregression.web_assistant_messages,smartregression.web_repo_watches,"
                     "smartregression.web_change_notifications,"
-                    "smartregression.web_github_deliveries "
+                    "smartregression.web_github_deliveries,"
+                    "smartregression.web_project_members,smartregression.web_project_invites,"
+                    "smartregression.web_commit_notifications,"
+                    "smartregression.web_commit_notification_reads "
                     "TO smartregression_web_runtime"
                 )
             )

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
-from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.api.project_dependencies import product_csrf, project_access, verified_owner
 from smartregression.application.auth import AuthFailure, User
 from smartregression.application.projects import ProjectService
 from smartregression.contracts.projects import (
@@ -16,8 +16,10 @@ from smartregression.contracts.projects import (
     ProjectUpdate,
     ProjectVersion,
 )
+from smartregression.core.collaboration import ProjectAccess
 
 Owner = Annotated[User, Depends(verified_owner)]
+Access = Annotated[ProjectAccess, Depends(project_access)]
 
 
 def service(request: Request) -> ProjectService:
@@ -51,7 +53,7 @@ def project_router() -> APIRouter:
 
     @router.get("/{project_id}", response_model=Project)
     def detail(project_id: UUID, user: Owner, projects: Service):
-        return projects.get(user.id, str(project_id))
+        return projects.get_accessible(user.id, str(project_id))
 
     @router.patch("/{project_id}", response_model=Project, dependencies=[Depends(product_csrf)])
     def update(project_id: UUID, body: ProjectUpdate, user: Owner, projects: Service):
@@ -83,24 +85,24 @@ def project_router() -> APIRouter:
     @router.get("/{project_id}/activity", response_model=ActivityPage)
     def activity(
         project_id: UUID,
-        user: Owner,
+        access: Access,
         projects: Service,
         cursor: str | None = Query(None, max_length=256),
         limit: int = Query(25, ge=1, le=100),
     ):
-        return projects.activity(user.id, str(project_id), cursor, limit)
+        return projects.activity(access.owner_id, str(project_id), cursor, limit)
 
     @router.get("/{project_id}/repository", response_model=RepositoryOverview)
-    def repository(project_id: UUID, user: Owner, projects: Service):
-        return projects.repository(user.id, str(project_id))
+    def repository(project_id: UUID, access: Access, projects: Service):
+        return projects.repository(access.owner_id, str(project_id))
 
     @router.get("/{project_id}/tree", response_model=RepositoryTree)
     def tree(
         project_id: UUID,
-        user: Owner,
+        access: Access,
         projects: Service,
         commit: str = Query(pattern="^[0-9a-f]{40}$"),
     ):
-        return projects.tree(user.id, str(project_id), commit)
+        return projects.tree(access.owner_id, str(project_id), commit)
 
     return router

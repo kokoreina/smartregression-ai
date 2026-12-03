@@ -60,6 +60,10 @@ def test_foundation_and_inventory_have_scoped_keys_and_foreign_keys():
             "web_repo_watches",
             "web_change_notifications",
             "web_github_deliveries",
+            "web_project_members",
+            "web_project_invites",
+            "web_commit_notifications",
+            "web_commit_notification_reads",
         )
     }
     runs = metadata.tables["smartregression.analysis_runs"]
@@ -88,8 +92,9 @@ def test_migration_chain_has_one_head_and_ordered_revisions():
     root = Path(__file__).resolve().parents[3]
     config = Config(str(root / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261202_25"]
+    assert script.get_heads() == ["20261203_26"]
     assert [(r.revision, r.down_revision) for r in script.walk_revisions()] == [
+        ("20261203_26", "20261202_25"),
         ("20261202_25", "20261201_24"),
         ("20261201_24", "20261201_23"),
         ("20261201_23", "20261201_22"),
