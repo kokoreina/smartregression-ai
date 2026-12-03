@@ -12,7 +12,7 @@ const failure = (cause: unknown) => cause instanceof Error ? cause.message : 'Ch
 
 export function DirectoryBrowser({ project, commit }: { project: string; commit: string }) {
   const [params, setParams] = useSearchParams(), path = params.get('scope') ?? ''
-  const [page, setPage] = useState<Page | null>(null)
+  const [page, setPage] = useState<{ key: string; value: Page } | null>(null)
   const cursor = Math.max(0, Number(params.get('directory_offset') ?? 0) || 0), search = params.get('directory_search') ?? ''
   function listing(value: string, offset = 0) {
     setParams(old => { const next = new URLSearchParams(old); if (value) next.set('directory_search', value); else next.delete('directory_search'); if (offset) next.set('directory_offset', String(offset)); else next.delete('directory_offset'); return next }, { replace: true })
@@ -23,14 +23,15 @@ export function DirectoryBrowser({ project, commit }: { project: string; commit:
   const [source, setSource] = useState<Source | null>(null), [fileError, setFileError] = useState('')
   const file = params.get('path') ?? ''
   const request = useRef(0)
+  const queryKey = `${project}:${commit}:${path}:${cursor}:${search}:${hidden}`
   useEffect(() => {
     if (view === 'diagram') return
     let live = true
     const loading = window.setTimeout(() => { if (live) { setBusy(true); setError('') } }, 0)
     const values = new URLSearchParams({ path, cursor: String(cursor), search, hidden: String(hidden) })
-    void productRequest<Page>(`/projects/${project}/diagrams/${commit}/directory?${values}`).then(value => { if (live) setPage(value) }).catch(cause => { if (live) setError(failure(cause)) }).finally(() => { if (live) setBusy(false) })
+    void productRequest<Page>(`/projects/${project}/diagrams/${commit}/directory?${values}`).then(value => { if (live) setPage({ key: queryKey, value }) }).catch(cause => { if (live) setError(failure(cause)) }).finally(() => { if (live) setBusy(false) })
     return () => { live = false; window.clearTimeout(loading) }
-  }, [project, commit, path, cursor, search, hidden, view])
+  }, [project, commit, path, cursor, search, hidden, view, queryKey])
   useEffect(() => {
     if (!file) return
     let live = true
@@ -53,7 +54,7 @@ export function DirectoryBrowser({ project, commit }: { project: string; commit:
     setParams(old => { const next = new URLSearchParams(old); next.set('path', name); return next }, { replace: true })
   }
   if (view === 'diagram') return <><button type="button" onClick={() => chooseView('cards')}>← Quay lại thư mục</button><DiagramModeView project={project} commit={commit} mode="structure" /></>
-  const current = page?.path === path ? page : null, crumbs = path ? path.split('/') : []
+  const current = page?.key === queryKey ? page.value : null, crumbs = path ? path.split('/') : []
   return <section className="directory-browser" aria-label="Cấu trúc dự án" aria-busy={busy}>
     <div className="directory-toolbar"><h2>Thư mục và file</h2><div><button className="directory-tree-toggle" type="button" aria-expanded={treeOpen} onClick={() => setTreeOpen(v => !v)}>Thư mục</button><label>Kiểu xem<select value={view} onChange={e => chooseView(e.target.value as typeof view)}><option value="cards">Thẻ</option><option value="list">Danh sách</option><option value="diagram">Sơ đồ nhánh</option></select></label></div></div>
     <nav className="directory-breadcrumb" aria-label="Đường dẫn thư mục"><button onClick={() => open('')}>Dự án</button>{crumbs.map((part, i) => <span key={i}> / <button onClick={() => open(crumbs.slice(0, i + 1).join('/'))}>{part}</button></span>)}</nav>

@@ -2298,6 +2298,25 @@ export interface components {
              */
             symbol?: string | null;
         };
+        /** ChangedSymbol */
+        ChangedSymbol: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "modified" | "deleted";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "function" | "class" | "method";
+            /** Line End */
+            line_end?: number | null;
+            /** Line Start */
+            line_start?: number | null;
+            /** Name */
+            name: string;
+        };
         /** ChatAnswer */
         ChatAnswer: {
             /** Changes */
@@ -2520,13 +2539,40 @@ export interface components {
         };
         /** CommitChange */
         CommitChange: {
+            /** Added Lines */
+            added_lines?: number | null;
             /**
              * Change
              * @enum {string}
              */
             change: "added" | "modified" | "deleted";
+            /** Changed Symbols */
+            changed_symbols?: components["schemas"]["ChangedSymbol"][];
+            /** Diff Excerpt */
+            diff_excerpt?: string[];
+            /**
+             * Diff Truncated
+             * @default false
+             */
+            diff_truncated?: boolean;
+            /** Direct Dependents */
+            direct_dependents?: string[];
+            /**
+             * Direct Impact Count
+             * @default 0
+             */
+            direct_impact_count?: number;
+            /** Indirect Dependents */
+            indirect_dependents?: string[];
+            /**
+             * Indirect Impact Count
+             * @default 0
+             */
+            indirect_impact_count?: number;
             /** Path */
             path: string;
+            /** Removed Lines */
+            removed_lines?: number | null;
         };
         /** CommitImpact */
         CommitImpact: {
@@ -2552,8 +2598,12 @@ export interface components {
              * @constant
              */
             schema_version?: "1.0.0";
+            /** Source Roots */
+            source_roots?: string[];
             /** Target */
             target: string;
+            /** Unresolved Clues */
+            unresolved_clues?: components["schemas"]["UnresolvedClue"][];
         };
         /** CommitPair */
         CommitPair: {
@@ -5659,6 +5709,19 @@ export interface components {
              * Format: password
              */
             token: string;
+        };
+        /** UnresolvedClue */
+        UnresolvedClue: {
+            /** Changed Path */
+            changed_path: string;
+            /** Line */
+            line?: number | null;
+            /** Reason */
+            reason: string;
+            /** Reference */
+            reference: string;
+            /** Referencing Path */
+            referencing_path: string;
         };
         /** UnresolvedRelation */
         UnresolvedRelation: {

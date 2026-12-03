@@ -46,7 +46,7 @@ class DiagramService:
                     VERSION,
                     PARSER_CONFIG,
                     "archify-fe63737a/2",
-                    "mono/1",
+                    "mono/2",
                 ],
                 sort_keys=True,
             ).encode()

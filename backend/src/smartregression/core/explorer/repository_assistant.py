@@ -12,7 +12,8 @@ from smartregression.contracts.snapshots import SourceRange
 from smartregression.core.explorer.assistance import evidence, reading_guide, search_features
 from smartregression.core.explorer.assistant_policy import safe_repository_text
 from smartregression.core.explorer.graph import impact
-from smartregression.core.explorer.product_help import normalized
+from smartregression.core.explorer.product_help import LIMITATIONS as HELP_LIMITATIONS
+from smartregression.core.explorer.product_help import normalized, topic_answer
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
 LIMITATIONS = [
@@ -122,6 +123,17 @@ def answer(graph, sources, question, history=(), change=None):
         for word in ["du an nay la gi", "repo nay la gi", "repository nay", "tong quan"]
     ):
         return overview(graph, sources)
+    if not re.search(r"[\w./-]+\.(?:py|js)\b", question) and (
+        guide_summary := topic_answer(question)
+    ):
+        return AssistantReply(
+            commit=graph.commit,
+            kind="no_evidence",
+            summary=guide_summary,
+            facts=[],
+            coverage=graph.coverage,
+            limitations=HELP_LIMITATIONS,
+        )
     if any(word in text for word in ["anh huong", "thay doi", "sua ", "impact", "change"]):
         mentioned = re.findall(r"[\w./-]+\.(?:py|js)\b", question)
         if not mentioned and history and any(term in text for term in ["file nay", "file do"]):

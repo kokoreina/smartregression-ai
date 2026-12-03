@@ -1462,6 +1462,62 @@
         "title": "ChangedComponent",
         "type": "object"
       },
+      "ChangedSymbol": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "function",
+              "class",
+              "method"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line End"
+          },
+          "line_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Start"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "change"
+        ],
+        "title": "ChangedSymbol",
+        "type": "object"
+      },
       "ChatAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -1991,6 +2047,17 @@
       "CommitChange": {
         "additionalProperties": false,
         "properties": {
+          "added_lines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added Lines"
+          },
           "change": {
             "enum": [
               "added",
@@ -2000,9 +2067,67 @@
             "title": "Change",
             "type": "string"
           },
+          "changed_symbols": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedSymbol"
+            },
+            "maxItems": 40,
+            "title": "Changed Symbols",
+            "type": "array"
+          },
+          "diff_excerpt": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 80,
+            "title": "Diff Excerpt",
+            "type": "array"
+          },
+          "diff_truncated": {
+            "default": false,
+            "title": "Diff Truncated",
+            "type": "boolean"
+          },
+          "direct_dependents": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Direct Dependents",
+            "type": "array"
+          },
+          "direct_impact_count": {
+            "default": 0,
+            "title": "Direct Impact Count",
+            "type": "integer"
+          },
+          "indirect_dependents": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Indirect Dependents",
+            "type": "array"
+          },
+          "indirect_impact_count": {
+            "default": 0,
+            "title": "Indirect Impact Count",
+            "type": "integer"
+          },
           "path": {
             "title": "Path",
             "type": "string"
+          },
+          "removed_lines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed Lines"
           }
         },
         "required": [
@@ -2072,10 +2197,26 @@
             "title": "Schema Version",
             "type": "string"
           },
+          "source_roots": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "Source Roots",
+            "type": "array"
+          },
           "target": {
             "pattern": "^[0-9a-f]{40}$",
             "title": "Target",
             "type": "string"
+          },
+          "unresolved_clues": {
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedClue"
+            },
+            "maxItems": 80,
+            "title": "Unresolved Clues",
+            "type": "array"
           }
         },
         "required": [
@@ -10001,6 +10142,46 @@
           "token"
         ],
         "title": "TokenInput",
+        "type": "object"
+      },
+      "UnresolvedClue": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_path": {
+            "title": "Changed Path",
+            "type": "string"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "referencing_path": {
+            "title": "Referencing Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changed_path",
+          "referencing_path",
+          "reference",
+          "reason"
+        ],
+        "title": "UnresolvedClue",
         "type": "object"
       },
       "UnresolvedRelation": {

@@ -1,35 +1,35 @@
 :root {
-  --primary:#2563eb; --primary-hover:#1d4ed8; --primary-foreground:#fff;
+  --primary:#0f766e; --primary-hover:#0d5d57; --primary-foreground:#fff;
   --background:#f8fafc; --surface:#fff; --foreground:#0f172a; --muted:#475569;
-  --subtle-surface:#f1f5f9; --selected-surface:#eff6ff; --surface-hover:#f1f5f9;
-  --border:#e2e8f0; --border-strong:#cbd5e1; --accent-border:#bfdbfe; --drop-border:#60a5fa;
-  --auth-story-surface:#eff6ff; --focus:#2563eb; --chart-fill:#2563eb;
-  --sidebar-surface:#0f172a; --sidebar-text:#475569; --sidebar-muted:#64748b; --graph-node:#fff;
+  --subtle-surface:#f1f5f9; --selected-surface:#f0fdfa; --surface-hover:#f1f5f9;
+  --border:#e2e8f0; --border-strong:#cbd5e1; --accent-border:#99f6e4; --drop-border:#14b8a6;
+  --auth-story-surface:#f0fdfa; --focus:#0f766e; --chart-fill:#0f766e;
+  --sidebar-surface:#090d16; --sidebar-text:#475569; --sidebar-muted:#64748b; --graph-node:#fff;
   font-size:16px; font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
 }
 :root[data-theme='dark'] {
-  --primary:#93c5fd; --primary-hover:#bfdbfe; --primary-foreground:#0f172a;
-  --background:#0b1220; --surface:#111827; --surface-overlay:#1e293b; --foreground:#f8fafc;
-  --muted:#b6c2d3; --subtle-surface:#0f172a; --selected-surface:#172c4c;
-  --surface-hover:#1e293b; --border:#263449; --border-strong:#475569;
-  --accent-border:#3b5990; --drop-border:#60a5fa; --auth-story-surface:#0f1c32;
-  --focus:#93c5fd; --chart-fill:#93c5fd; --sidebar-surface:#080f1e; --sidebar-text:#cbd5e1; --graph-node:#1e293b;
+  --primary:#34d399; --primary-hover:#6ee7b7; --primary-foreground:#0f172a;
+  --background:#090d16; --surface:#111827; --surface-overlay:#1e293b; --foreground:#f8fafc;
+  --muted:#b6c2d3; --subtle-surface:#0f172a; --selected-surface:#0f2e2b;
+  --surface-hover:#1e293b; --border:#243244; --border-strong:#475569;
+  --accent-border:#1f5c53; --drop-border:#2dd4bf; --auth-story-surface:#0b1726;
+  --focus:#34d399; --chart-fill:#34d399; --sidebar-surface:#070a12; --sidebar-text:#cbd5e1; --graph-node:#1e293b;
 }
 .workspace-sidebar {
   --foreground:#e2e8f0; --muted:#cbd5e1; --sidebar-text:#cbd5e1; --sidebar-muted:#94a3b8;
-  --primary:#93c5fd; --selected-surface:#1e3a5f; --surface-hover:#1e293b;
-  --surface:#152238; --border-strong:#475569; --primary-foreground:#0f172a;
-  background:var(--sidebar-surface); border-right:0;
+  --primary:#2dd4bf; --selected-surface:#102a2e; --surface-hover:#162032;
+  --surface:#111b2c; --border-strong:#334155; --primary-foreground:#0f172a;
+  background:var(--sidebar-surface); border-right:1px solid #162032;
 }
-.workspace-sidebar nav a { color:#cbd5e1; min-height:48px; font-size:14px; border-radius:10px; padding:12px; }
-.workspace-sidebar nav a.active { color:#fff; background:#1e3a5f; box-shadow:inset 3px 0 #60a5fa; }
+.workspace-sidebar nav a { color:#cbd5e1; min-height:46px; font-size:14px; border-radius:10px; padding:11px 12px; }
+.workspace-sidebar nav a.active { color:#fff; background:#102a2e; box-shadow:inset 3px 0 #2dd4bf; }
 .workspace-sidebar .brand span { font-size:15px; color:#f8fafc; }.workspace-sidebar .brand small { font-size:12px; }
-.workspace-sidebar .brand-mark { color:#bfdbfe; background:#1e3a5f; border-color:#3b5990; width:36px; height:36px; }
+.workspace-sidebar .brand-mark { color:#5eead4; background:#102a2e; border-color:#1f5c53; width:36px; height:36px; }
 .workspace-sidebar .sidebar-person strong { color:#f8fafc; font-size:13px; }.workspace-sidebar .sidebar-person small { color:#94a3b8; font-size:12px; }
-.workspace-sidebar .sidebar-footer button { color:#e2e8f0; background:#152238; border-color:#475569; width:100%; }
-.workspace-sidebar .avatar { color:#dbeafe; background:#1e3a5f; }
+.workspace-sidebar .sidebar-footer button { color:#e2e8f0; background:#111b2c; border-color:#334155; width:100%; }
+.workspace-sidebar .avatar { color:#ccfbf1; background:#102a2e; }
 .workspace-content { margin:0; border:0; border-radius:0; min-height:100dvh; }
-.workspace-header { border-bottom:1px solid var(--border); min-height:72px; padding:16px 32px; background:var(--surface); }
+.workspace-header { border-bottom:1px solid var(--border); min-height:64px; padding:12px 32px; background:var(--surface); }
 .workspace-header .theme-toggle { color:var(--foreground); }.workspace-breadcrumb { font-size:14px; }
 main.workspace-main { max-width:1680px; margin:0 auto; padding:32px 36px 64px; }
 .workspace-main h1 { font-size:30px; line-height:1.25; font-weight:650; letter-spacing:-.03em; }
@@ -37,7 +37,7 @@ main.workspace-main { max-width:1680px; margin:0 auto; padding:32px 36px 64px; }
 .workspace-main p { font-size:16px; line-height:1.65; }.workspace-main .field-hint,.workspace-main .sr-subtle,.workspace-main .repo-legend { font-size:14px; }
 .workspace-main .repository-url,.workspace-main .page-title-row p { font-size:14px; }
 .project-header-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-.workspace-main button,.workspace-main input:not([type=checkbox]):not([type=radio]),.workspace-main textarea,.workspace-main select,.auth-layout button,.auth-layout input { min-height:44px; font-size:14px; }
+.workspace-main button,.workspace-main input:not([type=checkbox]):not([type=radio]),.workspace-main textarea,.workspace-main select,.auth-layout button:not(.theme-toggle),.auth-layout input { min-height:44px; font-size:14px; }
 .workspace-main button,.secondary-action,.workspace-main a.primary-button { border-radius:9px; }
 .workspace-main .project-sections { gap:22px; margin:24px 0; }.workspace-main .project-sections button { border-radius:0; font-size:14px; padding:12px 0; }
 .workspace-main .auth-card { border-radius:14px; padding:24px; }.workspace-main .project-card h2 { font-size:22px; }.workspace-main .project-card > p { font-size:14px; }
@@ -45,12 +45,11 @@ main.workspace-main { max-width:1680px; margin:0 auto; padding:32px 36px 64px; }
 .workspace-main .form-notice { font-size:14px; padding:16px 20px; border-radius:10px; line-height:1.6; }
 .workspace-main .eyebrow,.workspace-main small,.auth-layout .field-hint { font-size:12px; }
 .workspace-main :is(a,button,summary,input,select,textarea):focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
-.chatbot-launcher { background:var(--primary); border-color:var(--primary); color:var(--primary-foreground); font-size:14px; box-shadow:0 8px 28px rgb(37 99 235 / 20%); }
-.chatbot-root { --primary:#2563eb; --focus:#2563eb; }.chatbot-header { background:var(--surface); }.chatbot-header strong { font-size:16px; }.chatbot-root button { min-height:44px; }.chatbot-body p { font-size:14px; }
+.chatbot-header { background:var(--surface); }.chatbot-header strong { font-size:16px; }.chatbot-root button:not(.chatbot-launcher) { min-height:40px; }.chatbot-body p { font-size:14px; }
 .auth-layout .auth-main h1 { font-size:30px; }.auth-layout label,.auth-layout p { font-size:14px; }.auth-story { background:var(--auth-story-surface); }
 .repository-experience .repo-semantic-grid p { font-size:14px; }.repository-experience .sr-diagram-card .sr-branch-toggle { min-height:28px; }.repository-experience .sr-diagram-filters { font-size:14px; }
 .repository-experience .react-flow__controls-button { min-height:40px; padding:10px; }
 .workspace-main .repo-impact-path,.workspace-main .repo-evidence small { font-size:12px; }
 @media(max-width:768px) { main.workspace-main { padding:24px 16px 48px; }.workspace-header { padding:12px 16px; min-height:60px; }.workspace-main h1 { font-size:26px; }.workspace-main .project-heading { align-items:flex-start; flex-direction:column; }.workspace-main .project-sections { gap:18px; }.workspace-main .project-sections button { font-size:14px; }.workspace-sidebar { background:var(--sidebar-surface); }.workspace-main .page-title-row { flex-wrap:wrap; }.workspace-main .dialog-actions { flex-wrap:wrap; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation:none!important; transition:none!important; } }
-@media print { :root[data-theme] { --background:#fff; --surface:#fff; --surface-overlay:#fff; --foreground:#0f172a; --muted:#475569; --subtle-surface:#f8fafc; --graph-node:#fff; --primary:#2563eb; --primary-foreground:#fff; color-scheme:light!important; } }
+@media print { :root[data-theme] { --background:#fff; --surface:#fff; --surface-overlay:#fff; --foreground:#0f172a; --muted:#475569; --subtle-surface:#f8fafc; --graph-node:#fff; --primary:#0f766e; --primary-foreground:#fff; color-scheme:light!important; } }

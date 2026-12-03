@@ -45,3 +45,41 @@ def test_geometry_cannot_drop_nodes_or_cross_snapshot_evidence():
     doc = structure_document(tree(), DiagramQuery())
     with pytest.raises(ValueError, match="identity"):
         apply_geometry(doc, {"ok": True, "nodes": [], "edges": []})
+
+
+def test_horizontal_structure_tree_wraps_large_leaf_runs_and_centers_root_without_overlap():
+    from smartregression.contracts.repository import RepositoryTree
+
+    entries = [
+        {"path": ".agents", "kind": "directory"},
+        {"path": ".agents/skills", "kind": "directory"},
+        *[{"path": f".agents/skills/skill-{i:02d}", "kind": "directory"} for i in range(12)],
+        *[{"path": f"module_{i:02d}.py", "kind": "file", "size": 10} for i in range(20)],
+    ]
+    repo_tree = RepositoryTree(
+        repository_url="https://github.com/example/repo",
+        commit=SHA,
+        tree_sha="b" * 40,
+        entries=entries,
+    )
+    query = DiagramQuery(
+        mode="structure", orientation="right", expanded=[".agents", ".agents/skills"]
+    )
+    doc = structure_document(repo_tree, query)
+    result = ArchifyLayout()(doc, query)
+    assert result.layout_engine == "archify"
+    root = next(n for n in result.nodes if n.parent is None)
+    others = [n for n in result.nodes if n.parent is not None]
+    assert all(root.x + root.width < n.x for n in others)
+    min_y = min(n.y for n in others)
+    max_y = max(n.y + n.height for n in others)
+    assert min_y < root.y < max_y
+    assert max_y - min_y < 1100
+    for index, a in enumerate(result.nodes):
+        for b in result.nodes[index + 1 :]:
+            assert (
+                a.x + a.width <= b.x
+                or b.x + b.width <= a.x
+                or a.y + a.height <= b.y
+                or b.y + b.height <= a.y
+            )

@@ -124,7 +124,7 @@ test('native browser 200 percent zoom keeps diagram list and navigation usable',
     await page.waitForFunction(() => typeof globalThis.chrome.settingsPrivate?.setDefaultZoom === 'function', null, { timeout: 10000 })
     await page.evaluate(() => { globalThis.chrome.settingsPrivate.setDefaultZoom(2); return true })
     await fixture(page)
-    await page.goto('http://127.0.0.1:5173' + url)
+    await page.goto(`http://127.0.0.1:${process.env.SMARTREGRESSION_TEST_PORT ?? '5173'}` + url)
     await expect(page.locator('.repo-semantic')).toBeVisible()
     const metrics = await page.evaluate(() => ({ outer: outerWidth, inner: innerWidth, dpr: devicePixelRatio, overflow: document.documentElement.scrollWidth > innerWidth + 1 }))
     await fs.writeFile(new URL('../../var/ux-upgrade/browser/zoom-metrics.json', import.meta.url), JSON.stringify(metrics))
@@ -192,6 +192,71 @@ test('wrong-commit result is rejected and changing selection hides old result', 
   await expect(page.locator('.repo-change-list')).toHaveCount(0)
   await page.getByLabel('10 phiên bản gần nhất').selectOption('1'.repeat(40))
   await expect(page.locator('.repo-impact-stats')).toHaveCount(0)
+})
+
+test('change impact displays diff, AST changed symbols, filters, honest empty state and unresolved clues', async ({ page }) => {
+  const richImpact = structuredClone(fixtures.impact)
+  richImpact.source_roots = ['backend/src']
+  richImpact.changes = [
+    {
+      path: 'backend/src/pkg/retention.py',
+      change: 'modified',
+      added_lines: 3,
+      removed_lines: 1,
+      changed_symbols: [{ name: 'prune_expired', kind: 'function', change: 'modified', line_start: 10, line_end: 18 }],
+      diff_excerpt: ['@@ -10,2 +10,4 @@', '-def prune_expired():', '+def prune_expired(days=30):', '+    return days'],
+      diff_truncated: false,
+      direct_dependents: ['backend/tests/test_retention.py'],
+      indirect_dependents: [],
+      direct_impact_count: 1,
+      indirect_impact_count: 0,
+    },
+    {
+      path: 'docs/notes.md',
+      change: 'added',
+      added_lines: 2,
+      removed_lines: 0,
+      changed_symbols: [],
+      diff_excerpt: ['@@ -0,0 +1,2 @@', '+# Notes', '+Updated'],
+      diff_truncated: false,
+      direct_dependents: [],
+      indirect_dependents: [],
+      direct_impact_count: 0,
+      indirect_impact_count: 0,
+    },
+  ]
+  richImpact.impact.changed = ['backend/src/pkg/retention.py', 'docs/notes.md']
+  richImpact.impact.direct = ['backend/tests/test_retention.py']
+  richImpact.impact.indirect = []
+  richImpact.impact.paths = {
+    'backend/src/pkg/retention.py': ['backend/src/pkg/retention.py'],
+    'backend/tests/test_retention.py': ['backend/src/pkg/retention.py', 'backend/tests/test_retention.py'],
+  }
+  richImpact.impact.coverage.unsupported_files = ['docs/notes.md']
+  richImpact.unresolved_clues = [
+    {
+      changed_path: 'backend/src/pkg/retention.py',
+      referencing_path: 'scripts/legacy_runner.py',
+      line: 14,
+      reference: 'pkg.retention',
+      reason: 'dynamic_or_unresolved',
+    },
+  ]
+  await fixture(page)
+  await page.route('**/api/v1/**/impact', route => route.fulfill({ json: richImpact, status: 200 }))
+  await page.goto(url + '?mode=dependencies&commit=' + sha)
+  await page.getByRole('button', { name: 'Xem thay đổi và ảnh hưởng', exact: true }).click()
+  await expect(page.locator('.repo-pair')).toContainText('Gốc mã nguồn: backend/src')
+  await page.locator('.repo-change-list').getByRole('button', { name: /retention\.py/ }).click()
+  await expect(page.locator('.repo-symbol-chips')).toContainText('prune_expired')
+  await expect(page.locator('.repo-diff-lines')).toContainText('def prune_expired(days=30):')
+  await expect(page.locator('.repo-impact-columns')).toContainText('backend/tests/test_retention.py')
+  await expect(page.locator('.repo-clue-box')).toContainText('scripts/legacy_runner.py:14')
+  await page.getByRole('button', { name: '0 liên kết', exact: true }).click()
+  await expect(page.locator('.repo-change-list')).toContainText('docs/notes.md')
+  await expect(page.locator('.repo-change-list')).not.toContainText('retention.py')
+  await page.locator('.repo-change-list').getByRole('button', { name: /docs\/notes\.md/ }).click()
+  await expect(page.locator('.repo-impact-columns')).toContainText('ngoài phạm vi phân tích đồ thị AST')
 })
 
 test('first architecture shows persisted progress and never automatically invokes AI', async ({ page }) => {

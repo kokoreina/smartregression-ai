@@ -191,6 +191,8 @@ function ChangePanel({ project, commit, commits, archived }: { project: string; 
   const [params, setParams] = useSearchParams()
   const [base, setBase] = useState(params.get('base') ?? ''), [advanced, setAdvanced] = useState(params.has('base'))
   const [job, setJob] = useState<Job | null>(null), [result, setResult] = useState<Impact | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [selected, setSelected] = useState('')
+  const [fileQuery, setFileQuery] = useState(''), [fileFilter, setFileFilter] = useState<'all' | 'impacted' | 'unlinked' | 'test'>('all')
+  const [fileSource, setFileSource] = useState<{ key: string; value: Source } | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('')
   const flight = useRef(false)
   const acceptedJob = useRef('')
   const live = useRef(true), inputRevision = useRef(0)
@@ -223,14 +225,112 @@ function ChangePanel({ project, commit, commits, archived }: { project: string; 
     } catch (cause) { if (acceptedJob.current === value.id) setError(explain(cause)) }
   }
   const selectedChange = result?.changes.find(item => item.path === selected)
-  const relatedProof = result?.evidence.filter(p => !selected || p.path === selected || result.impact.paths[selected]?.includes(p.path)) ?? []
-  return <div className="repo-changes"><div className="repo-section-intro"><div><p className="repo-eyebrow">KIỂM TRA THAY ĐỔI</p><h2>Thay đổi & ảnh hưởng</h2><p>Chọn một commit để biết file nào đã đổi và những phần nào có thể cần kiểm tra lại.</p></div></div><section className="repo-comparison"><p>So với phiên bản ngay trước commit này. Commit gộp nhánh mặc định dùng phiên bản cha thứ nhất.</p><details open={advanced} onToggle={e => { if (e.currentTarget.open !== advanced) { const open = e.currentTarget.open; inputRevision.current += 1; acceptedJob.current = ''; setAdvanced(open); setJob(null); setResult(null); if (!open) setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); next.delete('base'); return next }, { replace: true }) } }}><summary>Chọn mốc so sánh khác</summary><CommitPicker label="Phiên bản trước" value={base} commits={commits} disabled={busy} onChange={value => { inputRevision.current += 1; acceptedJob.current = ''; setBase(value); setResult(null); setJob(null); setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); return next }, { replace: true }) }} /></details><button type="button" className="primary-button" disabled={!commit || busy || archived || (advanced && (!base || base === commit))} onClick={() => void submit()}>{busy ? 'Đang tiếp nhận…' : 'Xem thay đổi và ảnh hưởng'}</button></section>
+  const fileCommit = selectedChange?.change === 'deleted' && result?.base ? result.base : result?.target ?? commit
+  const sourceKey = `${fileCommit}:${selected}`
+  async function loadSelectedFile() {
+    if (!selected || !result || sourceBusy) return
+    if (fileSource?.key === sourceKey) { setFileSource(null); return }
+    setSourceBusy(true); setSourceError('')
+    try {
+      const value = await productRequest<Source>(`/projects/${project}/snapshots/${fileCommit}/source?path=${encodeURIComponent(selected)}&start=1&end=100`)
+      if (value.commit === fileCommit && value.path === selected) setFileSource({ key: sourceKey, value })
+    } catch (cause) { setSourceError(explain(cause)) }
+    finally { setSourceBusy(false) }
+  }
+  const itemImpactCount = (item: Impact['changes'][number]) => {
+    if ((item.direct_impact_count ?? 0) + (item.indirect_impact_count ?? 0) > 0) return { direct: item.direct_impact_count ?? 0, indirect: item.indirect_impact_count ?? 0 }
+    if (!result) return { direct: 0, indirect: 0 }
+    return {
+      direct: result.impact.direct.filter(path => result.impact.paths[path]?.[0] === item.path).length,
+      indirect: result.impact.indirect.filter(path => result.impact.paths[path]?.[0] === item.path).length,
+    }
+  }
+  const isTestPath = (path: string) => /(?:^|\/)(?:tests?|__tests__)\/|(?:^|\/)test_[^/]+|\.(?:spec|test)\.[^/]+$/i.test(path)
+  const filteredChanges = (result?.changes ?? []).filter(item => {
+    if (fileQuery.trim() && !item.path.toLowerCase().includes(fileQuery.trim().toLowerCase())) return false
+    const counts = itemImpactCount(item)
+    if (fileFilter === 'impacted') return counts.direct + counts.indirect > 0
+    if (fileFilter === 'unlinked') return counts.direct + counts.indirect === 0
+    if (fileFilter === 'test') return isTestPath(item.path)
+    return true
+  })
+  const impactedFileCount = (result?.changes ?? []).filter(item => { const c = itemImpactCount(item); return c.direct + c.indirect > 0 }).length
+  const fallbackImpact = (kind: 'direct' | 'indirect') =>
+    (result?.impact[kind] ?? []).filter(path => !selected || result?.impact.paths[path]?.[0] === selected || path === selected)
+  const directItems = selectedChange?.direct_dependents?.length ? selectedChange.direct_dependents : fallbackImpact('direct')
+  const indirectItems = selectedChange?.indirect_dependents?.length ? selectedChange.indirect_dependents : fallbackImpact('indirect')
+  const selectedUnsupported = !!selected && (
+    (result?.impact.coverage.unsupported_files ?? []).includes(selected) || !/\.(?:py|js)$/i.test(selected)
+  )
+  const fileClues = (result?.unresolved_clues ?? []).filter(clue => !selected || clue.changed_path === selected)
+  const matchedRoot = result?.source_roots?.find(r => selected === r || selected.startsWith(`${r}/`))
+  const relatedProof = result?.evidence.filter(p => !selected || p.path === selected || directItems.includes(p.path) || result.impact.paths[selected]?.includes(p.path)) ?? []
+  const symbolActionLabel: Record<string, string> = { added: 'Thêm mới', modified: 'Sửa', deleted: 'Xóa' }
+  return <div className="repo-changes"><div className="repo-section-intro"><div><p className="repo-eyebrow">KIỂM TRA THAY ĐỔI</p><h2>Thay đổi & ảnh hưởng</h2><p>Chọn một commit để biết file nào đã đổi, nội dung thay đổi bên trong và những phần nào có thể cần kiểm tra lại.</p></div></div><section className="repo-comparison"><p>So với phiên bản ngay trước commit này. Commit gộp nhánh mặc định dùng phiên bản cha thứ nhất.</p><details open={advanced} onToggle={e => { if (e.currentTarget.open !== advanced) { const open = e.currentTarget.open; inputRevision.current += 1; acceptedJob.current = ''; setAdvanced(open); setJob(null); setResult(null); if (!open) setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); next.delete('base'); return next }, { replace: true }) } }}><summary>Chọn mốc so sánh khác</summary><CommitPicker label="Phiên bản trước" value={base} commits={commits} disabled={busy} onChange={value => { inputRevision.current += 1; acceptedJob.current = ''; setBase(value); setResult(null); setJob(null); setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); return next }, { replace: true }) }} /></details><button type="button" className="primary-button" disabled={!commit || busy || archived || (advanced && (!base || base === commit))} onClick={() => void submit()}>{busy ? 'Đang tiếp nhận…' : 'Xem thay đổi và ảnh hưởng'}</button></section>
     {error && <FormNotice error>{error}</FormNotice>}{job && <JobProgress key={job.id} project={project} value={job} onFinish={value => void complete(value)} />}
-    {result && <><p className="repo-pair">{result.base ? result.base.slice(0, 10) : 'Trước commit đầu tiên'} → {result.target.slice(0, 10)}{result.merge_commit && result.first_parent ? ' · So với cha thứ nhất của commit gộp nhánh' : ''}</p><div className="repo-impact-stats"><div><strong>{result.changes.length}</strong><span>file thay đổi</span></div><div><strong>{result.impact.direct.length}</strong><span>có thể ảnh hưởng trực tiếp</span></div><div><strong>{result.impact.indirect.length}</strong><span>có thể ảnh hưởng qua nhiều bước</span></div></div>
+    {result && <><p className="repo-pair">{result.base ? result.base.slice(0, 10) : 'Trước commit đầu tiên'} → {result.target.slice(0, 10)}{result.merge_commit && result.first_parent ? ' · So với cha thứ nhất của commit gộp nhánh' : ''}{result.source_roots?.length ? ` · Gốc mã nguồn: ${result.source_roots.join(', ')}` : ''}</p><div className="repo-impact-stats"><div><strong>{result.changes.length}</strong><span>file thay đổi</span></div><div><strong>{result.impact.direct.length}</strong><span>có thể ảnh hưởng trực tiếp</span></div><div><strong>{result.impact.indirect.length}</strong><span>có thể ảnh hưởng qua nhiều bước</span></div></div>
       {result.impact.coverage.status === 'partial' && <FormNotice>Chưa đủ dữ liệu để kết luận toàn bộ ảnh hưởng. Xem phạm vi đã phân tích ở dưới.</FormNotice>}
-      <div className="repo-change-grid"><section><h3>File đã thay đổi</h3><ul className="repo-change-list">{result.changes.map(item => <li key={item.path}><button type="button" aria-pressed={selected === item.path} onClick={() => setSelected(item.path)}><span className={`repo-change-badge ${item.change}`}>{({ added: 'Thêm', modified: 'Sửa', deleted: 'Xóa' })[item.change]}</span><code>{item.path}</code></button></li>)}</ul></section><section><h3>{selected || 'Chọn file để đọc ảnh hưởng'}</h3>{selectedChange && <p>{({ added: 'File mới được thêm vào dự án.', modified: 'Nội dung file đã thay đổi.', deleted: 'File đã bị xóa. Bằng chứng liên quan được đọc từ phiên bản trước.' })[selectedChange.change]}</p>}
-        <p>Các file bên dưới có quan hệ sử dụng với phần đã đổi. Đây là gợi ý kiểm tra, chưa phải lỗi đã xác nhận.</p>{(['direct', 'indirect'] as const).map(kind => <div key={kind}><h4>{kind === 'direct' ? 'Ảnh hưởng trực tiếp' : 'Ảnh hưởng qua nhiều bước'}</h4><ul>{result.impact[kind].filter(path => !selected || result.impact.paths[path]?.[0] === selected || path === selected).map(path => <li key={path}><button type="button" onClick={() => setSelected(path)}>{path}</button><p className="repo-impact-path">{result.impact.paths[path]?.join(' → ')}</p></li>)}</ul></div>)}
-        <details><summary>Bằng chứng liên quan</summary>{relatedProof.slice(0, 20).map(proof => <ReadEvidence key={proof.id} project={project} evidence={proof} />)}</details></section></div><ImpactDiagram value={result} selected={selected} onSelect={setSelected} />
+      <div className="repo-change-grid">
+        <section className="repo-change-sidebar">
+          <div className="repo-change-sidebar-head"><h3>File đã thay đổi</h3><span className="repo-count-chip">{filteredChanges.length}/{result.changes.length}</span></div>
+          <input type="search" className="repo-change-search" aria-label="Tìm trong danh sách file thay đổi" placeholder="Tìm theo tên file hoặc thư mục…" value={fileQuery} onChange={e => setFileQuery(e.target.value)} />
+          <div className="repo-change-filters" role="group" aria-label="Lọc file đã thay đổi">
+            {([['all', 'Tất cả'], ['impacted', `Có ảnh hưởng (${impactedFileCount})`], ['unlinked', '0 liên kết'], ['test', 'Test']] as const).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={fileFilter === key} onClick={() => setFileFilter(key)}>{label}</button>
+            ))}
+          </div>
+          <ul className="repo-change-list">{filteredChanges.length === 0 ? <li className="repo-empty-row">Không có file nào khớp bộ lọc hiện tại.</li> : filteredChanges.map(item => {
+            const counts = itemImpactCount(item)
+            const hasImpact = counts.direct + counts.indirect > 0
+            return <li key={item.path}><button type="button" aria-pressed={selected === item.path} onClick={() => { setSelected(item.path); setSourceError('') }}>
+              <span className="repo-change-row-top"><span className={`repo-change-badge ${item.change}`}>{({ added: 'Thêm', modified: 'Sửa', deleted: 'Xóa' })[item.change]}</span><code>{item.path}</code></span>
+              <span className="repo-change-row-meta"><span className={hasImpact ? 'is-impacted' : ''}>{hasImpact ? `${counts.direct} trực tiếp${counts.indirect ? ` · ${counts.indirect} gián tiếp` : ''}` : '0 liên kết tĩnh'}</span>{item.added_lines != null && item.removed_lines != null && <span className="repo-line-delta">+{item.added_lines} −{item.removed_lines}</span>}</span>
+            </button></li>
+          })}</ul>
+        </section>
+        <section className="repo-change-detail">
+          <div className="repo-change-detail-head">
+            <h3>{selected || 'Chọn file để đọc nội dung thay đổi & ảnh hưởng'}</h3>
+            {selected && <div className="repo-change-detail-bar">
+              <div className="repo-change-detail-badges">
+                {selectedChange && <span className={`repo-change-badge ${selectedChange.change}`}>{({ added: 'Thêm mới', modified: 'Đã sửa', deleted: 'Đã xóa' })[selectedChange.change]}</span>}
+                {selectedChange?.added_lines != null && selectedChange?.removed_lines != null && <span className="repo-count-chip">+{selectedChange.added_lines} / −{selectedChange.removed_lines} dòng</span>}
+                {matchedRoot && <span className="repo-root-chip">Đã nhận diện gốc {matchedRoot}/</span>}
+              </div>
+              <div className="repo-change-detail-actions">
+                <button type="button" disabled={sourceBusy} onClick={() => void loadSelectedFile()}>{sourceBusy ? 'Đang đọc…' : fileSource?.key === sourceKey ? 'Ẩn nội dung file' : 'Xem toàn bộ file'}</button>
+                {selectedChange?.change !== 'deleted' && <Link className="primary-button" to={`/app/projects/${project}/what-if?commit=${result.target}&path=${encodeURIComponent(selected)}`}>Thử What-if →</Link>}
+              </div>
+            </div>}
+          </div>
+          {sourceError && <FormNotice error>{sourceError}</FormNotice>}
+          {fileSource?.key === sourceKey && <pre className="repo-file-source-preview" tabIndex={0} aria-label={`Nội dung ${selected}`}><code>{fileSource.value.content}</code></pre>}
+          {selectedChange && <section className="repo-diff-card" aria-label="Nội dung vừa thay đổi trong file">
+            <div className="repo-diff-head"><h4>1. Nội dung vừa thay đổi trong file</h4><span>{selectedChange.changed_symbols?.length ? `${selectedChange.changed_symbols.length} symbol tác động` : ({ added: 'File mới thêm vào dự án', modified: 'Nội dung file đã thay đổi', deleted: 'File đã bị xóa ở phiên bản mới' })[selectedChange.change]}</span></div>
+            {(selectedChange.changed_symbols?.length ?? 0) > 0 && <ul className="repo-symbol-chips">{selectedChange.changed_symbols!.map(sym => <li key={`${sym.kind}:${sym.name}`} className={`sym-${sym.change}`}><code>{sym.kind === 'class' ? 'C' : 'ƒ'} {sym.name}</code><span>{symbolActionLabel[sym.change]}{sym.line_start ? ` · dòng ${sym.line_start}${sym.line_end && sym.line_end !== sym.line_start ? `–${sym.line_end}` : ''}` : ''}</span></li>)}</ul>}
+            {(selectedChange.diff_excerpt?.length ?? 0) > 0 ? <details open className="repo-diff-details"><summary>Xem diff thay đổi ({selectedChange.diff_excerpt!.length} dòng{selectedChange.diff_truncated ? ' · đã cắt gọn' : ''})</summary><pre className="repo-diff-lines" tabIndex={0}>{selectedChange.diff_excerpt!.map((line, index) => <span key={index} className={line.startsWith('+') ? 'diff-add' : line.startsWith('-') ? 'diff-del' : line.startsWith('@@') ? 'diff-hunk' : 'diff-ctx'}>{line}</span>)}</pre></details>
+              : <p className="repo-diff-empty">{selectedChange.diff_truncated ? 'Ẩn preview diff vì nội dung chứa chuỗi giống bí mật/token hoặc vượt giới hạn hiển thị.' : 'Chưa có preview diff văn bản cho file này (file nhị phân, ngoài phạm vi đọc hoặc dữ liệu cũ trước nâng cấp).'}</p>}
+          </section>}
+          <p className="repo-impact-disclaimer">Các file bên dưới có quan hệ sử dụng với phần đã đổi. Đây là gợi ý kiểm tra, chưa phải lỗi đã xác nhận.</p>
+          <div className="repo-impact-columns">
+            {([['direct', 'Ảnh hưởng trực tiếp', directItems], ['indirect', 'Ảnh hưởng qua nhiều bước', indirectItems]] as const).map(([kind, heading, list]) => <div key={kind} className="repo-impact-box">
+              <h4>{heading} ({list.length})</h4>
+              {list.length > 0 ? <ul>{list.map(path => <li key={path}><button type="button" onClick={() => setSelected(path)}>{path}</button><p className="repo-impact-path">{result.impact.paths[path]?.join(' → ') ?? (selected && kind === 'direct' ? `${selected} → ${path}` : path)}</p></li>)}</ul>
+                : <p className="repo-impact-empty">{selectedUnsupported
+                  ? 'File thuộc định dạng ngoài phạm vi phân tích đồ thị AST (hiện hỗ trợ Python .py và JavaScript .js); vẫn xem được Diff và nội dung ở trên.'
+                  : kind === 'direct'
+                    ? `Chưa ghi nhận module nào import trực tiếp trong ${result.impact.coverage.analyzed_files.length} file đã phân tích tĩnh. Điều này bình thường với file mới thêm, entrypoint hoặc import động.`
+                    : 'Chưa có chuỗi lan truyền gián tiếp cho lựa chọn hiện tại.'}</p>}
+            </div>)}
+          </div>
+          {fileClues.length > 0 && <div className="repo-clue-box" role="region" aria-label="Manh mối tham chiếu chưa phân giải">
+            <h4>Manh mối tham chiếu chưa phân giải ({fileClues.length})</h4>
+            <p>Các vị trí sau có nhắc tới tên module trong danh sách chưa phân giải — tách riêng vì chưa xác nhận đầy đủ bằng đồ thị AST tĩnh.</p>
+            <ul>{fileClues.slice(0, 8).map((clue, index) => <li key={`${clue.referencing_path}:${clue.line}:${index}`}><code>{clue.referencing_path}{clue.line ? `:${clue.line}` : ''}</code><span>{clue.reference} ({clue.reason})</span></li>)}</ul>
+          </div>}
+          <details className="repo-proof-details"><summary>Bằng chứng liên quan ({relatedProof.length})</summary>{relatedProof.length > 0 ? relatedProof.slice(0, 20).map(proof => <ReadEvidence key={proof.id} project={project} evidence={proof} />) : <p className="repo-impact-empty">Chưa có cạnh import bằng chứng trực tiếp cho file đang chọn.</p>}</details>
+        </section>
+      </div><ImpactDiagram value={result} selected={selected} onSelect={setSelected} />
         <details className="repo-limitations"><summary>Phạm vi đã phân tích và giới hạn</summary><p>{result.impact.coverage.analyzed_files.length} file phân tích được; {result.impact.coverage.unparsed_files.length} file chưa đọc được cú pháp; {result.impact.unknown_changed_count} file thay đổi ngoài phạm vi tính ảnh hưởng.</p><ul>{result.limitations.map((item, i) => <li key={i}>{item}</li>)}</ul><Link to={`/app/projects/${project}?legacy=code&commit=${result.target}`}>Nâng cao: xem hàm, lời gọi và ghi chú →</Link></details></>}
   </div>
 }

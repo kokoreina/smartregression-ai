@@ -28,7 +28,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.impact.dependency_graph import build_dependency_graph
 
 PARSER_CONFIG = hashlib.sha256(
-    b"explorer-python-lexical-reexports-diagnostics-v5-selected-web-docs-js-ts0261-grammar0250"
+    b"explorer-python-lexical-reexports-diagnostics-v6-source-roots-selected-web-docs-js-ts0261-grammar0250"
     + "|".join(sorted(BUILTINS | STDLIB)).encode()
 ).hexdigest()
 
@@ -37,7 +37,30 @@ def digest(*values: str) -> str:
     return hashlib.sha256("\0".join(values).encode()).hexdigest()
 
 
-def resolve(path: str, reference: str, files: set[str]) -> str | None:
+def python_source_roots(files: Iterable[str]) -> tuple[str, ...]:
+    """Discover non-hardcoded Python source roots (flat, src/, */src/, package parents)."""
+    py_files = [p for p in files if p.endswith(".py")]
+    pkg_dirs = {p.rsplit("/", 1)[0] for p in py_files if p.endswith("/__init__.py")}
+    roots: set[str] = set()
+    for pkg in pkg_dirs:
+        if "/" in pkg:
+            parent = pkg.rsplit("/", 1)[0]
+            if parent not in pkg_dirs:
+                roots.add(parent)
+    for p in py_files:
+        parts = p.split("/")[:-1]
+        for idx, part in enumerate(parts):
+            if part == "src":
+                roots.add("/".join(parts[: idx + 1]))
+    return ("", *sorted(roots, key=lambda r: (r.count("/"), r)))
+
+
+def resolve(
+    path: str,
+    reference: str,
+    files: set[str],
+    source_roots: tuple[str, ...] | None = None,
+) -> str | None:
     if path.endswith(".js"):
         if not reference.startswith(("./", "../")):
             return None
@@ -45,19 +68,39 @@ def resolve(path: str, reference: str, files: set[str]) -> str | None:
         if value.startswith("../") or value.startswith("/"):
             return None
         choices = [value] if value.endswith(".js") else [value + ".js", value + "/index.js"]
-    else:
-        level = len(reference) - len(reference.lstrip("."))
-        module = reference[level:]
-        if level:
-            package = path.split("/")[:-1]
-            if level > len(package):
-                return None
-            parts = package[: len(package) - level + 1]
-        else:
-            parts = []
+        return next((choice for choice in choices if choice in files), None)
+    level = len(reference) - len(reference.lstrip("."))
+    module = reference[level:]
+    if level:
+        package = path.split("/")[:-1]
+        if level > len(package):
+            return None
+        parts = package[: len(package) - level + 1]
         value = "/".join([*parts, *module.split(".")]) if module else "/".join(parts)
         choices = [value + ".py", value + "/__init__.py"]
-    return next((choice for choice in choices if choice in files), None)
+        return next((choice for choice in choices if choice in files), None)
+    value = "/".join(module.split(".")) if module else ""
+    if not value:
+        return None
+    for choice in (value + ".py", value + "/__init__.py"):
+        if choice in files:
+            return choice
+    roots = source_roots if source_roots is not None else python_source_roots(files)
+    non_empty = [r for r in roots if r]
+    ancestors = sorted((r for r in non_empty if path.startswith(r + "/")), key=len, reverse=True)
+    for root in ancestors:
+        for choice in (f"{root}/{value}.py", f"{root}/{value}/__init__.py"):
+            if choice in files:
+                return choice
+    matches = []
+    for root in non_empty:
+        if root in ancestors:
+            continue
+        for choice in (f"{root}/{value}.py", f"{root}/{value}/__init__.py"):
+            if choice in files:
+                matches.append(choice)
+                break
+    return matches[0] if len(matches) == 1 else None
 
 
 def build_graph(
@@ -211,18 +254,27 @@ def build_graph(
                 path=next(iter(py_sources), ""), reference="", reason="ambiguous_python_modules"
             )
         )
-    python_resolver = PythonResolver(parsed, symbols, resolve, known_paths)
+    all_known_py = set(parsed) | set(known_paths)
+    py_roots = python_source_roots(all_known_py)
+
+    def resolve_with_roots(src_path: str, ref: str, file_set: set[str]) -> str | None:
+        return resolve(src_path, ref, file_set, py_roots)
+
+    python_resolver = PythonResolver(
+        parsed, symbols, resolve_with_roots, known_paths, source_roots=py_roots
+    )
     bindings = {}
+    parsed_files_set = set(parsed)
     for path, facts in parsed.items():
         if facts.syntax_error:
             continue
         aliases = {}
         for imported in facts.imports:
-            target = resolve(path, imported.reference, set(parsed))
+            target = resolve_with_roots(path, imported.reference, parsed_files_set)
             if path.endswith(".py") and not target and imported.bindings:
                 suffix = "" if imported.reference.endswith(".") else "."
                 submodules = [
-                    resolve(path, imported.reference + suffix + name, set(parsed))
+                    resolve_with_roots(path, imported.reference + suffix + name, parsed_files_set)
                     for _, name in imported.bindings
                 ]
                 for module in set(submodules) - {None}:
