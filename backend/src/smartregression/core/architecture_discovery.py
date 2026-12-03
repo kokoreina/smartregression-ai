@@ -31,11 +31,25 @@ def in_scope(path, root):
 
 
 def supporting_source(path):
-    """Examples and test fixtures are not evidence of a production runtime unit."""
+    """Examples, benchmarks, and test fixtures are not evidence of a production runtime unit."""
     parts = path.casefold().split("/")
     return (
         bool(
-            set(parts) & {"tests", "test", "__tests__", "fixtures", "mocks", "examples", "samples"}
+            set(parts)
+            & {
+                "tests",
+                "test",
+                "__tests__",
+                "fixtures",
+                "fixture",
+                "__fixtures__",
+                "mocks",
+                "examples",
+                "samples",
+                "benchmarks",
+                "benchmark",
+                "testdata",
+            }
         )
         or parts[-1].startswith("test_")
         or parts[-1].endswith(("_test.go", ".test.js", ".spec.ts", ".test.ts"))

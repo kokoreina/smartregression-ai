@@ -21,14 +21,21 @@ from smartregression.contracts.architecture_system import (
 from smartregression.contracts.explorer import GraphEvidence
 from smartregression.core.architecture_discovery import (
     discover_parts,
+    in_scope,
     package_roots,
     supporting_source,
+)
+from smartregression.core.architecture_services import (
+    discover_domain_services,
+    discover_package_modules,
+    normalize_build_context,
+    promote_compose_services,
 )
 from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader3-detectors5-python2-ts5.9.3-java0.23.5-context4"
+ANALYZER_VERSION = "reader3-detectors7-python2-ts5.9.3-java0.23.5-context4"
 CATEGORIES = {
     "frontend": "Giao diện · Frontend",
     "backend": "Xử lý yêu cầu · Backend",
@@ -286,6 +293,9 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             if not isinstance(deps, dict):
                 omitted["invalid_manifest"] += 1
                 deps = {}
+            dev_deps = package.get("devDependencies", {})
+            if not isinstance(dev_deps, dict):
+                dev_deps = {}
             owned = {
                 p: t
                 for p, t in text.items()
@@ -303,9 +313,16 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                 ("react", "frontend", r"(?:createRoot|ReactDOM|<[A-Z]|createElement)"),
                 ("next", "frontend", r"(?:export\s+default|<[A-Z])"),
                 ("vue", "frontend", r"createApp\("),
+                ("astro", "frontend", r"(?:defineConfig|Astro|@astrojs/|<[A-Z])"),
+                ("svelte", "frontend", r"(?:mount\s*\(|export\s+let\b)"),
+                ("nuxt", "frontend", r"(?:defineNuxtConfig|definePageMeta)"),
                 ("express", "backend", r"\bexpress\s*\("),
                 ("fastify", "backend", r"\bfastify\s*\("),
+                ("@nestjs/core", "backend", r"\bNestFactory\.create\s*\("),
+                ("koa", "backend", r"\bnew\s+Koa\s*\("),
+                ("hono", "backend", r"\bnew\s+Hono\s*\("),
             ):
+                has_dep = tech in deps or (tech == "astro" and tech in dev_deps)
                 found = next(
                     (
                         p
@@ -320,15 +337,25 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                     ),
                     None,
                 )
-                if tech in deps and found:
+                if has_dep and found:
                     label = ("Giao diện " if category == "frontend" else "API ") + (
                         root.strip("/").split("/")[-1] or package.get("name", "ứng dụng")
                     )
+                    tech_labels = {
+                        "react": "React / Vite",
+                        "express": "Express",
+                        "astro": "Astro",
+                        "svelte": "Svelte",
+                        "nuxt": "Nuxt",
+                        "@nestjs/core": "NestJS",
+                        "koa": "Koa",
+                        "hono": "Hono",
+                    }
                     key = node(
                         root + category,
                         category,
                         label[:100],
-                        {"react": "React / Vite", "express": "Express"}.get(tech, tech),
+                        tech_labels.get(tech, tech),
                         found,
                         pattern,
                     )
@@ -347,6 +374,63 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             if path.startswith(root) and (not category or cat == category)
         ]
         return max(candidates)[1] if candidates else None
+
+    logical_modules = set()
+    generic_dirs = {
+        "adapters",
+        "src",
+        "lib",
+        "utils",
+        "helpers",
+        "services",
+        "core",
+        "app",
+        "server",
+        "common",
+        "shared",
+        "modules",
+        "integrations",
+        "infra",
+        "infrastructure",
+    }
+
+    def package_scope(path):
+        # Stores are owned by a declared package root: one connection target per root,
+        # while separate roots keep separate stores (database per service).
+        return max((r for r in declared_roots if in_scope(path, r)), key=len, default="")
+
+    def store_node(path, category, technology, pattern=None, *, env="application", basis="source"):
+        return node(
+            "store:" + package_scope(path) + ":" + technology,
+            category,
+            technology,
+            technology,
+            path,
+            pattern,
+            env=env,
+            basis=basis,
+        )
+
+    def module_node(path, pattern):
+        # A connector outside any detected backend belongs to a module named by the
+        # repository's own paths. It is an inference, never a deployed service.
+        parent = PurePosixPath(path).parent
+        name, unit = parent.name, str(parent)
+        if not name or name.casefold() in generic_dirs:
+            name, unit = PurePosixPath(path).stem, path
+        key = node(
+            "module:" + unit,
+            "backend",
+            ("Module " + name)[:100],
+            "Logical module",
+            path,
+            pattern,
+            role=(
+                "Module suy luận từ cấu trúc thư mục; chưa chứng minh là service triển khai riêng."
+            ),
+        )
+        logical_modules.add(key)
+        return key
 
     # Constructors are described as configuration, operations as I/O; imports alone
     # never create stores or external services.
@@ -423,7 +507,31 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             "authorization",
         ),
         ("messaging", "RabbitMQ", r"\bamqp\.connect\s*\(", "Kết nối hàng đợi", "message"),
+        (
+            "external",
+            "NVIDIA NIM",
+            r"integrate\.api\.nvidia\.com|\bNvidiaClient\s*\(",
+            "Khởi tạo client AI",
+            "configuration",
+        ),
+        (
+            "external",
+            "OpenAI",
+            r"\b(?:new\s+OpenAI|OpenAI)\s*\(",
+            "Khởi tạo client AI",
+            "configuration",
+        ),
+        (
+            "messaging",
+            "Kafka",
+            r"\b(?:new\s+Kafka|KafkaProducer|KafkaConsumer)\s*\(",
+            "Kết nối hàng đợi sự kiện",
+            "message",
+        ),
+        ("worker", "Celery", r"\bCelery\s*\(", "Cấu hình tác vụ nền", "configuration"),
     ]
+    file_to_stores = {}
+    file_to_modules = {}
     for path, content in text.items():
         if PurePosixPath(path).suffix not in SOURCE_EXT:
             continue
@@ -444,19 +552,12 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         for category, technology, pattern, label, kind in detectors:
             if not observed(path, pattern):
                 continue
-            own = actor or owner(path)
-            if not own:
-                # A library connector is still real, but not an invented backend.
-                own = node(
-                    str(PurePosixPath(path).parent),
-                    "library",
-                    "Thư viện tích hợp",
-                    "Source library",
-                    path,
-                    pattern,
-                )
-            target = node(own + technology, category, technology, technology, path, pattern)
+            own = actor or owner(path) or module_node(path, pattern)
+            target = store_node(path, category, technology, pattern)
             connect(own, target, label, kind, path, pattern)
+            file_to_stores.setdefault(path, []).append((target, label, kind, pattern))
+            if own in logical_modules:
+                file_to_modules.setdefault(path, set()).add(own)
 
     # Match relative API paths to actual backend registrations. No sole-backend guess
     # when a URL is dynamic or points at an unrelated external server.
@@ -487,22 +588,49 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                 ):
                     registrations.append((actor, match[1], path))
 
+    split_roots = discover_domain_services(
+        clean,
+        text,
+        syntax,
+        scopes,
+        declared_roots,
+        components,
+        edges,
+        proofs,
+        logical_modules,
+        file_to_stores,
+        file_to_modules,
+        registrations,
+        node,
+        connect,
+    )
+
+    def resolve_local_module(from_path, spec):
+        if not isinstance(spec, str) or not spec.startswith(".") or "\0" in spec:
+            return None
+        target = posixpath.normpath(posixpath.join(str(PurePosixPath(from_path).parent), spec))
+        for resolved in (
+            target,
+            target + ".js",
+            target + ".ts",
+            target + ".tsx",
+            target + ".jsx",
+            target + "/index.js",
+            target + "/index.ts",
+        ):
+            if resolved in clean:
+                return resolved
+        return None
+
     def client_prefixes(path, name):
         capture = syntax.get(path, {})
         candidates = [(path, capture)]
         for binding in capture.get("bindings", []):
-            if (
-                binding["name"] != name
-                or not isinstance(binding.get("source"), str)
-                or not binding["source"].startswith(".")
-            ):
+            if binding["name"] != name:
                 continue
-            target = posixpath.normpath(
-                posixpath.join(str(PurePosixPath(path).parent), binding["source"])
-            )
-            for resolved in (target, target + ".js", target + "/index.js"):
-                if resolved in syntax:
-                    candidates.append((resolved, syntax[resolved]))
+            resolved = resolve_local_module(path, binding.get("source"))
+            if resolved and resolved in syntax:
+                candidates.append((resolved, syntax[resolved]))
         return [
             (p, prefix)
             for p, capture in candidates
@@ -510,6 +638,16 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             if client["name"] == name or p != path
             for prefix in client["paths"]
         ]
+
+    def imported_api_prefixes(path):
+        found = []
+        for spec in syntax.get(path, {}).get("imports", []):
+            resolved = resolve_local_module(path, spec)
+            if not resolved:
+                continue
+            for m in re.finditer(r"""["'](/api(?:/[a-z0-9_.-]+)*)["']""", text.get(resolved, "")):
+                found.append((resolved, m[1]))
+        return found
 
     for path, content in text.items():
         if PurePosixPath(path).suffix not in SOURCE_EXT:
@@ -544,6 +682,12 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                     (prefix.rstrip("/") + "/" + args[0].lstrip("/"), [config])
                     for config, prefix in prefixes
                 )
+            elif re.fullmatch(r"[A-Za-z_$][\w$]*", call["callee"]):
+                helper_prefixes = imported_api_prefixes(path)
+                if helper_prefixes:
+                    for config, prefix in helper_prefixes:
+                        requests.append((prefix.rstrip("/") + "/" + args[0].lstrip("/"), [config]))
+                    requests.append((args[0], []))
         for request_path, configs in requests:
             targets = {
                 actor
@@ -812,10 +956,15 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                 if technology == "RabbitMQ"
                 else "infrastructure"
             )
+            local_label = (
+                "Local · " + str(name)
+                if normalize_build_context(path, service) is not None
+                else str(name)
+            )
             local[name] = node(
                 path + str(name),
                 category,
-                str(name),
+                local_label[:100],
                 technology,
                 path,
                 env="local",
@@ -837,10 +986,28 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                             path,
                             condition="Theo depends_on; không chứng minh có kết nối mạng.",
                         )
+        promote_compose_services(path, services, clean, scopes, components, node, connect, evidence)
 
     subsystems = discover_parts(
         clean, syntax, node, connect, evidence, components, edges, proofs, identity
     )
+    discover_package_modules(
+        text,
+        clean,
+        syntax,
+        declared_roots,
+        split_roots,
+        components,
+        proofs,
+        logical_modules,
+        file_to_stores,
+        node,
+        connect,
+    )
+    for key in logical_modules:
+        if key in components:
+            components[key].assessment = "inferred"
+            components[key].unit_kind = "logical"
     # CI-only results must not suppress the application/documentation fallback.
     if not any(c.environment == "application" for c in components.values()) and clean:
         readme = next((p for p in clean if PurePosixPath(p).name.lower() == "readme.md"), None)

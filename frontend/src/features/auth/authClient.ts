@@ -75,7 +75,7 @@ const messages: Record<string, string> = {
   snapshot_mismatch: 'Dữ liệu không khớp phiên bản đã chọn. Hãy đọc lại dữ liệu phiên bản.',
   explorer_snapshot_failed: 'Chưa đọc được dữ liệu dự án. Xem chi tiết lỗi hoặc tiếp tục từ phần đã đọc.',
   version_conflict: 'Dữ liệu đã được cập nhật ở phiên khác. Tải lại trước khi lưu.',
-  active_project_limit: 'Tài khoản đã có 3 dự án hoạt động. Lưu trữ một dự án trước khi tạo thêm.',
+  active_project_limit: 'Tài khoản đã có 20 dự án hoạt động. Lưu trữ một dự án trước khi tạo thêm.',
   source_not_available: 'File chưa được đọc hoặc nội dung thuộc nhóm không được phép hiển thị trong phiên bản này.',
   source_range_limit: 'Đoạn nội dung quá dài. Hãy chọn tối đa 200 dòng và 20 KB.',
   excerpt_scope_mismatch: 'Trích đoạn không thuộc phần đang giải thích. Hãy xem lại file trước khi gửi.',

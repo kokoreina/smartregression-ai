@@ -19,7 +19,7 @@ type ActivityPage = components['schemas']['ActivityPage']
 function errorMessage(error: unknown): string {
   if (error instanceof AccountError) {
     const messages: Record<string, string> = {
-      active_project_limit: 'Bạn có tối đa 3 dự án đang hoạt động. Hãy lưu trữ một dự án trước.',
+      active_project_limit: 'Bạn có tối đa 20 dự án đang hoạt động. Hãy lưu trữ một dự án trước.',
       version_conflict: 'Dự án đã được cập nhật ở nơi khác. Hãy tải lại trước khi sửa.',
       repository_lookup_failed: 'Chưa truy cập được repo GitHub public. Kiểm tra URL, mạng hoặc giới hạn GitHub.',
       project_not_found: 'Dự án không tồn tại hoặc bạn không có quyền truy cập.',
@@ -46,6 +46,7 @@ export function Projects() {
   const deleted = view === 'trash'
   const [notice, setNotice] = useState<string>(location.state?.notice ?? '')
   const [deleting, setDeleting] = useState<Project | null>(null)
+  const [archiving, setArchiving] = useState<Project | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -90,12 +91,20 @@ export function Projects() {
     finally { if (generation === sequence.current) setLoading(false) }
   }
 
-  async function manage(project: Project, action: 'delete' | 'recover') {
+  async function manage(project: Project, action: 'delete' | 'recover' | 'archive' | 'restore') {
     if (flight.current) return
     flight.current = true; setBusy(true); setError(''); setNotice('')
     try {
-      await productRequest(`/projects/${project.id}${action === 'recover' ? '/recover' : ''}`, action === 'delete' ? 'DELETE' : 'POST', { version: project.version })
-      setNotice(action === 'delete' ? `Đã chuyển “${project.title}” vào Thùng rác. Bạn có thể khôi phục tại tab Thùng rác.` : `Đã khôi phục “${project.title}” về ${project.archived ? 'dự án lưu trữ' : 'dự án đang hoạt động'}.`)
+      await productRequest(`/projects/${project.id}${action === 'delete' ? '' : '/' + action}`, action === 'delete' ? 'DELETE' : 'POST', { version: project.version })
+      setNotice(
+        action === 'delete'
+          ? `Đã chuyển “${project.title}” vào Thùng rác. Bạn có thể khôi phục tại tab Thùng rác.`
+          : action === 'archive'
+            ? `Đã lưu trữ “${project.title}”. Lịch sử vẫn được giữ tại tab Đã lưu trữ.`
+            : action === 'restore'
+              ? `Đã khôi phục “${project.title}” về dự án đang hoạt động.`
+              : `Đã khôi phục “${project.title}” về ${project.archived ? 'dự án lưu trữ' : 'dự án đang hoạt động'}.`
+      )
       setItems([]); setCursor(null); setLoading(true); setRefresh(old => old + 1)
     } catch (cause) { setError(errorMessage(cause)) }
     finally { flight.current = false; setBusy(false) }
@@ -109,11 +118,11 @@ export function Projects() {
     {showCreate && <form className="auth-card project-create" onSubmit={create} aria-busy={busy}><h2>Dự án mới</h2>
       <label htmlFor="project-title">Tên dự án</label><input id="project-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120} disabled={busy} />
       <label htmlFor="project-url">URL repo GitHub public</label><input id="project-url" type="url" value={url} onChange={e => setUrl(e.target.value)} required maxLength={240} placeholder="https://github.com/owner/repository" disabled={busy} />
-      <p className="field-hint">Tối đa 3 dự án đang hoạt động. Có thể đổi repo trước khi dự án có dữ liệu phân tích.</p>
+      <p className="field-hint">Tối đa 20 dự án đang hoạt động. Có thể đổi repo trước khi dự án có dữ liệu phân tích.</p>
       <label htmlFor="project-description">Mô tả</label><textarea id="project-description" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} disabled={busy} />
       <button className="primary-button" disabled={busy}>{busy ? 'Đang kiểm tra và tạo…' : 'Tạo dự án'}</button></form>}
     <nav className="project-status-tabs" aria-label="Trạng thái dự án">{([['active', 'Đang hoạt động'], ['archived', 'Đã lưu trữ'], ['trash', 'Thùng rác']] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={view === value} disabled={busy} onClick={() => { if (view === value) return; setView(value); setLoading(true); setItems([]); setCursor(null); setError('') }}>{label}</button>)}</nav>
-    <p className="field-hint">{deleted ? 'Dự án đã xóa được giữ để khôi phục; không tính vào giới hạn 3 dự án hoạt động. Lịch sử và ngân sách AI không bị xóa.' : archived ? 'Dự án tạm ngừng sử dụng: vẫn xem và xuất lịch sử, không tạo phân tích mới. Khôi phục để tiếp tục.' : 'Mở dự án để khám phá mã nguồn, hoặc chọn Sửa dự án để quản lý thông tin và repo.'}</p>
+    <p className="field-hint">{deleted ? 'Dự án đã xóa được giữ để khôi phục; không tính vào giới hạn 20 dự án hoạt động. Lịch sử và ngân sách AI không bị xóa.' : archived ? 'Dự án tạm ngừng sử dụng: vẫn xem và xuất lịch sử, không tạo phân tích mới. Khôi phục để tiếp tục.' : 'Mở dự án để khám phá mã nguồn, hoặc chọn Sửa dự án để quản lý thông tin và repo.'}</p>
     <form className="project-filters" onSubmit={event => { event.preventDefault(); if (query !== search) { setLoading(true); setError(''); setItems([]); setCursor(null); setQuery(search) } }}>
       <label htmlFor="project-search">Tìm dự án</label><input id="project-search" value={search} onChange={e => setSearch(e.target.value)} maxLength={120} placeholder="Tên dự án hoặc repo" />
       <button disabled={busy}>Tìm kiếm</button>
@@ -122,8 +131,9 @@ export function Projects() {
     {!loading && !error && items.length === 0 && <div className="auth-card empty-workspace"><h2>{deleted ? 'Thùng rác trống' : archived ? 'Chưa có dự án đã lưu trữ' : 'Bắt đầu với repo đầu tiên'}</h2><p>{query ? 'Không có dự án khớp từ khóa.' : deleted ? 'Các dự án bạn xóa sẽ xuất hiện tại đây để khôi phục.' : archived ? 'Dự án lưu trữ được giữ lại để xem lịch sử.' : 'Tạo dự án bằng URL GitHub public để bắt đầu khám phá.'}</p></div>}
     <div className="project-grid">{items.map(project => <article className="auth-card project-card" key={project.id}><span className="status-pill">{deleted ? 'Trong Thùng rác' : project.archived ? 'Đã lưu trữ' : 'Đang hoạt động'}</span>
       <h2>{deleted ? project.title : <Link to={`/app/projects/${project.id}`}>{project.title}</Link>}</h2><p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p><p>{project.description || 'Chưa có mô tả.'}</p>
-      <div className="project-card-actions">{deleted ? <button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button> : <><Link className="text-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></>}</div></article>)}</div>
+      <div className="project-card-actions">{deleted ? <button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button> : <><Link className="text-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button type="button" className="secondary-action" disabled={busy} onClick={() => project.archived ? void manage(project, 'restore') : setArchiving(project)}>{project.archived ? 'Khôi phục' : 'Lưu trữ'}</button><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></>}</div></article>)}</div>
     {cursor && <button disabled={loading} onClick={() => void more()}>Tải thêm dự án</button>}
+    <ConfirmDialog open={archiving !== null} title="Lưu trữ dự án?" confirmLabel="Xác nhận lưu trữ" onClose={() => setArchiving(null)} onConfirm={() => { const item = archiving; setArchiving(null); if (item) void manage(item, 'archive') }}>Tạm ngừng sử dụng “{archiving?.title}”. Dự án được chuyển sang tab Đã lưu trữ, không tính vào giới hạn 20 dự án hoạt động; bạn vẫn xem lịch sử và có thể khôi phục bất cứ lúc nào.</ConfirmDialog>
     <ConfirmDialog open={deleting !== null} title="Xóa dự án?" confirmLabel="Chuyển vào Thùng rác" onClose={() => setDeleting(null)} onConfirm={() => { const item = deleting; setDeleting(null); if (item) void manage(item, 'delete') }}>Dự án “{deleting?.title}” sẽ bị ẩn khỏi danh sách hoạt động. Bạn có thể khôi phục từ Thùng rác; lịch sử và ngân sách AI được giữ nguyên.</ConfirmDialog>
   </section>
 }
@@ -212,7 +222,7 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
         <p id="edit-repository-hint" className="field-hint">{project.repository_locked ? 'Dự án đã có dữ liệu phân tích hoặc lịch sử. Hãy tạo dự án mới nếu muốn dùng repo khác để giữ đúng nguồn kết quả.' : 'Bạn có thể đổi đường dẫn GitHub trước khi dự án có dữ liệu phân tích, theo dõi hoặc lịch sử.'} <Link to="/app/projects?create=1">Tạo dự án mới</Link></p>
         <label htmlFor="edit-description">Mô tả</label><textarea id="edit-description" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} disabled={busy} />
         <div className="dialog-actions"><button className="primary-button" disabled={busy || (title === project.title && description === project.description && url === project.repository_url)}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div></form>
-        <section className="auth-card project-lifecycle"><h2>{project.archived ? 'Tiếp tục sử dụng dự án' : 'Tạm ngừng sử dụng dự án'}</h2><p>Lưu trữ chuyển dự án khỏi danh sách đang hoạt động, giữ nguyên lịch sử để xem và xuất. Dự án lưu trữ không tính vào giới hạn 3 dự án hoạt động.</p>
+        <section className="auth-card project-lifecycle"><h2>{project.archived ? 'Tiếp tục sử dụng dự án' : 'Tạm ngừng sử dụng dự án'}</h2><p>Lưu trữ chuyển dự án khỏi danh sách đang hoạt động, giữ nguyên lịch sử để xem và xuất. Dự án lưu trữ không tính vào giới hạn 20 dự án hoạt động.</p>
           <button type="button" disabled={busy} onClick={() => project.archived ? void mutate('restore') : setConfirmation('archive')}>{project.archived ? 'Khôi phục dự án' : 'Lưu trữ dự án'}</button></section>
         <section className="auth-card project-lifecycle project-delete-zone"><h2>Xóa dự án</h2><p>Chuyển dự án vào Thùng rác, dừng theo dõi tự động và ẩn dữ liệu khỏi khu vực làm việc. Có thể khôi phục; lịch sử và ngân sách AI được giữ nguyên.</p><button type="button" className="project-danger" disabled={busy} onClick={() => setConfirmation('delete')}>Xóa dự án</button></section></>}
       {section === 'activity' && <div className="auth-card activity-card"><h2>Hoạt động gần đây</h2>{!activity && <p role="status">Đang tải hoạt động…</p>}<ul>{activity?.items.map(item => <li key={item.id}><span>{activityLabel(item.action)}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('vi-VN')}</time></li>)}</ul>{activity?.next_cursor && <button disabled={busy} onClick={() => void moreActivity()}>Tải thêm hoạt động</button>}</div>}

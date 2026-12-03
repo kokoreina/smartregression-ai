@@ -56,8 +56,10 @@ def test_project_owner_isolation_and_version_conflicts(projects):
 
 
 def test_archive_restore_and_active_limit(projects):
+    from smartregression.application.projects import MAX_ACTIVE_PROJECTS
+
     service, user, *_ = projects
-    items = [create(service, user) for _ in range(3)]
+    items = [create(service, user) for _ in range(MAX_ACTIVE_PROJECTS)]
     with pytest.raises(AuthFailure, match="active_project_limit"):
         create(service, user)
     archived = service.archive(user, str(items[0].id), 1, True)
@@ -65,12 +67,16 @@ def test_archive_restore_and_active_limit(projects):
     create(service, user)
     with pytest.raises(AuthFailure, match="active_project_limit"):
         service.archive(user, str(archived.id), 2, False)
-    assert len(service.list(user).items) == 3
+    assert len(service.list(user).items) == MAX_ACTIVE_PROJECTS
     assert len(service.list(user, archived=True).items) == 1
 
 
 def test_concurrent_create_never_exceeds_three(projects):
+    from smartregression.application.projects import MAX_ACTIVE_PROJECTS
+
     service, user, *_ = projects
+    for _ in range(MAX_ACTIVE_PROJECTS - 3):
+        create(service, user)
     barrier = Barrier(5)
 
     def attempt(_):
@@ -152,10 +158,12 @@ def test_project_trash_is_owner_scoped_reversible_and_releases_active_slot(proje
 
 
 def test_recover_respects_active_limit_and_archived_state(projects):
+    from smartregression.application.projects import MAX_ACTIVE_PROJECTS
+
     service, user, *_ = projects
     item = create(service, user)
     service.delete(user, str(item.id), 1)
-    for _ in range(3):
+    for _ in range(MAX_ACTIVE_PROJECTS):
         create(service, user)
     with pytest.raises(AuthFailure, match="active_project_limit"):
         service.recover(user, str(item.id), 2)
