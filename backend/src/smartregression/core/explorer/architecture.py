@@ -276,7 +276,7 @@ def artifact_for(url, preview, meaning, layout, *, model=None, usage=None):
         commit=preview.commit,
         context_hash=preview.context_hash,
         created_at=datetime.now(UTC).isoformat(),
-        origin="gemini" if model else "static",
+        origin=("nvidia" if model.startswith("nvidia/") else "gemini") if model else "static",
         model=model,
         usage=usage,
         meaning=meaning,

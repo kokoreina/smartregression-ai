@@ -25,9 +25,18 @@ class AiStore(Protocol):
 
 class WebAiService:
     def __init__(
-        self, store: AiStore, report: Callable[[str, str, str], SavedRunReport], explain: Callable
+        self,
+        store: AiStore,
+        report: Callable[[str, str, str], SavedRunReport],
+        explain: Callable,
+        *,
+        settings=None,
     ):
         self.store, self.report, self.explain = store, report, explain
+        self.provider = settings.provider if settings else "gemini"
+        self.model = settings.model if settings else "gemini-3.8-flash"
+        self.provider_label = settings.label if settings else "Google Gemini"
+        self.identity = settings.identity if settings else ""
 
     def create(self, owner: str, project: str, run: str, body: AiRequest):
         if not body.allow_metadata_egress:

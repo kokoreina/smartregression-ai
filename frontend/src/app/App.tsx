@@ -139,7 +139,7 @@ export function App() {
         {/* Content area */}
         {mode === 'demo-v1' && (
           <>
-            <Notice><strong>DEMO — dữ liệu minh họa viết tay.</strong> Chưa phân tích repository, chưa gọi LLM và chưa chạy test.</Notice>
+            <Notice><strong>DEMO — dữ liệu minh họa viết tay.</strong> Chưa phân tích dự án, chưa gọi LLM và chưa chạy test.</Notice>
             {legacyLoading && <Notice>Đang tải report minh họa…</Notice>}
             {legacyError && <Notice error>{legacyError}</Notice>}
             {!legacyLoading && !legacyError && !report && <Notice>Chưa có report.</Notice>}

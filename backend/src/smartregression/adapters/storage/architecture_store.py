@@ -266,6 +266,25 @@ class PostgresArchitectureStore:
     def sources(self, owner, project, commit):
         return self.records(owner, project, commit, "web_architecture_sources")
 
+    def source_version(self, owner, project, commit):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "SELECT count(*) AS count,max(created_at) AS latest FROM "
+                    "smartregression.web_architecture_sources WHERE owner_id=:owner "
+                    "AND project_id=:project AND commit=:sha AND profile=:profile",
+                    owner=owner,
+                    project=project,
+                    sha=commit,
+                    profile=PROFILE,
+                )
+                .mappings()
+                .one()
+            )
+            return row["count"], row["latest"].isoformat() if row["latest"] else ""
+
     def reusable_sources(self, owner, project, commit, entries):
         if not entries:
             return {}
@@ -358,7 +377,7 @@ class PostgresArchitectureStore:
         # A static refresh never supersedes a saved AI document for the same SHA.
         newest = max(values, key=lambda d: d["created_at"])["commit"]
         values = [v for v in values if v["commit"] == newest]
-        values.sort(key=lambda d: (d["origin"] == "gemini", d["created_at"]))
+        values.sort(key=lambda d: (d["origin"] != "static", d["created_at"]))
         return SystemDocument.model_validate(values[-1])
 
     def legacy_document(self, owner, project, commit=None):

@@ -62,13 +62,13 @@ try {
     await assert.rejects(post('/repository-analyses', {}, new AbortController().signal), /Backend chưa trả JSON/)
     checks++
     globalThis.fetch = async () => { throw new TypeError('private connection details') }
-    await assert.rejects(post('/repositories/inspect', {}, new AbortController().signal), /Không kết nối được API/)
+    await assert.rejects(post('/repositories/inspect', {}, new AbortController().signal), /Không kết nối được máy chủ/)
     checks++
   } finally {
     globalThis.fetch = originalFetch
   }
   const html = renderToStaticMarkup(createElement(RepositoryAnalysis))
-  assert(html.includes('repository-url') && html.includes('Đọc repository'))
+  assert(html.includes('repository-url') && html.includes('Mở dự án'))
   assert(html.includes('https://github.com/andialbrecht/sqlparse'))
   checks += 2
   const report = JSON.parse(await readFile(new URL('../../examples/reports/stage-report.partial.json', import.meta.url), 'utf8'))
@@ -116,7 +116,7 @@ try {
   assert.equal((await loadRepositoryReport(new File([JSON.stringify(real)], 'real.json'))).result.report.data_kind, 'real')
   real.repository.repository_url = 'https://github.com/other/repo'
   real.repository.full_name = 'other/repo'
-  await assert.rejects(loadRepositoryReport(new File([JSON.stringify(real)], 'wrong-repo.json')), /định danh repository/)
+  await assert.rejects(loadRepositoryReport(new File([JSON.stringify(real)], 'wrong-repo.json')), /định danh dự án/)
   checks += 2
   for (const mutate of [s => { s.narrative.reason = 'disabled' },
     s => { s.repository.full_name = 'another/repo' },

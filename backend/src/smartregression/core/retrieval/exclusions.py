@@ -10,7 +10,7 @@ from pathlib import PurePosixPath
 
 from smartregression.core.git.snapshots import validate_snapshot_paths
 
-EXCLUSIONS_VERSION = "index-exclusions/2"
+EXCLUSIONS_VERSION = "index-exclusions/3"
 _FORBIDDEN = {
     ".git",
     ".ssh",
@@ -36,6 +36,7 @@ _OUTCOMES = re.compile(
     r"(?i)\b(?:fault[_-]?labels?|reference[_-]?outcomes?|full[_-]?suite[_-]?(?:outcomes?|results?))\b"
 )
 _SECRETS = re.compile(
+    r"\bnvapi-[A-Za-z0-9_-]{20,}\b|"
     r"\b(?:AQ\.[A-Za-z0-9_-]{32,}|AIza[A-Za-z0-9_-]{30,})\b|"
     r"-----BEGIN (?:[A-Z ]*PRIVATE KEY|OPENSSH PRIVATE KEY)-----|"
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})\b|"

@@ -46,6 +46,7 @@ def add_web_ai_tables(metadata):
         sa.Column("context_hash", sa.Text),
         sa.Column("snapshot_commit", sa.Text),
         sa.Column("snapshot_config", sa.Text),
+        sa.Column("chat_context_id", UUID),
         sa.Column("provenance", JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
         *[
             sa.Column(k, sa.Text, nullable=False)
@@ -76,10 +77,29 @@ def add_web_ai_tables(metadata):
             ondelete="RESTRICT",
         ),
         sa.CheckConstraint(
-            "(run_id IS NOT NULL AND action='commit' AND scope_key='run:'||run_id::text "
-            "AND snapshot_commit IS NULL AND snapshot_config IS NULL) OR "
-            "(run_id IS NULL AND action<>'commit' AND snapshot_commit IS NOT NULL "
-            "AND snapshot_config IS NOT NULL AND context_hash IS NOT NULL)"
+            (
+                "(chat_context_id IS NULL AND ((run_id IS NOT NULL AND a"
+                "ction='commit' AND scope_key='run:'||run_id::text AND s"
+                "napshot_commit IS NULL AND snapshot_config IS NULL) OR "
+                "(run_id IS NULL AND action<>'commit' AND snapshot_commi"
+                "t IS NOT NULL AND snapshot_config IS NOT NULL AND conte"
+                "xt_hash IS NOT NULL))) OR (chat_context_id IS NOT NULL "
+                "AND run_id IS NULL AND action='chat' AND scope_key LIKE"
+                " 'chat-v2:%' AND snapshot_commit IS NULL AND snapshot_c"
+                "onfig IS NULL AND context_hash IS NOT NULL)"
+            ),
+            name="ck_web_ai_context_kind",
+        ),
+        sa.ForeignKeyConstraint(
+            ["owner_id", "project_id", "chat_context_id"],
+            [
+                ("smartregression.web_chat_contexts.owner_id"),
+                ("smartregression.web_chat_contexts.project_id"),
+                ("smartregression.web_chat_contexts.id"),
+            ],
+            onupdate="RESTRICT",
+            ondelete="RESTRICT",
+            name="fk_web_ai_chat_context",
         ),
         sa.CheckConstraint("context_hash IS NULL OR context_hash ~ '^[0-9a-f]{64}$'"),
         sa.CheckConstraint("jsonb_typeof(provenance)='object'"),

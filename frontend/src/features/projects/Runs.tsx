@@ -93,7 +93,7 @@ export function ProjectRuns({ projectId, archived }: { projectId: string; archiv
     try {
       const result = await productRequest<Run>(`/projects/${projectId}/runs`, 'POST', { base, target, idempotency_key: request.current.key })
       setRuns(old => [result, ...old.filter(run => run.id !== result.id)])
-      setNotice('Yêu cầu đã được lưu. Phân tích tĩnh không gọi Gemini hoặc chạy test.')
+      setNotice("Yêu cầu đã được lưu. Phân tích tĩnh không gọi trợ lý hoặc chạy test.")
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Chưa tạo được phân tích.') }
     finally { inFlight.current = false; setBusy(false) }
   }

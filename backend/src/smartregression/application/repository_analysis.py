@@ -141,7 +141,7 @@ class RepositoryService:
                 "Phân tích tĩnh Python; import là ảnh hưởng tiềm năng, chưa chứng minh hành vi.",
                 "Chưa thu thập/chọn/chạy test cho repository này.",
                 "Git rename được biểu diễn là xóa + thêm; submodule và symlink chưa hỗ trợ.",
-                "Gemini chỉ nhận metadata có giới hạn; không gửi source code hoặc excerpt.",
+                "AI chỉ nhận metadata có giới hạn; không gửi source code hoặc excerpt.",
                 *(
                     []
                     if self.publisher

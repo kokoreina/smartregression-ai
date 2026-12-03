@@ -31,9 +31,9 @@ async function fixture(page, { cold = false, limited = false, archived = false }
 test('cached metadata is shared by tabs and checking does not index or call AI', async ({ page }) => {
   const calls = await fixture(page)
   await page.goto(path)
-  await expect(page.getByRole('region', { name: 'Phiên bản và đồng bộ GitHub' })).toBeVisible()
-  await page.getByRole('button', { name: 'Kiểm tra phiên bản mới', exact: true }).click()
-  await expect(page.getByText('Repo có phiên bản chưa được đọc', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Cập nhật dữ liệu dự án' })).toBeVisible()
+  await page.getByRole('button', { name: 'Kiểm tra cập nhật', exact: true }).click()
+  await expect(page.getByText('Dự án có phiên bản mới', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Thay đổi & ảnh hưởng', exact: true }).click()
   await expect(page.getByLabel('10 phiên bản gần nhất')).toHaveValue(next)
   expect(calls.filter(c => c.method === 'POST' && c.p.endsWith('/repository-sync/check'))).toHaveLength(1)
@@ -44,7 +44,7 @@ test('cached metadata is shared by tabs and checking does not index or call AI',
 test('latest source is read only after a separate explicit action and remains SHA pinned', async ({ page }) => {
   const calls = await fixture(page)
   await page.goto(path + `?mode=dependencies&commit=${sha}`)
-  await page.getByRole('button', { name: 'Kiểm tra phiên bản mới', exact: true }).click()
+  await page.getByRole('button', { name: 'Kiểm tra cập nhật', exact: true }).click()
   await expect(page.getByLabel('10 phiên bản gần nhất')).toHaveValue(sha)
   await page.getByRole('button', { name: 'Đọc phiên bản mới', exact: true }).first().click()
   await expect(page.getByLabel('10 phiên bản gần nhất')).toHaveValue(next)
@@ -56,7 +56,7 @@ test('latest source is read only after a separate explicit action and remains SH
 test('cold metadata coalesces initial check without creating source analysis', async ({ page }) => {
   const calls = await fixture(page, { cold: true })
   await page.goto(path)
-  await expect(page.getByText('Repo có phiên bản chưa được đọc', { exact: true })).toBeVisible()
+  await expect(page.getByText('Dự án có phiên bản mới', { exact: true })).toBeVisible()
   expect(calls.filter(c => c.method === 'POST' && c.p.endsWith('/repository-sync/check'))).toHaveLength(1)
   expect(calls.some(c => c.method === 'POST' && c.p.endsWith('/analysis-jobs'))).toBe(false)
 })
@@ -65,7 +65,7 @@ test('rate limit retains saved architecture and disables manual checks until ret
   const calls = await fixture(page, { limited: true })
   await page.goto(path)
   await expect(page.locator('.repo-semantic')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Kiểm tra lại sau/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /Chờ/ })).toBeDisabled()
   await expect(page.locator('.repository-sync')).toContainText('Dữ liệu đã lưu vẫn được giữ')
   expect(calls.some(c => c.method === 'POST')).toBe(false)
 })
@@ -73,14 +73,14 @@ test('rate limit retains saved architecture and disables manual checks until ret
 test('archived project cannot check or read a new version', async ({ page }) => {
   const calls = await fixture(page, { archived: true })
   await page.goto(path)
-  await expect(page.getByRole('button', { name: 'Kiểm tra phiên bản mới', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Kiểm tra cập nhật', exact: true })).toBeDisabled()
   expect(calls.some(c => c.method === 'POST')).toBe(false)
 })
 
 test('sync controls reflow with keyboard and narrow screens', async ({ page }) => {
   await fixture(page)
   await page.goto(path)
-  const button = page.getByRole('button', { name: 'Kiểm tra phiên bản mới', exact: true })
+  const button = page.getByRole('button', { name: 'Kiểm tra cập nhật', exact: true })
   await button.focus(); await expect(button).toBeFocused()
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 })

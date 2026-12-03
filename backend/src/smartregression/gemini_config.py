@@ -23,11 +23,13 @@ class GeminiCredential:
         return cls(primary)
 
 
-def credential_environment(path: Path | None = None) -> dict[str, str]:
+def credential_environment(
+    path: Path | None = None, *, keys: tuple[str, ...] = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+) -> dict[str, str]:
     """Read only explicitly selected backend credentials, never arbitrary dotenv discovery."""
     import os
 
-    env = {k: os.environ[k] for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY") if k in os.environ}
+    env = {k: os.environ[k] for k in keys if k in os.environ}
     if path is None:
         return env
     if (
@@ -42,7 +44,7 @@ def credential_environment(path: Path | None = None) -> dict[str, str]:
             continue
         key, value = line.removeprefix("export ").split("=", 1)
         key = key.strip()
-        if key not in {"GEMINI_API_KEY", "GOOGLE_API_KEY"}:
+        if key not in keys:
             continue
         if key in values:
             raise ValueError("duplicate_secret_configuration")

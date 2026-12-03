@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from smartregression.adapters.parsers.javascript import parse_javascript
+from smartregression.ai_config import NVIDIA_MODEL
 from smartregression.api.main import create_app
 from smartregression.core.explorer.graph import build_graph
 from smartregression.core.explorer.repository_assistant import answer
@@ -15,7 +16,7 @@ def test_public_guide_describes_real_features_without_database_or_secrets():
         response = client.get("/api/v1/chatbot/guide")
     assert response.status_code == 200
     body = response.json()
-    assert body["model"] == "gemini-3.8-flash"
+    assert body["model"] == NVIDIA_MODEL
     assert len(body["topics"]) >= 5
     assert "PostgreSQL" not in body["introduction"]
     assert all(topic["route"].startswith("/") for topic in body["topics"])

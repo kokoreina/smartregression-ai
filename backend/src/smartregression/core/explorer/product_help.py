@@ -12,7 +12,7 @@ TOPICS = [
         id="start",
         title="Bắt đầu sử dụng",
         text="Đăng ký, xác thực email, đăng nhập. Vào Dự án → Tạo dự án, nhập URL GitHub public. "
-        "Tài khoản mới cần quota riêng để dùng Gemini; xem tĩnh không gọi AI.",
+        "Tài khoản mới cần quota riêng để dùng AI; xem tĩnh không gọi AI.",
         route="/app/projects",
     ),
     dict(
@@ -33,7 +33,7 @@ TOPICS = [
     dict(
         id="assistant",
         title="Hỏi AI về repository",
-        text="Chọn dự án trong chatbot, nêu câu hỏi hoặc đường dẫn file. Bật Gemini và đồng ý "
+        text="Chọn dự án trong chatbot, nêu câu hỏi hoặc đường dẫn file. Bật AI và đồng ý "
         "gửi câu hỏi/metadata. Source chỉ gửi khi có preview và consent riêng. "
         "Hội thoại gắn với commit; mở bằng chứng để đối chiếu.",
         route="/app/projects",
@@ -59,7 +59,7 @@ LIMITATIONS = [
     "Hướng dẫn sản phẩm là tài liệu ứng dụng; bằng chứng mã nguồn thuộc repo và commit đã chọn.",
     "Phân tích Python/JavaScript có phạm vi hỗ trợ riêng; "
     "không chạy source hoặc regression test của repo.",
-    "Gemini có thể sai, hết quota hoặc quá tải; kết quả tĩnh và báo cáo đã lưu vẫn dùng được.",
+    "AI có thể sai, hết quota hoặc quá tải; kết quả tĩnh và báo cáo đã lưu vẫn dùng được.",
 ]
 
 

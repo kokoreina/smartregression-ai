@@ -88,7 +88,7 @@ test('scenario hypotheses remain visibly separate from measured impact', async (
   const value = { report_kind: 'saved-scenario', schema_version: '1.0.0', exported_at: '2026-11-17T00:00:00Z', ai_requests: [], payload: { schema_version: '1.0.0', id: 'demo', title: 'Kịch bản kiểm thử · DEMO', baseline: 'a'.repeat(40), path: 'app.py', mode: 'description', input: 'Giả thuyết kiểm thử giao diện.', created_at: '2026-11-17T00:00:00Z', impact: null, graph: null, delta: null, limitations: ['Dữ liệu DEMO phục vụ kiểm thử.'] } }
   await page.getByLabel('Chọn báo cáo JSON').setInputFiles({ name: 'scenario.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) })
   await expect(page.locator('.saved-report-content')).toContainText('GIẢ THUYẾT')
-  await expect(page.locator('.saved-report-content')).toContainText('Chưa có số liệu static.')
+  await expect(page.locator('.saved-report-content')).toContainText('Chưa có kết quả phân tích ảnh hưởng.')
 })
 
 test('reports reflow at five widths and app labels contain no duplicate translations', async ({ page }) => {

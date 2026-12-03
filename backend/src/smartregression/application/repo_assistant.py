@@ -279,10 +279,11 @@ class RepositoryAssistantService:
                     "observations": observations,
                     "context_hash": digest,
                     "excerpt_ranges": [v.model_dump() for v in body.excerpts],
-                    "requested_model": "gemini-3.8-flash",
+                    "requested_model": getattr(self.ai, "model", "gemini-3.8-flash"),
+                    "provider": getattr(self.ai, "provider", "gemini"),
                     "allow_model_fallback": body.allow_model_fallback,
                     "attempt": 1,
-                    "max_attempts": 3,
+                    "max_attempts": 1 if getattr(self.ai, "provider", "gemini") == "nvidia" else 3,
                     "policy_version": POLICY_VERSION,
                     "commit": thread.commit,
                     "base": change.base if change else None,
@@ -317,8 +318,9 @@ class RepositoryAssistantService:
         from smartregression.contracts.repository import NarrativeResult
 
         root = identity
-        model = "gemini-3.8-flash"
-        for attempt in range(1, 4):
+        model = getattr(self.ai, "model", "gemini-3.8-flash")
+        nvidia = getattr(self.ai, "provider", "gemini") == "nvidia"
+        for attempt in range(1, 2 if nvidia else 4):
             if not self.ai.store.start(owner, identity):
                 return
             try:
@@ -334,7 +336,7 @@ class RepositoryAssistantService:
             except Exception:
                 result = NarrativeResult(status="failed", error_code="provider_configuration")
             self.ai.store.finish(owner, identity, result)
-            if result.error_code != "provider_unavailable" or attempt == 3:
+            if nvidia or result.error_code != "provider_unavailable" or attempt == 3:
                 return
             delay = 2**attempt + max(0, min(0.5, self.jitter()))
             self.sleep(delay)

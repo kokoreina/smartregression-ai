@@ -1,4 +1,12 @@
-# Gemini adapter — task 3.04
+# AI adapters
+
+Product calls are selected by `composition.ai_provider()` and default to NVIDIA
+Nemotron 3.5 Lightning. `nvidia.py` implements bounded chat completions;
+`structured.py` normalizes provider responses for the shared architecture and
+repository explanation validators. No provider fallback occurs automatically.
+Setup, consent, limits and evidence: [NVIDIA migration](../../../../../docs/development/nvidia-provider-20261202.md).
+
+## Historical Gemini research adapter — task 3.04
 
 `gemini.py` implements one generation attempt through `ProposalProvider`.
 SDK async transport supports cancellation; the existing synchronous application

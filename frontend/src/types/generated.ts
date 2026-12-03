@@ -773,6 +773,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/assistant/v2/consent-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_projects__project_id__assistant_v2_consent_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant */
+        post: operations["grant_api_v1_projects__project_id__assistant_v2_consents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/consents/{consent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke */
+        delete: operations["revoke_api_v1_projects__project_id__assistant_v2_consents__consent_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Context */
+        get: operations["context_api_v1_projects__project_id__assistant_v2_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare */
+        post: operations["prepare_api_v1_projects__project_id__assistant_v2_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Threads */
+        get: operations["threads_api_v1_projects__project_id__assistant_v2_threads_get"];
+        put?: never;
+        /** Thread */
+        post: operations["thread_api_v1_projects__project_id__assistant_v2_threads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/assistant/v2/threads/{thread_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages */
+        get: operations["messages_api_v1_projects__project_id__assistant_v2_threads__thread_id__messages_get"];
+        put?: never;
+        /** Send */
+        post: operations["send_api_v1_projects__project_id__assistant_v2_threads__thread_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/assistant/watch": {
         parameters: {
             query?: never;
@@ -802,6 +923,23 @@ export interface paths {
         put?: never;
         /** Build */
         post: operations["build_api_v1_projects__project_id__diagrams__commit__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/diagrams/{commit}/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Directory */
+        get: operations["directory_api_v1_projects__project_id__diagrams__commit__directory_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1777,7 +1915,7 @@ export interface components {
              * @default static
              * @enum {string}
              */
-            origin?: "static" | "gemini";
+            origin?: "static" | "gemini" | "nvidia";
             /** Repository Url */
             repository_url: string;
             /**
@@ -1887,6 +2025,11 @@ export interface components {
             excerpts: components["schemas"]["ArchitectureExcerpt"][];
             /** Limitations */
             limitations: string[];
+            /**
+             * Provider
+             * @default AI
+             */
+            provider?: string;
         };
         /** ArchitectureView */
         ArchitectureView: {
@@ -2154,6 +2297,187 @@ export interface components {
              * @default null
              */
             symbol?: string | null;
+        };
+        /** ChatAnswer */
+        ChatAnswer: {
+            /** Changes */
+            changes?: components["schemas"]["ChatChange"][];
+            /** Flow */
+            flow?: string[];
+            /** Limitations */
+            limitations?: string[];
+            /** Next Steps */
+            next_steps?: string[];
+            /**
+             * Schema Version
+             * @default 2.0.0
+             * @constant
+             */
+            schema_version?: "2.0.0";
+            /** Summary */
+            summary: string;
+        };
+        /** ChatChange */
+        ChatChange: {
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Explanation */
+            explanation: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "existing" | "modify" | "add" | "uncertain";
+            /** Paths */
+            paths?: string[];
+            /** Title */
+            title: string;
+        };
+        /** ChatConsentInput */
+        ChatConsentInput: {
+            /** Allow Metadata */
+            allow_metadata: boolean;
+            /**
+             * Allow Source
+             * @default false
+             */
+            allow_source?: boolean;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+        };
+        /** ChatConsentPreview */
+        ChatConsentPreview: {
+            /**
+             * Allow Source
+             * @default false
+             */
+            allow_source?: boolean;
+            /** Commit */
+            commit: string;
+            /** Consent Id */
+            consent_id?: string | null;
+            /** Context Hash */
+            context_hash: string;
+            /** Files */
+            files: string[];
+            /**
+             * Limits
+             * @default Mỗi câu hỏi dùng tối đa 5 file và 16 KiB trích đoạn đã được duyệt.
+             */
+            limits?: string;
+            /**
+             * Provider
+             * @default AI
+             */
+            provider?: string;
+        };
+        /** ChatContext */
+        ChatContext: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived?: boolean;
+            /** Commit */
+            commit?: string | null;
+            /**
+             * Files Read
+             * @default 0
+             */
+            files_read?: number;
+            /** Job Id */
+            job_id?: string | null;
+            /** Latest Commit */
+            latest_commit?: string | null;
+            /**
+             * Partial
+             * @default true
+             */
+            partial?: boolean;
+            /**
+             * Ready
+             * @default false
+             */
+            ready?: boolean;
+        };
+        /** ChatEvidence */
+        ChatEvidence: {
+            /** Commit */
+            commit: string;
+            /** Id */
+            id: string;
+            /** Line End */
+            line_end: number;
+            /** Line Start */
+            line_start: number;
+            /** Path */
+            path: string;
+        };
+        /** ChatMessage */
+        ChatMessage: {
+            answer?: components["schemas"]["ChatAnswer"] | null;
+            /** Created At */
+            created_at: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Evidence */
+            evidence?: components["schemas"]["ChatEvidence"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+            /** Technical */
+            technical?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ChatSend */
+        ChatSend: {
+            /**
+             * Consent Id
+             * Format: uuid
+             */
+            consent_id: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Question */
+            question: string;
+        };
+        /** ChatThread */
+        ChatThread: {
+            /** Commit */
+            commit: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Legacy
+             * @default false
+             */
+            legacy?: boolean;
+            /** Title */
+            title: string;
+        };
+        /** ChatThreadInput */
+        ChatThreadInput: {
+            /** Commit */
+            commit: string;
+            /** Idempotency Key */
+            idempotency_key: string;
         };
         /** ChatbotGuide */
         ChatbotGuide: {
@@ -2610,6 +2934,37 @@ export interface components {
             node_ids: string[];
             /** Title */
             title: string;
+        };
+        /** DirectoryEntry */
+        DirectoryEntry: {
+            /** Files Inside */
+            files_inside?: number | null;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
+        /** DirectoryPage */
+        DirectoryPage: {
+            /** Commit */
+            commit: string;
+            /**
+             * Complete
+             * @default true
+             */
+            complete?: boolean;
+            /** Entries */
+            entries: components["schemas"]["DirectoryEntry"][];
+            /** Hidden Count */
+            hidden_count: number;
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Path */
+            path: string;
+            /** Total */
+            total: number;
         };
         /** DurableRunExport */
         DurableRunExport: {
@@ -4867,6 +5222,11 @@ export interface components {
              */
             preview_id?: string;
             /**
+             * Provider
+             * @default AI
+             */
+            provider?: string;
+            /**
              * Scope
              * @default
              */
@@ -4958,7 +5318,7 @@ export interface components {
              * @default static
              * @enum {string}
              */
-            origin?: "static" | "gemini";
+            origin?: "static" | "gemini" | "nvidia";
             /**
              * Profile
              * @default system-architecture/1
@@ -7750,6 +8110,308 @@ export interface operations {
             };
         };
     };
+    preview_api_v1_projects__project_id__assistant_v2_consent_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatThreadInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConsentPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grant_api_v1_projects__project_id__assistant_v2_consents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatConsentInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConsentPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_projects__project_id__assistant_v2_consents__consent_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                consent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    context_api_v1_projects__project_id__assistant_v2_context_get: {
+        parameters: {
+            query?: {
+                commit?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatContext"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_api_v1_projects__project_id__assistant_v2_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemJobInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    threads_api_v1_projects__project_id__assistant_v2_threads_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThread"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    thread_api_v1_projects__project_id__assistant_v2_threads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatThreadInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThread"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_api_v1_projects__project_id__assistant_v2_threads__thread_id__messages_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_api_v1_projects__project_id__assistant_v2_threads__thread_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     watch_api_v1_projects__project_id__assistant_watch_get: {
         parameters: {
             query?: never;
@@ -7839,6 +8501,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiagramDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    directory_api_v1_projects__project_id__diagrams__commit__directory_get: {
+        parameters: {
+            query?: {
+                path?: string;
+                search?: string;
+                cursor?: number;
+                limit?: number;
+                hidden?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryPage"];
                 };
             };
             /** @description Validation Error */

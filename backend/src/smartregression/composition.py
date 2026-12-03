@@ -130,34 +130,21 @@ def published_repository_service(auth):
 def product_ai_service(auth, runs, *, recover=True):
 
     from smartregression.adapters.llm.budget import BudgetLedger
-    from smartregression.adapters.llm.gemini import WEB_MODEL, GeminiSettings
-    from smartregression.adapters.llm.repository_summary import GeminiRepositoryNarrator
+    from smartregression.adapters.llm.repository_summary import RepositoryNarrator
     from smartregression.adapters.storage.web_ai_store import PostgresAiStore
     from smartregression.application.web_ai import WebAiService
     from smartregression.contracts.repository import NarrativeResult
-    from smartregression.gemini_config import GeminiCredential, credential_environment
 
     def explain(context, identity, batch, campaign, *, model=None):
         try:
             if not re.fullmatch(r"[a-z0-9-]{1,80}", campaign) or not 1 <= batch <= 200:
                 raise ValueError("invalid_ai_campaign")
-            if model not in {None, WEB_MODEL, "gemini-3.5-flash-lite"}:
-                raise ValueError("invalid_ai_model")
-            from smartregression.auth_config import web_environment
-
-            secret_file = web_environment().get("SMARTREGRESSION_GEMINI_ENV_FILE")
-            credential = GeminiCredential.from_environment(
-                credential_environment(Path(secret_file) if secret_file else None)
-            )
             root = Path(__file__).resolve().parents[3] / "var/web-ai" / campaign
             if any(p.is_symlink() or p.is_junction() for p in (root, *root.parents)):
                 raise ValueError("unsafe_workspace")
             root.mkdir(parents=True, exist_ok=True)
-            transport = gemini_provider(
-                api_key=credential.api_key,
-                settings=GeminiSettings(model=model or WEB_MODEL, api_version="v1beta"),
-            )
-            narrator = GeminiRepositoryNarrator(
+            transport = ai_provider(model=model)
+            narrator = RepositoryNarrator(
                 transport,
                 BudgetLedger(root / f"batch-{batch}.json", session_id=f"{campaign}-batch-{batch}"),
             )
@@ -168,7 +155,12 @@ def product_ai_service(auth, runs, *, recover=True):
     store = PostgresAiStore(auth.store.engine)
     if recover:
         store.interrupt()
-    return WebAiService(store, runs.store.report, explain)
+    from smartregression.ai_config import AiSettings
+    from smartregression.auth_config import web_environment
+
+    return WebAiService(
+        store, runs.store.report, explain, settings=AiSettings.load(web_environment())
+    )
 
 
 def product_scenario_service(auth, explorer):
@@ -213,27 +205,17 @@ def product_repository_job_service(auth, projects, explorer, ai, *, recover=Fals
         store.recover()
 
     def generate(preview, identity, batch, campaign):
-        from smartregression.adapters.llm.architecture import GeminiArchitectureGenerator
+        from smartregression.adapters.llm.architecture import ArchitectureGenerator
         from smartregression.adapters.llm.budget import BudgetLedger
-        from smartregression.adapters.llm.gemini import WEB_MODEL, GeminiSettings
-        from smartregression.auth_config import web_environment
-        from smartregression.gemini_config import GeminiCredential, credential_environment
 
         if not re.fullmatch(r"[a-z0-9-]{1,80}", campaign) or not 1 <= batch <= 200:
             raise ValueError("invalid_ai_campaign")
-        secret_file = web_environment().get("SMARTREGRESSION_GEMINI_ENV_FILE")
-        credential = GeminiCredential.from_environment(
-            credential_environment(Path(secret_file) if secret_file else None)
-        )
         root = Path(__file__).resolve().parents[3] / "var/web-ai" / campaign
         if any(p.is_symlink() or p.is_junction() for p in (root, *root.parents)):
             raise ValueError("unsafe_workspace")
         root.mkdir(parents=True, exist_ok=True)
-        generator = GeminiArchitectureGenerator(
-            gemini_provider(
-                api_key=credential.api_key,
-                settings=GeminiSettings(model=WEB_MODEL, api_version="v1beta"),
-            ),
+        generator = ArchitectureGenerator(
+            ai_provider(),
             BudgetLedger(root / f"batch-{batch}.json", session_id=f"{campaign}-batch-{batch}"),
         )
         return generator.generate(preview, identity)
@@ -283,10 +265,9 @@ def repository_web_service(*, publisher=None, gate=None) -> RepositoryService:
 
     from smartregression.adapters.github_repository import GithubRepository
     from smartregression.adapters.llm.budget import BudgetLedger
-    from smartregression.adapters.llm.repository_summary import GeminiRepositoryNarrator
+    from smartregression.adapters.llm.repository_summary import RepositoryNarrator
     from smartregression.application.repository_analysis import RepositoryService
     from smartregression.contracts.repository import NarrativeResult
-    from smartregression.gemini_config import GeminiCredential, credential_environment
 
     root = Path(__file__).resolve().parents[3] / "var" / "web-analysis"
 
@@ -311,21 +292,11 @@ def repository_web_service(*, publisher=None, gate=None) -> RepositoryService:
 
     class LazyNarrator:
         def explain(self, payload: dict, *, run_id: str) -> NarrativeResult:
-            from smartregression.adapters.llm.gemini import WEB_MODEL, GeminiSettings
 
             try:
-                from smartregression.auth_config import web_environment
-
-                secret_file = web_environment().get("SMARTREGRESSION_GEMINI_ENV_FILE")
-                credential = GeminiCredential.from_environment(
-                    credential_environment(Path(secret_file) if secret_file else None)
-                )
                 root.mkdir(parents=True, exist_ok=True)
-                transport = gemini_provider(
-                    api_key=credential.api_key,
-                    settings=GeminiSettings(model=WEB_MODEL, api_version="v1beta"),
-                )
-                return GeminiRepositoryNarrator(
+                transport = ai_provider()
+                return RepositoryNarrator(
                     transport,
                     BudgetLedger(root / "budget.json", session_id="web-repository-summary-v1"),
                 ).explain(payload, run_id=run_id)
@@ -333,6 +304,36 @@ def repository_web_service(*, publisher=None, gate=None) -> RepositoryService:
                 return NarrativeResult(status="failed", error_code="provider_configuration")
 
     return RepositoryService(source_factory, LazyNarrator(), publisher=publisher)
+
+
+def ai_provider(*, model=None):
+    """All product AI uses the backend-selected provider, without silent fallback."""
+    from smartregression.ai_config import AiSettings, NvidiaCredential
+    from smartregression.auth_config import web_environment
+
+    env = web_environment()
+    selected = AiSettings.load(env)
+    if selected.provider == "nvidia":
+        from smartregression.adapters.llm.nvidia import NvidiaProvider, NvidiaSettings
+
+        if model not in {None, selected.model}:
+            raise ValueError("invalid_ai_model")
+        return NvidiaProvider(
+            NvidiaCredential.load(env).api_key,
+            settings=NvidiaSettings(selected.model),
+            tokenizer_path=env.get("SMARTREGRESSION_NVIDIA_TOKENIZER_FILE"),
+        )
+    from smartregression.adapters.llm.gemini import GeminiSettings
+    from smartregression.gemini_config import GeminiCredential, credential_environment
+
+    path = env.get("SMARTREGRESSION_GEMINI_ENV_FILE")
+    credential = GeminiCredential.from_environment(
+        credential_environment(Path(path) if path else None)
+    )
+    return gemini_provider(
+        api_key=credential.api_key,
+        settings=GeminiSettings(model=model or selected.model, api_version="v1beta"),
+    )
 
 
 def gemini_provider(*, api_key: str, settings: GeminiSettings | None = None) -> GeminiProvider:
@@ -527,20 +528,13 @@ def product_system_architecture_service(auth, projects, ai, *, recover=False):
     from smartregression.application.architecture_system import SystemArchitectureService
 
     def generate(preview, identity, batch, campaign, synthesis=False):
-        from smartregression.adapters.llm.architecture import GeminiArchitectureGenerator
+        from smartregression.adapters.llm.architecture import ArchitectureGenerator
         from smartregression.adapters.llm.budget import BudgetLedger
-        from smartregression.adapters.llm.gemini import WEB_MODEL, GeminiSettings
-        from smartregression.auth_config import web_environment
         from smartregression.contracts.architecture_system import SystemProposal
         from smartregression.core.architecture_context import validate_proposal
-        from smartregression.gemini_config import GeminiCredential, credential_environment
 
         if not re.fullmatch(r"[a-z0-9-]{1,80}", campaign) or not 1 <= batch <= 200:
             raise ValueError("invalid_ai_campaign")
-        secret_file = web_environment().get("SMARTREGRESSION_GEMINI_ENV_FILE")
-        credential = GeminiCredential.from_environment(
-            credential_environment(Path(secret_file) if secret_file else None)
-        )
         root = Path(__file__).resolve().parents[3] / "var/web-ai" / campaign
         if any(p.is_symlink() or p.is_junction() for p in (root, *root.parents)):
             raise ValueError("unsafe_workspace")
@@ -567,11 +561,8 @@ For stage=synthesis, return an introduction, limitations and flows using only kn
 IDs. Return empty components/relationships: synthesis must not introduce new claims.
 A flow follows an evidenced journey; do not turn sibling branches into a fictional runtime trace.
 """
-        generator = GeminiArchitectureGenerator(
-            gemini_provider(
-                api_key=credential.api_key,
-                settings=GeminiSettings(model=WEB_MODEL, api_version="v1beta"),
-            ),
+        generator = ArchitectureGenerator(
+            ai_provider(),
             BudgetLedger(root / f"batch-{batch}.json", session_id=f"{campaign}-batch-{batch}"),
             schema=SystemProposal,
             validate=validate_proposal,
@@ -592,4 +583,36 @@ A flow follows an evidenced journey; do not turn sibling branches into a fiction
         ai,
         generate,
         PostgresExplorerStore(auth.store.engine),
+    )
+
+
+def product_project_chat_service(auth, architecture, projects, ai, legacy=None):
+    from smartregression.adapters.storage.project_chat_store import ProjectChatStore
+    from smartregression.application.project_chat import ProjectChatService
+
+    def generate(packet, identity, batch, campaign):
+        import re
+
+        from smartregression.adapters.llm.architecture import ArchitectureGenerator
+        from smartregression.adapters.llm.budget import BudgetLedger
+        from smartregression.contracts.project_chat import ChatAnswer
+        from smartregression.core.project_chat import INSTRUCTION, validate_answer
+
+        if not re.fullmatch(r"[a-z0-9-]{1,80}", campaign) or not 1 <= batch <= 200:
+            raise ValueError("invalid_ai_campaign")
+        root = Path(__file__).resolve().parents[3] / "var/web-ai" / campaign
+        if any(p.is_symlink() or p.is_junction() for p in (root, *root.parents)):
+            raise ValueError("unsafe_workspace")
+        root.mkdir(parents=True, exist_ok=True)
+        generator = ArchitectureGenerator(
+            ai_provider(),
+            BudgetLedger(root / f"batch-{batch}.json", session_id=f"{campaign}-batch-{batch}"),
+            schema=ChatAnswer,
+            validate=validate_answer,
+            instruction=INSTRUCTION,
+        )
+        return generator.generate(packet, identity)
+
+    return ProjectChatService(
+        ProjectChatStore(auth.store.engine, ai.store), architecture, projects, ai, generate, legacy
     )

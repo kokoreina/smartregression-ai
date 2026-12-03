@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter
 
-from smartregression.adapters.llm.gemini import WEB_MODEL
+from smartregression.ai_config import AiSettings
+from smartregression.auth_config import web_environment
 from smartregression.contracts.chatbot import ChatbotGuide
 from smartregression.core.explorer.product_help import INTRODUCTION, LIMITATIONS, TOPICS
 
@@ -13,7 +14,10 @@ def chatbot_router():
     @router.get("/guide", response_model=ChatbotGuide)
     def guide():
         return ChatbotGuide(
-            introduction=INTRODUCTION, model=WEB_MODEL, topics=TOPICS, limitations=LIMITATIONS
+            introduction=INTRODUCTION,
+            model=AiSettings.load(web_environment()).model,
+            topics=TOPICS,
+            limitations=LIMITATIONS,
         )
 
     return router

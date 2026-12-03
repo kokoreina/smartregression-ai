@@ -1,3 +1,5 @@
+import { activityLabel } from '../../content/presentation'
+import { ProjectTracking } from './ProjectTracking'
 import { RepositorySyncProvider, RepositorySyncBanner } from './RepositorySync'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -8,7 +10,6 @@ import './projects.css'
 import { ProjectRuns } from './Runs'
 import { ResumeLink } from '../explorer/Notes'
 import { Explorer } from '../explorer/Explorer'
-import { RepositoryAssistant } from '../assistant/RepositoryAssistant'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 
 type Project = components['schemas']['Project']
@@ -148,6 +149,11 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
   const [refresh, setRefresh] = useState(0)
   const flight = useRef(false)
   useEffect(() => {
+    if (section !== 'assistant' || !project) return
+    window.dispatchEvent(new CustomEvent('sr:open-chat', { detail: project.id }))
+    setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'explorer'); next.set('mode', 'architecture'); return next }, { replace: true })
+  }, [section, project, setSearchParams])
+  useEffect(() => {
     let cancelled = false
     productRequest<Project>(`/projects/${projectId}`)
       .then(data => { if (!cancelled) { setProject(data); setTitle(data.title); setDescription(data.description); setUrl(data.repository_url); setError('') } })
@@ -193,16 +199,15 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
     {error && <button disabled={busy} onClick={() => setRefresh(old => old + 1)}>Tải lại dự án</button>}
     {notice && <div className="project-feedback"><FormNotice>{notice}</FormNotice><button type="button" aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button></div>}
     {!project || project.id !== projectId ? !error && <p role="status">Đang tải dự án…</p> : <><div className="project-heading"><div>{project.archived && <p className="eyebrow">Dự án đã lưu trữ</p>}<h1>{project.title}</h1>
-      <p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p></div>
-      <div className="project-header-actions"><button type="button" onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'assistant'); return next })}>Hỏi về dự án</button>{!project.archived && <Link className="secondary-action" to={`/app/projects/${project.id}/what-if`}>Thử thay đổi</Link>}</div></div>
+      <p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p></div></div>
       <RepositorySyncProvider key={`${project.id}:${project.repository_url}`} projectId={project.id} archived={project.archived}><RepositorySyncBanner />
       {project.archived && <FormNotice>Dự án đã lưu trữ: bạn vẫn xem và xuất lịch sử. Vào Cài đặt để khôi phục trước khi tạo phân tích mới.</FormNotice>}
       <nav className="project-sections" aria-label="Các phần của dự án">{[['architecture', 'Kiến trúc'], ['structure', 'Cấu trúc'], ['dependencies', 'Thay đổi & ảnh hưởng']].map(([mode, label]) => <button key={mode} type="button" aria-pressed={section === 'explorer' && (searchParams.get('mode') ?? 'architecture') === mode} onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'explorer'); next.set('mode', mode!); next.delete('job'); next.delete('scope'); next.delete('path'); next.delete('legacy'); if (mode === 'architecture') next.delete('commit'); return next })}>{label}</button>)}{[['runs', 'Lịch sử'], ['settings', 'Cài đặt']].map(([value, label]) => <button key={value} type="button" aria-pressed={section === value} onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', value ?? 'explorer'); return next })}>{label}</button>)}</nav>
-      {section === 'assistant' && <RepositoryAssistant key={project.id} projectId={project.id} repositoryUrl={project.repository_url} archived={project.archived} />}
+      {section === 'assistant' && <p>Đang mở trợ lý dự án…</p>}
       {section === 'explorer' && <Explorer key={project.repository_url} embedded archived={project.archived} />}
       {section === 'runs' && <><ResumeLink projectId={project.id} /><ProjectRuns key={project.id} projectId={project.id} archived={project.archived} /></>}
-      {section === 'settings' && <><button type="button" onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'activity'); return next })}>Xem hoạt động của dự án</button><form className="auth-card project-create" onSubmit={event => { event.preventDefault(); void mutate('update') }} aria-busy={busy}>
-        <h2>Cấu hình dự án</h2><label htmlFor="edit-title">Tên dự án</label><input id="edit-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120} disabled={busy} />
+      {section === 'settings' && <><details className="auth-card"><summary>Công cụ nâng cao</summary><p>Thử sửa một file hoặc so sánh các phương án trước khi thay đổi mã nguồn.</p><Link to={`/app/projects/${project.id}/what-if`}>Thử thay đổi và so sánh phương án</Link><ProjectTracking project={project.id} archived={project.archived} /></details><button type="button" onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'activity'); return next })}>Xem hoạt động của dự án</button><form className="auth-card project-create" onSubmit={event => { event.preventDefault(); void mutate('update') }} aria-busy={busy}>
+        <h2>Thông tin dự án</h2><label htmlFor="edit-title">Tên dự án</label><input id="edit-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120} disabled={busy} />
         <label htmlFor="edit-repository">URL repo GitHub public</label><input id="edit-repository" type="url" value={url} onChange={e => setUrl(e.target.value)} required maxLength={240} disabled={busy || project.repository_locked} aria-describedby="edit-repository-hint" />
         <p id="edit-repository-hint" className="field-hint">{project.repository_locked ? 'Dự án đã có dữ liệu phân tích hoặc lịch sử. Hãy tạo dự án mới nếu muốn dùng repo khác để giữ đúng nguồn kết quả.' : 'Bạn có thể đổi đường dẫn GitHub trước khi dự án có dữ liệu phân tích, theo dõi hoặc lịch sử.'} <Link to="/app/projects?create=1">Tạo dự án mới</Link></p>
         <label htmlFor="edit-description">Mô tả</label><textarea id="edit-description" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} disabled={busy} />
@@ -210,7 +215,7 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
         <section className="auth-card project-lifecycle"><h2>{project.archived ? 'Tiếp tục sử dụng dự án' : 'Tạm ngừng sử dụng dự án'}</h2><p>Lưu trữ chuyển dự án khỏi danh sách đang hoạt động, giữ nguyên lịch sử để xem và xuất. Dự án lưu trữ không tính vào giới hạn 3 dự án hoạt động.</p>
           <button type="button" disabled={busy} onClick={() => project.archived ? void mutate('restore') : setConfirmation('archive')}>{project.archived ? 'Khôi phục dự án' : 'Lưu trữ dự án'}</button></section>
         <section className="auth-card project-lifecycle project-delete-zone"><h2>Xóa dự án</h2><p>Chuyển dự án vào Thùng rác, dừng theo dõi tự động và ẩn dữ liệu khỏi khu vực làm việc. Có thể khôi phục; lịch sử và ngân sách AI được giữ nguyên.</p><button type="button" className="project-danger" disabled={busy} onClick={() => setConfirmation('delete')}>Xóa dự án</button></section></>}
-      {section === 'activity' && <div className="auth-card activity-card"><h2>Hoạt động gần đây</h2>{!activity && <p role="status">Đang tải hoạt động…</p>}<ul>{activity?.items.map(item => <li key={item.id}><span>{({ project_created: 'Tạo dự án', project_updated: 'Cập nhật dự án', project_archived: 'Lưu trữ dự án', project_restored: 'Khôi phục dự án', project_deleted: 'Chuyển vào Thùng rác', project_recovered: 'Khôi phục từ Thùng rác' } as Record<string, string>)[item.action] ?? item.action}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('vi-VN')}</time></li>)}</ul>{activity?.next_cursor && <button disabled={busy} onClick={() => void moreActivity()}>Tải thêm hoạt động</button>}</div>}
+      {section === 'activity' && <div className="auth-card activity-card"><h2>Hoạt động gần đây</h2>{!activity && <p role="status">Đang tải hoạt động…</p>}<ul>{activity?.items.map(item => <li key={item.id}><span>{activityLabel(item.action)}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('vi-VN')}</time></li>)}</ul>{activity?.next_cursor && <button disabled={busy} onClick={() => void moreActivity()}>Tải thêm hoạt động</button>}</div>}
     </RepositorySyncProvider></>}
     <ConfirmDialog open={confirmation !== null} title={confirmation === 'delete' ? 'Xóa dự án?' : 'Lưu trữ dự án?'} confirmLabel={confirmation === 'delete' ? 'Chuyển vào Thùng rác' : 'Xác nhận lưu trữ'} onClose={() => setConfirmation(null)} onConfirm={() => { const action = confirmation; setConfirmation(null); if (action) void mutate(action) }}>{confirmation === 'delete' ? `Chuyển “${project?.title}” vào Thùng rác. Dự án không còn truy cập được cho đến khi khôi phục. Lịch sử và ngân sách AI được giữ nguyên.` : `Tạm ngừng sử dụng “${project?.title}”. Bạn vẫn xem và xuất lịch sử, và có thể khôi phục để tiếp tục.`}</ConfirmDialog>
   </section>

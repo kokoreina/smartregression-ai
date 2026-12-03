@@ -6,27 +6,27 @@ export type Overview = components['schemas']['RepositoryOverview']
 export type Result = components['schemas']['RepositoryAnalysisResponse']
 
 export const messages: Record<string, string> = {
-  sensitive_question: 'Câu hỏi có dấu hiệu chứa credential. Hãy bỏ API key, mật khẩu hoặc token trước khi gửi Gemini.',
+  sensitive_question: "Câu hỏi có dấu hiệu chứa credential. Hãy bỏ API key, mật khẩu hoặc token trước khi gửi trợ lý.",
   repository_tree_incomplete: 'GitHub trả cây bị cắt bớt. Chưa thể hiển thị toàn bộ cấu trúc của commit này.',
-  repository_tree_limit: 'Cây vượt giới hạn hiển thị: 5.000 mục hoặc 2 MB metadata. Hãy thử repo nhỏ hơn.',
+  repository_tree_limit: "Cây vượt giới hạn hiển thị: 5.000 mục hoặc 2 MB thông tin dự án. Hãy thử repo nhỏ hơn.",
   github_invalid_response: 'Metadata cây Git không hợp lệ. Hệ thống chưa hiển thị cây để tránh sai cấu trúc.',
   github_unavailable: 'Chưa kết nối được GitHub. Vui lòng thử lại sau.',
   github_redirect_rejected: 'Địa chỉ repo đã chuyển hướng. Hãy nhập URL GitHub chính thức hiện tại.',
   github_lookup_failed_or_rate_limited: 'Không đọc được repo. Kiểm tra URL public hoặc chờ GitHub hết giới hạn truy cập.',
-  repository_limit: 'Repo vượt giới hạn bản thử: tối đa 1.000 file, 1 MB/file và 16 MB/snapshot; giới hạn tính cả video, ảnh và dữ liệu. Hãy chọn repo nhỏ hơn để thử.',
+  repository_limit: "Repo vượt giới hạn bản thử: tối đa 1.000 file, 1 MB/file và 16 MB/dữ liệu phiên bản; giới hạn tính cả video, ảnh và dữ liệu. Hãy chọn repo nhỏ hơn để thử.",
   github_rate_limit: 'GitHub đang giới hạn truy cập. Vui lòng thử lại sau.',
   github_timeout: 'GitHub phản hồi quá chậm. Vui lòng thử lại.',
-  github_repository_or_commit_not_found: 'Không tìm thấy repo public hoặc commit đã chọn.',
+  github_repository_or_commit_not_found: "Không tìm thấy dự án GitHub công khai hoặc commit đã chọn.",
   unsupported_snapshot_entry: 'Repo có submodule hoặc symlink; bản thử hiện chưa hỗ trợ.',
-  snapshot_mismatch: 'Nội dung tải về không khớp snapshot Git; đã dừng phân tích.',
-  snapshot_acquisition_failed: 'Không tải và xác minh được snapshot GitHub. Lượt này chưa tới bước gọi Gemini.',
+  snapshot_mismatch: "Nội dung tải về không khớp dữ liệu phiên bản Git; đã dừng phân tích.",
+  snapshot_acquisition_failed: "Không tải và xác minh được dữ liệu phiên bản GitHub. Lượt này chưa tới bước gọi trợ lý.",
   analysis_busy: 'Một lượt phân tích khác đang chạy. Vui lòng đợi hoàn tất.',
-  provider_configuration: 'Backend chưa nạp cấu hình Gemini hợp lệ.',
-  provider_timeout: 'Gemini hết thời gian phản hồi; kết quả phân tích tĩnh vẫn có bên dưới.',
-  provider_budget: 'Đã chạm giới hạn context/ngân sách: tối đa 5 lượt Gemini cho phiên demo này.',
-  provider_invalid_output: 'Gemini trả kết quả chưa qua kiểm tra định dạng hoặc tham chiếu; không hiển thị nhận định đó.',
-  provider_quota: 'Tài khoản Gemini chưa đủ quota cho lượt này.',
-  provider_auth: 'Backend không xác thực được với Gemini.',
+  provider_configuration: "Backend chưa nạp cấu hình trợ lý hợp lệ.",
+  provider_timeout: "trợ lý hết thời gian phản hồi; kết quả phân tích tĩnh vẫn có bên dưới.",
+  provider_budget: "Đã chạm giới hạn context/ngân sách: tối đa 5 lượt trợ lý cho phiên demo này.",
+  provider_invalid_output: "trợ lý trả kết quả chưa qua kiểm tra định dạng hoặc tham chiếu; không hiển thị nhận định đó.",
+  provider_quota: "Tài khoản trợ lý chưa đủ quota cho lượt này.",
+  provider_auth: "Backend không xác thực được với trợ lý.",
 }
 
 export async function post(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
@@ -36,7 +36,7 @@ export async function post(path: string, body: unknown, signal: AbortSignal): Pr
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
   } catch (error) {
     if (signal.aborted) throw error
-    throw new Error('Không kết nối được API. Kiểm tra backend và thử lại; bạn vẫn có thể mở báo cáo đã lưu.')
+    throw new Error('Không kết nối được máy chủ. Hãy thử lại sau; bạn vẫn có thể mở báo cáo đã lưu.')
   }
   let data: unknown
   try { data = await response.json() }
@@ -44,7 +44,7 @@ export async function post(path: string, body: unknown, signal: AbortSignal): Pr
   if (!response.ok) {
     const code = data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
       ? data.message : ''
-    throw new Error(messages[code] ?? 'Không hoàn tất yêu cầu. Kiểm tra repo public, commit và kết nối backend.')
+    throw new Error(messages[code] ?? "Không hoàn tất yêu cầu. Kiểm tra dự án GitHub công khai, commit và kết nối backend.")
   }
   return data
 }
@@ -97,10 +97,10 @@ export function analysisValue(value: unknown): Result {
     || !value.narrative_evidence.every(e => object(e)
       && text(e.id) && text(e.path) && keys(e, ['id', 'path', 'change', 'symbol', 'imports', 'relationship', 'explanation'])
       && ['change', 'symbol', 'imports', 'relationship', 'explanation'].every(k => optionalText(e[k])))) {
-    throw new Error('Thiếu bằng chứng metadata cho nhận định Gemini.')
+    throw new Error("Thiếu bằng chứng thông tin dự án cho nhận định trợ lý.")
   }
   const evidence = new Map(value.narrative_evidence.map(e => [e.id, e.path]))
-  if (evidence.size !== value.narrative_evidence.length) throw new Error('Tham chiếu metadata trùng lặp.')
+  if (evidence.size !== value.narrative_evidence.length) throw new Error("Tham chiếu thông tin dự án trùng lặp.")
   const narrative = value.narrative
   if (!object(narrative) || !('status' in narrative)
     || !keys(narrative, ['status', 'data', 'model', 'error_code', 'reason', 'usage', 'prompt_sha256'])
@@ -114,11 +114,11 @@ export function analysisValue(value: unknown): Result {
     || !validUsage(narrative.usage)
     || (narrative.status !== 'completed' && narrative.data != null)
     || (narrative.status === 'failed' && !text(narrative.error_code))) {
-    throw new Error('Trạng thái Gemini không hợp lệ.')
+    throw new Error("Trạng thái trợ lý không hợp lệ.")
   }
   if (narrative.status === 'completed') {
     if (!('data' in narrative) || !narrative.data || typeof narrative.data !== 'object') {
-      throw new Error('Thiếu nội dung Gemini.')
+      throw new Error("Thiếu nội dung trợ lý.")
     }
     const data = narrative.data
     if (!('summary' in data) || typeof data.summary !== 'string'
@@ -131,7 +131,7 @@ export function analysisValue(value: unknown): Result {
         && f.evidence_ids.every((id: unknown) => typeof id === 'string' && evidence.get(id) === f.path))
       || !('limitations' in data) || !Array.isArray(data.limitations)
       || data.limitations.length > 8 || !data.limitations.every(l => text(l))) {
-      throw new Error('Nội dung Gemini không đúng định dạng.')
+      throw new Error("Nội dung trợ lý không đúng định dạng.")
     }
   }
   return value as Result

@@ -75,13 +75,13 @@ function IdentitySection({ report }: { report: StageAnalysisReport }) {
 function StageStatusBar({ report }: { report: StageAnalysisReport }) {
   const s = report.stages
   const stageMap: [string, StageResult][] = [
-    ['Snapshots', s.snapshots],
-    ['Changes', s.changes],
-    ['Graph', s.graph],
-    ['Impact', s.impact],
-    ['Inventory', s.inventory],
-    ['Retrieval', s.retrieval],
-    ['Evidence', s.evidence],
+    ['Đọc phiên bản', s.snapshots],
+    ['Những thay đổi', s.changes],
+    ['Quan hệ mã nguồn', s.graph],
+    ['Phần cần kiểm tra', s.impact],
+    ['Danh sách kiểm thử', s.inventory],
+    ['Tìm thông tin liên quan', s.retrieval],
+    ['Nguồn tham khảo', s.evidence],
     ['Review', s.review_ordering],
   ]
   return (
@@ -270,12 +270,12 @@ export function StageReportView({ report }: { report: StageAnalysisReport }) {
       </section>
       <section className="card" aria-label="Context truy hồi">
         <SectionHeader>Context truy hồi</SectionHeader>
-        <p>Trạng thái: {statusLabel(report.stages.retrieval.status)}. Chỉ hiển thị metadata đã kiểm tra cấu trúc; file báo cáo không tự chứng minh source tồn tại hoặc cấp quyền thực thi.</p>
+        <p>Trạng thái: {statusLabel(report.stages.retrieval.status)}. Chỉ hiển thị thông tin dự án đã kiểm tra cấu trúc; file báo cáo không tự chứng minh source tồn tại hoặc cấp quyền thực thi.</p>
         {report.stages.retrieval.data?.items.length === 0 && <p>Không có context trong kết quả truy hồi này; cần xem trạng thái và giới hạn, không suy ra không có rủi ro.</p>}
         {report.stages.retrieval.data?.sources.map((source) => <details key={`${source.index_id}-${source.configuration_id}`}>
           <summary>Nguồn {source.snapshot.commit.slice(0, 10)} · {source.index_id.slice(0, 12)}</summary>
           <p>Repository: <code>{source.snapshot.repository_id}</code> · Commit: <code>{source.snapshot.commit}</code></p>
-          <p>Snapshot: <code>{source.snapshot.snapshot_id}</code></p>
+          <p>Dữ liệu phiên bản: <code>{source.snapshot.snapshot_id}</code></p>
           <p>Index: <code>{source.index_id}</code> · Config: <code>{source.configuration_id}</code></p>
         </details>)}
         {report.stages.retrieval.data?.items.map((item) => <article key={item.id}>
@@ -284,7 +284,7 @@ export function StageReportView({ report }: { report: StageAnalysisReport }) {
           <p className="muted">Điểm từ vựng: {item.score ?? 'chưa có'}; không phải xác suất lỗi.</p>
           <details>
             <summary>Định danh context #{item.rank}</summary>
-            <p>Chunk: <code>{item.id}</code> · Snapshot: <code>{item.snapshot.snapshot_id}</code></p>
+            <p>Chunk: <code>{item.id}</code> · Dữ liệu phiên bản: <code>{item.snapshot.snapshot_id}</code></p>
             <p>Index: <code>{item.index_id}</code> · Config: <code>{item.configuration_id}</code></p>
           </details>
         </article>)}

@@ -140,6 +140,10 @@ def pack_request(request: ProposalRequest, settings: GeminiSettings) -> PackedRe
 
 
 def _error_code(exc: Exception) -> ProviderError:
+    from smartregression.adapters.llm.nvidia import NvidiaFailure
+
+    if isinstance(exc, NvidiaFailure):
+        return exc.public_code
     if isinstance(exc, (TimeoutError, httpx2.TimeoutException)):
         return "provider_timeout"
     if isinstance(exc, errors.APIError):

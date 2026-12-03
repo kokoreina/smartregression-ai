@@ -1,3 +1,4 @@
+import { friendlyErrors } from '../../content/presentation'
 import type { components } from '../../types/generated'
 
 export type CurrentUser = components['schemas']['CurrentUser']
@@ -10,6 +11,10 @@ type ProfileUpdate = components['schemas']['ProfileUpdate']
 type EmailInput = components['schemas']['EmailInput']
 
 const messages: Record<string, string> = {
+  chat_context_changed: 'Dữ liệu dự án đã thay đổi. Hãy bắt đầu cuộc trò chuyện mới để dùng thông tin hiện tại.',
+  chat_consent_required: 'Bạn cần cho phép trợ lý sử dụng dữ liệu của phiên bản này trước khi gửi câu hỏi.',
+  message_limit: 'Cuộc trò chuyện đã đủ dài. Hãy bắt đầu cuộc trò chuyện mới để hỏi tiếp.',
+  thread_limit: 'Dự án đã đạt giới hạn cuộc trò chuyện được lưu. Hãy mở lại một cuộc trò chuyện có sẵn.',
   architecture_unavailable: 'Dịch vụ kiến trúc hệ thống chưa sẵn sàng. Bản đã lưu vẫn được giữ.',
   architecture_render_busy: 'Máy chủ đang bố trí sơ đồ khác. Dữ liệu vẫn được giữ; hãy thử hiển thị lại sau ít giây.',
   architecture_render_failed: 'Chưa bố trí được sơ đồ. Bản kiến trúc và bằng chứng vẫn còn trong danh sách bên dưới.',
@@ -35,13 +40,13 @@ const messages: Record<string, string> = {
   diagram_unavailable: 'Dịch vụ sơ đồ chưa sẵn sàng. Nội dung đã lưu vẫn được giữ; hãy thử kết nối lại sau.',
   diagram_build_failed: 'Chưa tạo được sơ đồ. Hãy thử lại hoặc thu hẹp phạm vi.',
   diagram_state_unavailable: 'Chưa lưu được vị trí sơ đồ. Dữ liệu đang xem vẫn được giữ.',
-  diagram_identity_mismatch: 'Sơ đồ không khớp repository hoặc phiên bản đã chọn. Hãy tải lại.',
+  diagram_identity_mismatch: "Sơ đồ không khớp dự án hoặc phiên bản đã chọn. Hãy tải lại.",
   diagram_integrity_failed: 'Dữ liệu sơ đồ đã lưu không còn toàn vẹn. Cần kiểm tra backend.',
   diagram_cache_conflict: 'Kết quả bố trí khác với cache của cùng phiên bản. Kết quả cũ được giữ; cần kiểm tra cấu hình layout.',
   unknown_focus_path: 'File không nằm trong phần dữ liệu đang xem. Hãy chọn lại từ danh sách.',
   question_out_of_scope: 'Chỉ hỏi về mã nguồn, chức năng hoặc thay đổi của repo đã chọn. Hãy nêu file, symbol hoặc chức năng cần tìm.',
   prompt_injection_rejected: 'Yêu cầu thay đổi chỉ dẫn, tiết lộ bí mật hoặc thực hiện tác vụ ngoài phạm vi đã bị chặn. Bạn có thể hỏi về mã nguồn của repo.',
-  untrusted_excerpt: 'Trích đoạn có chỉ dẫn không tin cậy hoặc nội dung nhạy cảm nên chưa được gửi cho Gemini. Hãy chọn đoạn khác.',
+  untrusted_excerpt: "Trích đoạn có chỉ dẫn không tin cậy hoặc nội dung nhạy cảm nên chưa được gửi cho trợ lý. Hãy chọn đoạn khác.",
   invalid_credentials: 'Email hoặc mật khẩu chưa đúng.',
   authentication_required: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
   email_verification_required: 'Hãy xác thực email để tiếp tục.',
@@ -62,10 +67,10 @@ const messages: Record<string, string> = {
   github_timeout: 'GitHub phản hồi quá chậm. Hãy thử lại sau hoặc mở báo cáo đã lưu.',
   github_unavailable: 'Chưa kết nối được GitHub. Kiểm tra mạng rồi thử lại sau.',
   github_repository_or_commit_not_found: 'Không tìm thấy dự án GitHub công khai hoặc phiên bản đã chọn. Kiểm tra đường dẫn và chọn lại phiên bản.',
-  repository_lookup_failed: 'Không đọc được repo public. Kiểm tra URL, kết nối hoặc thử lại sau.',
+  repository_lookup_failed: "Không đọc được dự án GitHub công khai. Kiểm tra URL, kết nối hoặc thử lại sau.",
   repository_limit: 'Lượt phân tích này vượt giới hạn dữ liệu. Khu vực Khám phá dùng cách đọc chọn lọc cho repo lớn; kết quả cũ vẫn được giữ.',
   repository_tree_limit: 'Cây vượt giới hạn 5.000 mục. Hãy chọn repo nhỏ hơn.',
-  repository_tree_incomplete: 'GitHub trả cây chưa đầy đủ. Chưa thể dùng snapshot này.',
+  repository_tree_incomplete: "GitHub trả cây chưa đầy đủ. Chưa thể dùng dữ liệu phiên bản này.",
   snapshot_not_ready: 'Chưa đọc xong dữ liệu của phiên bản này. Hãy mở dự án và chọn Đọc và phân tích dự án.',
   snapshot_mismatch: 'Dữ liệu không khớp phiên bản đã chọn. Hãy đọc lại dữ liệu phiên bản.',
   explorer_snapshot_failed: 'Chưa đọc được dữ liệu dự án. Xem chi tiết lỗi hoặc tiếp tục từ phần đã đọc.',
@@ -80,22 +85,20 @@ const messages: Record<string, string> = {
   assistant_unavailable: 'Trợ lý chưa sẵn sàng. Hãy kiểm tra backend và migration dữ liệu.',
   thread_not_found: 'Hội thoại không còn tồn tại hoặc bạn không có quyền truy cập.',
   thread_config_mismatch: 'Hội thoại gắn với bản phân tích trước. Hãy tạo hội thoại mới cho phiên bản đang xem.',
-  thread_limit: 'Dự án đã có 100 hội thoại. Hãy xóa hội thoại không cần giữ trước khi tạo thêm.',
-  message_limit: 'Hội thoại đã đủ 100 lượt. Hãy tạo hội thoại mới để tiếp tục.',
   unknown_watch_path: 'Có đường dẫn theo dõi không tồn tại ở nhánh đã chọn. Hãy kiểm tra cây thư mục.',
   watch_not_configured: 'Hãy lưu nhánh và vùng mã theo dõi trước khi kiểm tra thay đổi.',
   change_report_not_available: 'Chưa có báo cáo thay đổi cho commit này. Hãy đồng bộ nhánh rồi mở thông báo tương ứng.',
   invalid_search_query: 'Truy vấn cần 1–600 ký tự và tối đa 10 kết quả.',
   sensitive_question: 'Nội dung có dấu hiệu thông tin nhạy cảm. Hãy loại bỏ trước khi gửi.',
   sensitive_input: 'Nội dung có dấu hiệu thông tin nhạy cảm. Hãy loại bỏ trước khi lưu phương án.',
-  report_view_not_found: 'Snapshot dashboard không còn khả dụng hoặc đã hết hạn. Hãy cập nhật tổng quan.',
+  report_view_not_found: "Dữ liệu phiên bản dashboard không còn khả dụng hoặc đã hết hạn. Hãy cập nhật tổng quan.",
   export_row_limit: 'Bộ lọc vượt 10.000 dòng. Hãy thu hẹp dự án hoặc khoảng thời gian.',
   invalid_report_filter: 'Bộ lọc thời gian chưa hợp lệ. Hãy chọn khoảng trong quá khứ và múi giờ hợp lệ.',
 }
 
 export class AccountError extends Error {
   constructor(public code: string, public status: number, public retryAfter?: number) {
-    super(messages[code] ?? 'Không thể hoàn tất yêu cầu. Hãy thử lại sau.')
+    super(friendlyErrors[code] ?? messages[code] ?? 'Không thể hoàn tất yêu cầu. Hãy thử lại sau.')
   }
 }
 
@@ -156,7 +159,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown, kind: 'j
     return data as T
   } catch (error) {
     if (error instanceof AccountError) throw error
-    throw new Error('Không kết nối được API. Kiểm tra mạng hoặc thử lại sau.')
+    throw new Error('Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.')
   }
 }
 

@@ -101,7 +101,7 @@ class ScenarioService:
                 [
                     "Natural-language input is a hypothesis, not observed code.",
                     "No static impact percentage can be inferred from this description.",
-                    "Use an explicit AI request for interpretation; saving does not call Gemini.",
+                    "Use an explicit AI request for interpretation; saving does not call AI.",
                 ]
             )
         value = Scenario(

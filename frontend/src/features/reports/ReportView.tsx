@@ -1,17 +1,18 @@
+import { statusLabel } from '../../content/presentation'
 import { EvidenceItem } from '../../components/EvidenceItem'
 import type { AnalysisReport } from './demo'
 
 export function ReportView({ report }: { report: AnalysisReport }) {
   return <>
     <section className="card">
-      <div className="section-heading"><h2>Repository & commits</h2><span className="badge">DEMO</span></div>
+      <div className="section-heading"><h2>Dự án và phiên bản</h2><span className="badge">DEMO</span></div>
       <p>{report.repository}</p>
       <div className="commits">
-        <div><span className="label">Base commit</span><code>{report.commits.base}</code></div>
+        <div><span className="label">Phiên bản trước</span><code>{report.commits.base}</code></div>
         <span aria-hidden="true">→</span>
-        <div><span className="label">Target commit</span><code>{report.commits.target}</code></div>
+        <div><span className="label">Phiên bản cần xem</span><code>{report.commits.target}</code></div>
       </div>
-      <p className="muted">Phân tích: {report.analysis_status} · Thực thi: {report.execution_status}</p>
+      <p className="muted">Phân tích: {statusLabel(report.analysis_status)} · Thực thi: {statusLabel(report.execution_status)}</p>
     </section>
     <div className="columns">
       <section className="card">

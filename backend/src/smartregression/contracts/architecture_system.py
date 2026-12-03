@@ -136,7 +136,7 @@ class SystemDocument(WebValue):
     flows: list[SystemFlow]
     evidence: list[GraphEvidence]
     coverage: SystemCoverage
-    origin: Literal["static", "gemini"] = "static"
+    origin: Literal["static", "gemini", "nvidia"] = "static"
     model: str | None = None
     context_hash: str = ""
     created_at: str = ""
@@ -248,6 +248,7 @@ class SystemExcerpt(WebValue):
 
 class SystemContext(ArchitectureScope):
     commit: GitHubCommit
+    provider: str = "AI"
     context_hash: str
     packets: list[list[SystemExcerpt]] = Field(max_length=8)
     generation_limit: int = Field(default=10, le=10)

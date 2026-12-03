@@ -10,7 +10,7 @@ export type Proof = components['schemas']['GraphEvidence']
 export type SavedState = Omit<Required<components['schemas']['DiagramState']>, 'query' | 'camera'> & { query: Query; camera: Camera | null }
 export type Camera = Required<components['schemas']['DiagramCamera']>
 export const modes: { id: Mode; title: string; description: string }[] = [
-  { id: 'structure', title: 'Cấu trúc', description: 'Thư mục và file trong repository' },
+  { id: 'structure', title: 'Cấu trúc', description: "Thư mục và file trong dự án" },
   { id: 'architecture', title: 'Kiến trúc', description: 'Tổng quan module và luồng quan hệ' },
   { id: 'dependencies', title: 'Phụ thuộc', description: 'Imports, lời gọi và ảnh hưởng tiềm năng' },
 ]

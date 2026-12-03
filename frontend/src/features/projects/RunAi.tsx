@@ -19,7 +19,7 @@ export function RunAi({ projectId, runId, onResult }: { projectId: string; runId
   const attempt = useRef<{ question: string; key: string } | null>(null)
   useEffect(() => {
     active.current = true
-    productRequest<Quota>('/usage').then(value => { if (active.current) setQuota(value) }).catch(() => { if (active.current) setNotice('Thông tin quota AI chưa sẵn sàng; báo cáo tĩnh vẫn sử dụng được.') })
+    productRequest<Quota>('/usage').then(value => { if (active.current) setQuota(value) }).catch(() => { if (active.current) setNotice('Chưa kiểm tra được lượt sử dụng trợ lý. Báo cáo đã lưu vẫn mở được.') })
     return () => { active.current = false }
   }, [])
 
@@ -36,20 +36,20 @@ export function RunAi({ projectId, runId, onResult }: { projectId: string; runId
         job = await productRequest<Job>(`/projects/${projectId}/runs/${runId}/ai/${job.id}`)
       }
       if (!active.current) return
-      if (job.result) { onResult(job.result); setNotice(job.status === 'completed' ? 'Giải thích đã được lưu. Mở lại báo cáo không gọi Gemini nữa.' : 'AI chưa hoàn tất; phần phân tích tĩnh vẫn được giữ. Không tự gửi lại yêu cầu.') }
+      if (job.result) { onResult(job.result); setNotice(job.status === 'completed' ? "Giải thích đã được lưu. Mở lại báo cáo không gọi trợ lý nữa." : 'AI chưa hoàn tất; phần phân tích tĩnh vẫn được giữ. Không tự gửi lại yêu cầu.') }
       else setNotice('Yêu cầu vẫn đang xử lý. Mở lại báo cáo sau; hệ thống không tự tạo lượt mới.')
       setQuota(await productRequest<Quota>('/usage'))
     } catch (cause) { if (active.current) setError(cause instanceof Error ? cause.message : 'Không hoàn tất yêu cầu AI.') }
     finally { flight.current = false; if (active.current) setBusy(false) }
   }
 
-  return <form className="auth-card project-create" onSubmit={submit} aria-busy={busy}><h2>Gemini hỗ trợ phân tích</h2>
-    <p>Chỉ gửi metadata: repo, SHA, đường dẫn, quan hệ phụ thuộc, thay đổi và câu hỏi. Không gửi toàn bộ source code.</p>
-    {quota && <p>Đã dùng {quota.used_calls}/{quota.granted_calls} lượt được cấp. Ngân sách tối đa {(quota.cap_micro_usd / 1_000_000).toFixed(2)} USD; {quota.unknown_actual_count} lượt chưa xác định chi phí thực.</p>}
-    <label htmlFor="ai-question">Câu hỏi cho Gemini</label><textarea id="ai-question" value={question} maxLength={600} disabled={busy} onChange={e => { setQuestion(e.target.value); attempt.current = null }} />
-    <label className="checkbox-label"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />Tôi đồng ý gửi metadata và câu hỏi tới Gemini.</label>
+  return <form className="auth-card project-create" onSubmit={submit} aria-busy={busy}><h2>trợ lý hỗ trợ phân tích</h2>
+    <p>Chỉ gửi thông tin dự án: repo, SHA, đường dẫn, quan hệ phụ thuộc, thay đổi và câu hỏi. Không gửi toàn bộ source code.</p>
+    {quota && <details><summary>Lượt sử dụng còn lại</summary><p>Đã dùng {quota.used_calls}/{quota.granted_calls} lượt được cấp. Ngân sách tối đa {(quota.cap_micro_usd / 1_000_000).toFixed(2)} USD; {quota.unknown_actual_count} lượt chưa xác định chi phí thực.</p></details>}
+    <label htmlFor="ai-question">Câu hỏi cho trợ lý</label><textarea id="ai-question" value={question} maxLength={600} disabled={busy} onChange={e => { setQuestion(e.target.value); attempt.current = null }} />
+    <label className="checkbox-label"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />Tôi đồng ý gửi thông tin dự án và câu hỏi tới trợ lý.</label>
     <p className="field-hint">Không nhập mật khẩu, API key hoặc source nhạy cảm vào câu hỏi. Quota do operator cấp; tài khoản mới mặc định bằng 0.</p>
     {error && <FormNotice error>{error}</FormNotice>}{notice && <FormNotice>{notice}</FormNotice>}
-    <button className="primary-button" disabled={busy || !consent || !quota || quota.used_calls >= quota.granted_calls}>{busy ? 'Đang chờ Gemini…' : 'Yêu cầu giải thích và lưu'}</button>
+    <button className="primary-button" disabled={busy || !consent || !quota || quota.used_calls >= quota.granted_calls}>{busy ? "Đang chờ trợ lý…" : 'Yêu cầu giải thích và lưu'}</button>
   </form>
 }
