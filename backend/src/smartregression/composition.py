@@ -28,6 +28,7 @@ def account_service(stack: ExitStack, *, required: bool = False):
     from smartregression.adapters.storage.auth_store import PostgresAuthStore
     from smartregression.adapters.storage.config import load_database_settings
     from smartregression.adapters.storage.connection import database_engine
+    from smartregression.adapters.storage.runtime_grants import check_runtime_schema_ready
     from smartregression.application.auth import AuthService
     from smartregression.auth_config import AuthSettings, web_environment
 
@@ -37,6 +38,7 @@ def account_service(stack: ExitStack, *, required: bool = False):
     settings = AuthSettings.load(env)
     database = load_database_settings(env, allow_loopback_test=settings.local_http)
     engine = stack.enter_context(database_engine(database))
+    check_runtime_schema_ready(engine)
     mailer = GmailMailer(
         env.get("SMARTREGRESSION_SMTP_USERNAME", ""),
         env.get("SMARTREGRESSION_SMTP_PASSWORD", ""),

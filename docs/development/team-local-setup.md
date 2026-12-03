@@ -1,8 +1,21 @@
 # Chạy SmartRegression trên máy thành viên
 
-Hướng dẫn cho checkout có tính năng Repository Assistant, ngày 19/11/2026.
-Mỗi máy có database, tài khoản, API key và quota riêng; clone Git không sao chép
-cấu hình hoặc dữ liệu trên máy Khánh. Chạy các lệnh tại thư mục gốc repository.
+## Cách nhanh nhất (1 lệnh tự chuẩn bị DB & tự chạy migration sau mỗi lần `git pull`)
+
+Sau khi đã cài dependencies (`uv sync --locked` và `npm --prefix frontend ci`) và bật Docker Desktop, mỗi lần muốn chạy dự án trên Windows PowerShell chỉ cần gõ **1 lệnh duy nhất** tại thư mục gốc repo:
+
+```powershell
+.\scripts\dev\start_local.ps1
+```
+
+Lệnh này tự động:
+1. Kiểm tra DB local: nếu máy clone lần đầu thì tự tạo DB và nâng lên revision mới nhất (`20261203_26`) kèm đủ quyền runtime; nếu máy đã có DB và vừa `git pull` có migration mới thì tự động sao lưu (`pg_dump`) + chạy `migrate_local.py` (nếu đã mới nhất thì bỏ qua trong < 1 giây).
+2. Mở Backend (`http://127.0.0.1:8000`, vẫn dùng role `smartregression_web_runtime` không có quyền DDL) và Frontend (`http://127.0.0.1:5173`). Nhấn `Ctrl+C` để dừng cả hai.
+3. Tùy chọn: dùng `.\scripts\dev\start_local.ps1 -WithWorker` để chạy kèm worker tự kiểm tra commit GitHub mới, hoặc `-MigrateOnly` để chỉ đồng bộ DB.
+
+---
+
+Hướng dẫn chi tiết thủ công bên dưới vẫn giữ nguyên cho trường hợp muốn tách từng terminal. Mỗi máy có database, tài khoản, API key và quota riêng; clone Git không sao chép cấu hình hoặc dữ liệu trên máy thành viên khác. Chạy các lệnh tại thư mục gốc repository.
 
 Explorer ba chế độ mới (30/11/2026) cần Node 22 ở PATH của **backend** để bố trí
 sơ đồ bằng Archify. Áp dụng migration head `20261130_19` và runtime grants trước
