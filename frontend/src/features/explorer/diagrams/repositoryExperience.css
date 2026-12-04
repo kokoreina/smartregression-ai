@@ -303,6 +303,23 @@
 .repository-experience .react-flow__controls-button { width:40px; height:40px; min-height:40px; padding:10px; }
 .repository-experience .sr-diagram-card.kind-component { background:var(--surface); border:1.5px solid var(--branch-color); box-shadow:0 6px 18px rgb(15 23 42 / 5%); }
 .repository-experience .sr-diagram-card.kind-component strong { font-size:14px; line-height:20px; }.repository-experience .sr-card-meta { font-size:12px; line-height:16px; }
+.repo-open-prs { display:grid; gap:8px; margin:0 0 18px; padding:12px 14px; border-radius:12px; border:1px solid var(--accent-border); background:color-mix(in srgb, var(--selected-surface) 55%, var(--subtle-surface)); }
+.repo-open-prs-label { font-size:12.5px; font-weight:650; color:var(--primary); }
+.repo-open-prs-list { display:flex; flex-wrap:wrap; gap:8px; }
+.repo-pr-chip { display:inline-flex; flex-wrap:wrap; align-items:center; gap:7px; min-height:36px; max-width:100%; padding:6px 11px; border-radius:9px; border:1px solid var(--border-strong); background:var(--surface); color:var(--foreground); font-size:12.5px; text-align:left; cursor:pointer; transition:border-color 140ms ease, background-color 140ms ease; }
+.repo-pr-chip:hover { border-color:var(--primary); background:var(--selected-surface); }
+.repo-pr-chip.is-active { border-color:var(--primary); background:var(--selected-surface); box-shadow:inset 3px 0 var(--primary); }
+.repo-pr-chip-num { font-family:ui-monospace,Consolas,monospace; font-size:11.5px; font-weight:700; color:var(--primary); white-space:nowrap; }
+.repo-pr-chip-title { font-weight:600; max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.repo-pr-chip-ref { font-family:ui-monospace,Consolas,monospace; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
+.repo-pr-banner { display:grid; gap:6px; padding:12px 14px; border-radius:10px; border:1px solid var(--accent-border); background:var(--selected-surface); width:100%; box-sizing:border-box; }
+.repo-pr-banner-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.repo-pr-badge { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:650; background:var(--surface); color:var(--primary); border:1px solid var(--accent-border); }
+.repo-pr-ext-link { font-size:12px; font-weight:600; color:var(--primary); text-decoration:none; white-space:nowrap; }
+.repo-pr-ext-link:hover { text-decoration:underline; }
+.repo-pr-banner-title { font-size:14px; color:var(--foreground); overflow-wrap:anywhere; }
+.repo-pr-banner-meta { margin:0; font-size:12.5px; line-height:1.55; color:var(--muted); }
+.repo-pr-banner-meta code { font-family:ui-monospace,Consolas,monospace; font-size:11.5px; color:var(--foreground); }
 @media(max-width:1250px) { .repo-semantic-grid { grid-template-columns:minmax(0,1fr); }.repo-role-details { border-left:0; border-top:1px solid var(--border); max-height:none; }.repo-semantic-canvas { height:500px; } }
 @media(max-width:768px) { .repo-section-intro,.repo-version-row { flex-direction:column; gap:16px; }.repo-version-picker { width:100%; max-width:none; }.repo-section-intro h2 { font-size:22px; }.repo-mode-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; }.repo-mode-tabs button { padding:10px 6px; font-size:12px; }.repo-mode-tabs span { display:none; }.repo-change-grid,.repo-impact-columns,.impact-symbol-compare { grid-template-columns:minmax(0,1fr); }.repo-change-sidebar { position:static; max-height:none; }.repo-change-list { max-height:360px; }.repo-impact-box { max-height:none; }.repo-impact-box > h4 { position:static; }.impact-stepper li { grid-template-columns:minmax(0,1fr); }.repo-impact-stats { gap:8px; }.repo-impact-stats > div { padding:12px; }.repo-impact-stats strong { font-size:24px; }.repo-impact-stats span { font-size:12px; }.repo-ai-section,.repo-introduction { padding:18px; }.repo-semantic-canvas { height:420px; }.repo-comparison > button { width:100%; }.repo-export-buttons { right:auto; left:-120px; flex-wrap:wrap; }.repo-diagram-actions > div { width:100%; }.repo-provenance { min-width:0; } }
 @media print { .repo-diagram-actions,.repo-role-details,.repo-ai-section,.repo-progress,.repo-mode-tabs,.repo-semantic-grid,.repo-section-intro { display:none!important; }.repo-semantic .sr-diagram-print { display:block; }.sr-diagram-print img { width:100%; max-height:240mm; object-fit:contain; }.repo-semantic { border:0; }.workspace-sidebar,.workspace-header { display:none!important; }.workspace-shell { display:block; } }

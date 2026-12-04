@@ -618,3 +618,120 @@ for (const theme of ['light', 'dark']) {
     }
   })
 }
+
+test('unmerged open Pull Request can be selected and analyzed with PR base_sha -> head_sha before merge', async ({ page }) => {
+  const prHead = '9'.repeat(40)
+  const prBase = commitSha
+  const prJobId = '99999999-9999-4999-8999-999999999999'
+  const prImpact = { ...buildRichImpact(), base: prBase, target: prHead }
+  const prJob = {
+    schema_version: '1.0.0',
+    id: prJobId,
+    project_id: projectId,
+    operation: 'changes',
+    commit: prHead,
+    base: prBase,
+    status: 'completed',
+    phase: 'Đã đọc dữ liệu; kết quả sẵn sàng',
+    processed: 10,
+    total: 10,
+    result: prImpact,
+    created_at: '2026-12-05T03:30:00Z',
+    updated_at: '2026-12-05T03:30:05Z',
+  }
+  const createdJobs = []
+  const cachedQueries = []
+  await page.route('**/api/v1/**', async route => {
+    const req = route.request()
+    const u = new URL(req.url())
+    const p = u.pathname.replace('/api/v1', '')
+    const send = (json, status = 200) => route.fulfill({ json, status })
+    if (p === '/capabilities') return send({ local_demo: false })
+    if (p === '/auth/csrf') return send({ token: 'fixture-csrf' })
+    if (p === '/auth/me')
+      return send({ id: projectId, email: 'owner@example.com', display_name: 'Owner', verified: true })
+    if (p === '/notifications/unread-count')
+      return send({ schema_version: '1.0.0', unread_notifications: 0, pending_invites: 0, total_badge: 0, focus_unread: 0 })
+    if (p === `/projects/${projectId}`)
+      return send({
+        schema_version: '1.0.0',
+        id: projectId,
+        title: 'SmartRegression AI',
+        description: '',
+        repository_url: 'https://github.com/example/repo',
+        version: 1,
+        archived: false,
+        deleted: false,
+        repository_locked: true,
+        access_role: 'owner',
+      })
+    if (p.endsWith('/repository-sync'))
+      return send({
+        schema_version: '1.0.0',
+        cache_status: 'fresh',
+        last_success_at: '2026-12-05T03:30:00Z',
+        prepared_commit: prBase,
+        repository: {
+          schema_version: '1.0.0',
+          repository_url: 'https://github.com/example/repo',
+          full_name: 'example/repo',
+          default_branch: 'main',
+          commits: [
+            { sha: prBase, message: 'Merge pull request #78', date: '2026-12-05T00:00:00Z', parents: [baseSha] },
+          ],
+          open_pull_requests: [
+            {
+              number: 79,
+              title: 'feat(ui,impact): Emerald Delta Prism home/dashboard/auth UI',
+              head_sha: prHead,
+              base_sha: prBase,
+              head_ref: 'feat/impact-explanations-and-ai-insights',
+              base_ref: 'main',
+              updated_at: '2026-12-05T03:21:00Z',
+              draft: false,
+              author_login: 'KaiTrann',
+              html_url: 'https://github.com/example/repo/pull/79',
+            },
+          ],
+        },
+      })
+    if (p.endsWith('/changes/cached')) {
+      cachedQueries.push({ commit: u.searchParams.get('commit'), base: u.searchParams.get('base') })
+      return send({ schema_version: '1.0.0', available: false, job: null, impact: null })
+    }
+    if (p.endsWith('/analysis-jobs') && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      createdJobs.push(body)
+      return send({ ...prJob, commit: body.commit, base: body.base }, 202)
+    }
+    if (p.includes(`/analysis-jobs/${prJobId}/impact`))
+      return send(prImpact)
+    if (p.includes(`/analysis-jobs/${prJobId}`))
+      return send(prJob)
+    if (p.endsWith('/impact-explanations')) return send({ items: [] })
+    if (p.includes('/impact-status'))
+      return send({ schema_version: '1.0.0', commit: prHead, base: prBase, my_watch_paths: [], affected_members: [], unaffected_member_count: 0 })
+    if (p.includes('/diagrams/')) return send(prImpact.diagram)
+    return send({ code: 'not_found' }, 404)
+  })
+
+  await page.goto(url)
+  // Sync banner shortcut & open PR quick-pick chip are visible
+  await expect(page.locator('.repository-sync-pr-btn')).toContainText('1 PR đang mở')
+  await expect(page.locator('.repo-open-prs')).toContainText('PR #79')
+  await expect(page.getByLabel('10 phiên bản gần nhất').locator('optgroup[label*="Pull Requests"] option')).toHaveCount(1)
+
+  // Click PR #79 quick-pick chip
+  await page.locator('.repo-pr-chip', { hasText: 'PR #79' }).click()
+  await expect(page.locator('.repo-pr-banner')).toContainText('PR #79 · Đang mở · Chưa merge')
+  await expect(page.locator('.repo-pr-banner')).toContainText('feat/impact-explanations-and-ai-insights')
+  await expect(page.locator('.repo-pr-ext-link')).toHaveAttribute('href', 'https://github.com/example/repo/pull/79')
+
+  // Trigger PR impact check -> backend receives BOTH head_sha and base_sha
+  await page.getByRole('button', { name: 'Kiểm tra ảnh hưởng PR #79', exact: true }).click()
+  await expect(page.locator('.repo-pair')).toContainText(`${prBase.slice(0, 10)} → ${prHead.slice(0, 10)}`)
+  expect(createdJobs).toHaveLength(1)
+  expect(createdJobs[0].commit).toBe(prHead)
+  expect(createdJobs[0].base).toBe(prBase)
+  expect(cachedQueries.some(q => q.commit === prHead && q.base === prBase)).toBe(true)
+})
