@@ -146,6 +146,14 @@
 .auth-main .account-form > .primary-button { min-height: 46px; margin-top: 2px; border-radius: 11px; display: flex; justify-content: center; align-items: center; gap: 10px; }
 .auth-main .account-form > .primary-button:hover:not(:disabled) { transform: translateY(-1px); }
 .auth-main .account-form > .primary-button:active:not(:disabled) { transform: translateY(0); }
+.auth-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 2px; align-items: stretch; }
+.auth-action-row .primary-button,
+.auth-action-row .auth-secondary-btn { min-height: 44px; padding: 0 14px; border-radius: 11px; display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: transform var(--motion-fast), border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast); }
+.auth-action-row .primary-button:hover:not(:disabled),
+.auth-action-row .auth-secondary-btn:hover { transform: translateY(-1px); }
+.auth-action-row .auth-secondary-btn { background: var(--surface); border: 1px solid var(--border); color: var(--foreground); }
+.auth-action-row .auth-secondary-btn:hover { background: var(--surface-hover); border-color: var(--accent-border); color: var(--primary); }
+.auth-action-row .auth-secondary-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .auth-main .account-form .form-notice { margin: -4px 0 0; font-size: 13px; }
 .auth-submit-spinner { width: 15px; height: 15px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: auth-submit-spin .7s linear infinite; }
 @keyframes auth-submit-spin { to { transform: rotate(360deg); } }
@@ -207,3 +215,23 @@
   @keyframes auth-node-highlight { 40% { stroke: var(--primary); fill: var(--selected-surface); } }
 }
 @media (prefers-reduced-motion: reduce) { .auth-submit-spinner { animation: none; } .auth-main .account-form > .primary-button:hover:not(:disabled) { transform: none; } }
+
+.account-header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.account-identity-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.account-identity-head h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.2; }
+.account-subline { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.account-hero-avatar { width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; overflow: hidden; background: var(--selected-surface); border: 1px solid var(--accent-border); color: var(--primary); font-size: 20px; font-weight: 700; }
+.account-hero-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.account-tabs { margin: 8px 0 20px; }
+.account-connections-grid { display: grid; gap: 18px; }
+.account-conn-card, .account-invites-card { padding: 24px; display: grid; gap: 16px; }
+.account-conn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.account-conn-head h2 { margin: 0 0 4px; font-size: 18px; }
+.account-conn-head p { margin: 0; font-size: 13.5px; }
+.account-conn-title { display: flex; align-items: flex-start; gap: 12px; max-width: 560px; }
+.account-conn-title svg { flex-shrink: 0; margin-top: 2px; }
+.account-conn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.account-invite-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.account-invite-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--subtle-surface); }
+.account-invite-row strong { display: block; font-size: 14.5px; }
+.account-invite-row small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }

@@ -38,25 +38,57 @@
 .workspace-sidebar nav a.active { color:#fff; background:#102a2e; box-shadow:inset 3px 0 #2dd4bf; font-weight:600; }
 .workspace-sidebar .nav-label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .workspace-sidebar .sidebar-footer { padding:14px 4px 0; border-top:1px solid #162032; gap:10px; }
-.workspace-sidebar .sidebar-person-link {
-  display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px;
-  text-decoration:none; color:#cbd5e1; transition:background-color .15s ease, color .15s ease;
+.sidebar-account-wrap { position:relative; width:100%; }
+.workspace-sidebar .sidebar-person-trigger {
+  width:100%; display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px;
+  border:1px solid transparent; background:transparent; color:#cbd5e1; text-align:left; cursor:pointer;
+  transition:background-color .15s ease, color .15s ease, border-color .15s ease;
 }
-.workspace-sidebar .sidebar-person-link:hover { background:#162032; color:#f8fafc; }
-.workspace-sidebar .sidebar-person-link.active { color:#fff; background:#102a2e; box-shadow:inset 3px 0 #2dd4bf; }
+.workspace-sidebar .sidebar-person-trigger:hover { background:#162032; color:#f8fafc; }
+.workspace-sidebar .sidebar-person-trigger.active { color:#fff; background:#102a2e; border-color:#1f5c53; }
 .workspace-sidebar .sidebar-person-meta { min-width:0; flex:1; }
 .workspace-sidebar .sidebar-person strong { color:#f8fafc; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .workspace-sidebar .sidebar-person small { color:#94a3b8; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.workspace-sidebar .sidebar-person-link.active small { color:#5eead4; }
+.workspace-sidebar .sidebar-person-trigger.active small { color:#5eead4; }
 .workspace-sidebar .sidebar-person-chevron { display:inline-flex; color:#64748b; flex-shrink:0; }
-.workspace-sidebar .sidebar-person-link:hover .sidebar-person-chevron,
-.workspace-sidebar .sidebar-person-link.active .sidebar-person-chevron { color:#5eead4; }
-.workspace-sidebar .sidebar-logout-btn {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px;
-  color:#e2e8f0; background:#111b2c; border-color:#334155; width:100%; min-height:36px; border-radius:9px;
+.workspace-sidebar .sidebar-person-trigger:hover .sidebar-person-chevron,
+.workspace-sidebar .sidebar-person-trigger.active .sidebar-person-chevron { color:#5eead4; }
+.workspace-sidebar .avatar { color:#ccfbf1; background:#102a2e; border:1px solid #1f5c53; width:32px; height:32px; display:grid; place-items:center; overflow:hidden; }
+.workspace-sidebar .avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+.workspace-sidebar .avatar.avatar-lg { width:36px; height:36px; font-size:14px; }
+
+.sidebar-account-popover {
+  position:absolute; left:0; right:0; bottom:calc(100% + 10px); z-index:60;
+  min-width:248px; border-radius:14px; background:#0f172a; border:1px solid #243244;
+  box-shadow:0 18px 42px -12px rgba(2, 6, 23, .72), 0 0 0 1px rgba(45, 212, 191, .08);
+  padding:6px; color:#e2e8f0; display:grid; gap:4px;
 }
-.workspace-sidebar .sidebar-logout-btn:hover { color:#fecdd3; background:#2b1219; border-color:#7f1d1d; }
-.workspace-sidebar .avatar { color:#ccfbf1; background:#102a2e; border:1px solid #1f5c53; width:32px; height:32px; display:grid; place-items:center; }
+.sidebar-account-popover-head {
+  display:flex; align-items:center; gap:10px; padding:10px 10px 12px;
+  border-bottom:1px solid #1e293b;
+}
+.sidebar-account-popover-id { min-width:0; flex:1; display:grid; gap:2px; }
+.sidebar-account-popover-id strong { color:#f8fafc; font-size:13.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidebar-account-popover-id small { color:#94a3b8; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidebar-account-popover-group { display:grid; gap:2px; padding:4px 0; }
+.sidebar-account-popover-foot { border-top:1px solid #1e293b; padding-top:4px; }
+.workspace-sidebar .sidebar-account-item {
+  width:100%; min-height:38px; padding:8px 10px; border:0; border-radius:9px;
+  background:transparent; color:#e2e8f0; display:flex; align-items:center; gap:10px;
+  font-size:13.5px; font-weight:500; text-align:left; cursor:pointer;
+  transition:background-color .14s ease, color .14s ease;
+}
+.workspace-sidebar .sidebar-account-item:hover { background:#1e293b; color:#fff; }
+.workspace-sidebar .sidebar-account-item svg { width:16px; height:16px; color:#94a3b8; flex-shrink:0; }
+.workspace-sidebar .sidebar-account-item:hover svg { color:#5eead4; }
+.workspace-sidebar .sidebar-account-item span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.workspace-sidebar .sidebar-account-badge {
+  margin-left:auto; font-size:11px; font-weight:600; padding:2px 7px; border-radius:999px;
+  background:#102a2e; color:#5eead4; border:1px solid #1f5c53; flex-shrink:0;
+}
+.workspace-sidebar .sidebar-account-item.is-danger { color:#fda4af; }
+.workspace-sidebar .sidebar-account-item.is-danger svg { color:#fb7185; }
+.workspace-sidebar .sidebar-account-item.is-danger:hover { background:#2b1219; color:#fecdd3; }
 
 @media (min-width: 901px) {
   .workspace-shell.sidebar-collapsed .workspace-sidebar { padding-inline:10px; }
@@ -66,11 +98,10 @@
   .workspace-shell.sidebar-collapsed .nav-label,
   .workspace-shell.sidebar-collapsed .sidebar-person-meta,
   .workspace-shell.sidebar-collapsed .sidebar-person-chevron,
-  .workspace-shell.sidebar-collapsed .logout-label,
   .workspace-shell.sidebar-collapsed .sidebar-guest-note { display:none; }
   .workspace-shell.sidebar-collapsed nav a { justify-content:center; padding-inline:0; }
-  .workspace-shell.sidebar-collapsed .sidebar-person-link { justify-content:center; padding:8px 0; }
-  .workspace-shell.sidebar-collapsed .sidebar-logout-btn { padding:0; }
+  .workspace-shell.sidebar-collapsed .sidebar-person-trigger { justify-content:center; padding:8px 0; }
+  .workspace-shell.sidebar-collapsed .sidebar-account-popover { left:calc(100% + 12px); right:auto; bottom:0; }
 }
 
 .workspace-content {

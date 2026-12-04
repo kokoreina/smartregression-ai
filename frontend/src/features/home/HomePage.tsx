@@ -62,6 +62,7 @@ export function HomePage() {
   const signedIn = state.kind === 'user'
   const workspaceHref = signedIn ? (state.user.verified ? '/app' : '/check-email') : '/login'
   const projectsHref = signedIn ? '/app/projects' : '/login'
+  const membersHref = signedIn ? '/app/members' : '/login'
 
   const [activeIndex, setActiveIndex] = useState(2)
   const [autoPlay, setAutoPlay] = useState(() => !prefersReducedMotion())
@@ -168,8 +169,8 @@ export function HomePage() {
               <span>Nhật ký nhóm</span>
               <span className="sr-home-nav-dot" aria-hidden="true" />
             </button>
-            <Link to="/reports" className="sr-home-nav-item">
-              Báo cáo
+            <Link to={membersHref} className="sr-home-nav-item">
+              Thêm thành viên
             </Link>
           </nav>
 

@@ -13,6 +13,7 @@ import { Explorer } from '../explorer/Explorer'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { CommitFeed } from './CommitFeed'
 import { ProjectMembers } from './ProjectMembers'
+import { notifyRefresh } from './notificationEvents'
 
 type Project = components['schemas']['Project']
 type Page = components['schemas']['ProjectPage']
@@ -29,6 +30,7 @@ function errorMessage(error: unknown): string {
       repository_locked: 'Dự án đã có dữ liệu gắn với repo hiện tại. Hãy tạo dự án mới để giữ đúng lịch sử và bằng chứng.',
       project_busy: 'Dự án còn phân tích, AI hoặc đồng bộ đang chạy. Hãy đợi hoàn tất rồi xóa.',
       project_not_deleted: 'Dự án không còn trong Thùng rác. Hãy tải lại danh sách.',
+      microservice_architecture_required: 'Hệ thống chỉ tiếp nhận repository theo kiến trúc Microservices / đa dịch vụ (cần có nhiều service độc lập, nhiều Dockerfile, Docker Compose hoặc Kubernetes/Helm).',
     }
     const message = messages[error.code]
     if (message) return message
@@ -36,47 +38,64 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Không thể hoàn tất yêu cầu.'
 }
 
-export function Projects() {
+export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [items, setItems] = useState<Project[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
-  const [view, setView] = useState<'active' | 'archived' | 'trash'>('active')
-  const archived = view === 'archived'
-  const deleted = view === 'trash'
+  const deleted = mode === 'trash'
   const [notice, setNotice] = useState<string>(location.state?.notice ?? '')
   const [deleting, setDeleting] = useState<Project | null>(null)
-  const [archiving, setArchiving] = useState<Project | null>(null)
+  const [purging, setPurging] = useState<Project | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
-  const [description, setDescription] = useState('')
   const [showCreate, setShowCreate] = useState(() => new URLSearchParams(location.search).get('create') === '1')
   const [refresh, setRefresh] = useState(0)
   const flight = useRef(false)
   const sequence = useRef(0)
 
   useEffect(() => {
+    const trimmed = search.trim()
+    if (trimmed === query) return
+    const timer = window.setTimeout(() => {
+      setError('')
+      setCursor(null)
+      setQuery(trimmed)
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [search, query])
+
+  useEffect(() => {
     const generation = ++sequence.current
     let cancelled = false
-    productRequest<Page>(`/projects?search=${encodeURIComponent(query)}&archived=${archived}&deleted=${deleted}`)
+    productRequest<Page>(`/projects?search=${encodeURIComponent(query)}&archived=false&deleted=${deleted}`)
       .then(page => { if (!cancelled && generation === sequence.current) { setItems(page.items); setCursor(page.next_cursor ?? null) } })
       .catch(cause => { if (!cancelled) setError(errorMessage(cause)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [query, archived, deleted, refresh])
+  }, [query, deleted, refresh])
+
+  const normalizedSearch = search.trim().toLowerCase()
+  const visibleItems = normalizedSearch
+    ? items.filter(project =>
+        project.title.toLowerCase().includes(normalizedSearch) ||
+        project.repository_url.toLowerCase().includes(normalizedSearch) ||
+        (project.description || '').toLowerCase().includes(normalizedSearch),
+      )
+    : items
 
   async function create(event: React.FormEvent) {
     event.preventDefault()
     if (flight.current) return
     flight.current = true; setBusy(true); setError('')
     try {
-      const created = await productRequest<Project>('/projects', 'POST', { title, repository_url: url, description })
-      setTitle(''); setUrl(''); setDescription(''); setShowCreate(false); setView('active'); setLoading(true); setItems([]); setCursor(null); setRefresh(value => value + 1)
+      const created = await productRequest<Project>('/projects', 'POST', { title, repository_url: url, description: '' })
+      setTitle(''); setUrl(''); setShowCreate(false); setLoading(true); setItems([]); setCursor(null); setRefresh(value => value + 1)
       navigate(`/app/projects/${created.id}`)
     } catch (cause) { setError(errorMessage(cause)) }
     finally { flight.current = false; setBusy(false) }
@@ -87,67 +106,71 @@ export function Projects() {
     const generation = sequence.current
     setLoading(true)
     try {
-      const page = await productRequest<Page>(`/projects?search=${encodeURIComponent(query)}&archived=${archived}&deleted=${deleted}&cursor=${encodeURIComponent(cursor)}`)
+      const page = await productRequest<Page>(`/projects?search=${encodeURIComponent(query)}&archived=false&deleted=${deleted}&cursor=${encodeURIComponent(cursor)}`)
       if (generation === sequence.current) { setItems(old => [...old, ...page.items]); setCursor(page.next_cursor ?? null) }
     } catch (cause) { if (generation === sequence.current) setError(errorMessage(cause)) }
     finally { if (generation === sequence.current) setLoading(false) }
   }
 
-  async function manage(project: Project, action: 'delete' | 'recover' | 'archive' | 'restore') {
+  async function manage(project: Project, action: 'delete' | 'recover' | 'purge') {
     if (flight.current) return
     flight.current = true; setBusy(true); setError(''); setNotice('')
     try {
-      await productRequest(`/projects/${project.id}${action === 'delete' ? '' : '/' + action}`, action === 'delete' ? 'DELETE' : 'POST', { version: project.version })
+      const endpoint =
+        action === 'delete'
+          ? `/projects/${project.id}`
+          : action === 'purge'
+            ? `/projects/${project.id}?permanent=true`
+            : `/projects/${project.id}/recover`
+      const method = action === 'recover' ? 'POST' : 'DELETE'
+      await productRequest(endpoint, method, { version: project.version })
       setNotice(
         action === 'delete'
-          ? `Đã chuyển “${project.title}” vào Thùng rác. Bạn có thể khôi phục tại tab Thùng rác.`
-          : action === 'archive'
-            ? `Đã lưu trữ “${project.title}”. Lịch sử vẫn được giữ tại tab Đã lưu trữ.`
-            : action === 'restore'
-              ? `Đã khôi phục “${project.title}” về dự án đang hoạt động.`
-              : `Đã khôi phục “${project.title}” về ${project.archived ? 'dự án lưu trữ' : 'dự án đang hoạt động'}.`
+          ? `Đã chuyển “${project.title}” vào Thùng rác. Bạn có thể khôi phục tại mục Thùng rác ở thanh bên.`
+          : action === 'purge'
+            ? `Đã xóa vĩnh viễn dự án “${project.title}”.`
+            : `Đã khôi phục “${project.title}” về danh sách dự án.`
       )
+      notifyRefresh()
       setItems([]); setCursor(null); setLoading(true); setRefresh(old => old + 1)
     } catch (cause) { setError(errorMessage(cause)) }
     finally { flight.current = false; setBusy(false) }
   }
 
-  return <section className="projects-page"><p className="eyebrow">KHÔNG GIAN REPOSITORY</p>
-    <div className="page-title-row"><div><h1>Dự án của tôi</h1><p>Khám phá cấu trúc, lưu phân tích và tiếp tục công việc trên repo của bạn.</p></div>
-      <button className="primary-button" onClick={() => setShowCreate(value => !value)} aria-expanded={showCreate}>{showCreate ? 'Đóng form' : '+ Tạo dự án'}</button></div>
+  return <section className="projects-page"><p className="eyebrow">{deleted ? 'KHÔI PHỤC DỰ ÁN' : 'KHÔNG GIAN REPOSITORY'}</p>
+    <div className="page-title-row"><div><h1>{deleted ? 'Thùng rác' : 'Dự án của tôi'}</h1><p>{deleted ? 'Các dự án đã xóa được giữ lại để bạn khôi phục hoặc xóa vĩnh viễn.' : 'Khám phá cấu trúc, lưu phân tích và tiếp tục công việc trên repo của bạn.'}</p></div>
+      {!deleted && <button className="primary-button" onClick={() => setShowCreate(value => !value)} aria-expanded={showCreate}>{showCreate ? 'Đóng form' : '+ Tạo dự án'}</button>}</div>
     {error && <FormNotice error>{error}</FormNotice>}
     {notice && <FormNotice>{notice}</FormNotice>}
-    {showCreate && <form className="auth-card project-create" onSubmit={create} aria-busy={busy}><h2>Dự án mới</h2>
+    {!deleted && showCreate && <form className="auth-card project-create" onSubmit={create} aria-busy={busy}><h2>Dự án mới</h2>
       <label htmlFor="project-title">Tên dự án</label><input id="project-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120} disabled={busy} />
       <label htmlFor="project-url">URL repo GitHub public</label><input id="project-url" type="url" value={url} onChange={e => setUrl(e.target.value)} required maxLength={240} placeholder="https://github.com/owner/repository" disabled={busy} />
-      <p className="field-hint">Tối đa 20 dự án đang hoạt động. Có thể đổi repo trước khi dự án có dữ liệu phân tích.</p>
-      <label htmlFor="project-description">Mô tả</label><textarea id="project-description" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} disabled={busy} />
+      <p className="field-hint">Chỉ tiếp nhận repo kiến trúc Microservices / đa dịch vụ (nhiều service độc lập, Docker Compose, nhiều Dockerfile hoặc Kubernetes). Tối đa 20 dự án đang hoạt động.</p>
       <button className="primary-button" disabled={busy}>{busy ? 'Đang kiểm tra và tạo…' : 'Tạo dự án'}</button></form>}
-    <nav className="project-status-tabs" aria-label="Trạng thái dự án">{([['active', 'Đang hoạt động'], ['archived', 'Đã lưu trữ'], ['trash', 'Thùng rác']] as const).map(([value, label]) => <button type="button" key={value} aria-pressed={view === value} disabled={busy} onClick={() => { if (view === value) return; setView(value); setLoading(true); setItems([]); setCursor(null); setError('') }}>{label}</button>)}</nav>
-    <p className="field-hint">{deleted ? 'Dự án đã xóa được giữ để khôi phục; không tính vào giới hạn 20 dự án hoạt động. Lịch sử và ngân sách AI không bị xóa.' : archived ? 'Dự án tạm ngừng sử dụng: vẫn xem và xuất lịch sử, không tạo phân tích mới. Khôi phục để tiếp tục.' : 'Mở dự án để khám phá mã nguồn, hoặc chọn Sửa dự án để quản lý thông tin và repo.'}</p>
-    <form className="project-filters" onSubmit={event => { event.preventDefault(); if (query !== search) { setLoading(true); setError(''); setItems([]); setCursor(null); setQuery(search) } }}>
-      <label htmlFor="project-search">Tìm dự án</label><input id="project-search" value={search} onChange={e => setSearch(e.target.value)} maxLength={120} placeholder="Tên dự án hoặc repo" />
+    <p className="field-hint">{deleted ? 'Dự án đã xóa được giữ để khôi phục hoặc xóa vĩnh viễn; không tính vào giới hạn 20 dự án hoạt động.' : 'Mở dự án để khám phá mã nguồn, hoặc chọn Sửa dự án để quản lý thông tin và repo.'}</p>
+    <form className="project-filters" onSubmit={event => { event.preventDefault(); const trimmed = search.trim(); if (query !== trimmed) { setError(''); setCursor(null); setQuery(trimmed) } }}>
+      <label htmlFor="project-search">Tìm dự án</label><input id="project-search" type="search" value={search} onChange={e => setSearch(e.target.value)} maxLength={120} placeholder="Nhập tên dự án hoặc repo để lọc ngay…" />
       <button disabled={busy}>Tìm kiếm</button>
     </form>
-    {loading && <p role="status">Đang tải dự án…</p>}
-    {!loading && !error && items.length === 0 && <div className="auth-card empty-workspace"><h2>{deleted ? 'Thùng rác trống' : archived ? 'Chưa có dự án đã lưu trữ' : 'Bắt đầu với repo đầu tiên'}</h2><p>{query ? 'Không có dự án khớp từ khóa.' : deleted ? 'Các dự án bạn xóa sẽ xuất hiện tại đây để khôi phục.' : archived ? 'Dự án lưu trữ được giữ lại để xem lịch sử.' : 'Tạo dự án bằng URL GitHub public để bắt đầu khám phá.'}</p></div>}
-    <div className="project-grid">{items.map(project => {
+    {loading && items.length === 0 && <p role="status">Đang tải dự án…</p>}
+    {!loading && !error && visibleItems.length === 0 && <div className="auth-card empty-workspace"><h2>{deleted ? 'Thùng rác trống' : 'Bắt đầu với repo đầu tiên'}</h2><p>{normalizedSearch ? 'Không có dự án khớp từ khóa.' : deleted ? 'Các dự án bạn xóa sẽ xuất hiện tại đây để khôi phục hoặc xóa vĩnh viễn.' : 'Tạo dự án bằng URL GitHub public để bắt đầu khám phá.'}</p></div>}
+    <div className="project-grid">{visibleItems.map(project => {
       const isMember = project.access_role === 'member'
       return <article className="auth-card project-card" key={project.id}>
         <div className="project-card-meta">
-          <span className="status-pill"><span className="status-dot" />{deleted ? 'Trong Thùng rác' : project.archived ? 'Đã lưu trữ' : 'Đang hoạt động'}</span>
+          <span className="status-pill"><span className="status-dot" />{deleted ? 'Trong Thùng rác' : 'Đang hoạt động'}</span>
           {!deleted && <span className={`role-pill ${isMember ? 'is-member' : 'is-owner'}`}>{isMember ? `Thành viên${project.owner_display_name ? ` · bởi ${project.owner_display_name}` : ''}` : 'Chủ dự án'}</span>}
         </div>
         <div className="project-card-body">
           <h2>{deleted ? project.title : <Link to={`/app/projects/${project.id}`}>{project.title}</Link>}</h2>
           <p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p>
-          <p className="project-card-desc">{project.description || 'Chưa có mô tả.'}</p>
+          {project.description && <p className="project-card-desc">{project.description}</p>}
         </div>
-        <div className="project-card-actions">{deleted ? <button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button> : <><Link className="text-link project-open-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link>{!isMember && <div className="project-owner-actions"><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button type="button" className="secondary-action" disabled={busy} onClick={() => project.archived ? void manage(project, 'restore') : setArchiving(project)}>{project.archived ? 'Khôi phục' : 'Lưu trữ'}</button><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></div>}</>}</div></article>
+        <div className="project-card-actions">{deleted ? <div className="project-owner-actions"><button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button><button className="project-danger" disabled={busy} onClick={() => setPurging(project)}>Xóa vĩnh viễn</button></div> : <><Link className="text-link project-open-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link>{!isMember && <div className="project-owner-actions"><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></div>}</>}</div></article>
     })}</div>
     {cursor && <button disabled={loading} onClick={() => void more()}>Tải thêm dự án</button>}
-    <ConfirmDialog open={archiving !== null} title="Lưu trữ dự án?" confirmLabel="Xác nhận lưu trữ" onClose={() => setArchiving(null)} onConfirm={() => { const item = archiving; setArchiving(null); if (item) void manage(item, 'archive') }}>Tạm ngừng sử dụng “{archiving?.title}”. Dự án được chuyển sang tab Đã lưu trữ, không tính vào giới hạn 20 dự án hoạt động; bạn vẫn xem lịch sử và có thể khôi phục bất cứ lúc nào.</ConfirmDialog>
     <ConfirmDialog open={deleting !== null} title="Xóa dự án?" confirmLabel="Chuyển vào Thùng rác" onClose={() => setDeleting(null)} onConfirm={() => { const item = deleting; setDeleting(null); if (item) void manage(item, 'delete') }}>Dự án “{deleting?.title}” sẽ bị ẩn khỏi danh sách hoạt động. Bạn có thể khôi phục từ Thùng rác; lịch sử và ngân sách AI được giữ nguyên.</ConfirmDialog>
+    <ConfirmDialog open={purging !== null} title="Xóa vĩnh viễn dự án?" confirmLabel="Xóa vĩnh viễn" onClose={() => setPurging(null)} onConfirm={() => { const item = purging; setPurging(null); if (item) void manage(item, 'purge') }}>Dự án “{purging?.title}” sẽ bị xóa hẳn khỏi Thùng rác, gỡ thành viên, thông báo và không thể khôi phục lại. Bạn có chắc muốn xóa vĩnh viễn không?</ConfirmDialog>
   </section>
 }
 
@@ -254,11 +277,8 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
           <h2>Thông tin dự án</h2><label htmlFor="edit-title">Tên dự án</label><input id="edit-title" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120} disabled={busy} />
           <label htmlFor="edit-repository">URL repo GitHub public</label><input id="edit-repository" type="url" value={url} onChange={e => setUrl(e.target.value)} required maxLength={240} disabled={busy || project.repository_locked} aria-describedby="edit-repository-hint" />
           <p id="edit-repository-hint" className="field-hint">{project.repository_locked ? 'Dự án đã có dữ liệu phân tích hoặc lịch sử. Hãy tạo dự án mới nếu muốn dùng repo khác để giữ đúng nguồn kết quả.' : 'Bạn có thể đổi đường dẫn GitHub trước khi dự án có dữ liệu phân tích, theo dõi hoặc lịch sử.'} <Link to="/app/projects?create=1">Tạo dự án mới</Link></p>
-          <label htmlFor="edit-description">Mô tả</label><textarea id="edit-description" value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} disabled={busy} />
-          <div className="dialog-actions"><button className="primary-button" disabled={busy || (title === project.title && description === project.description && url === project.repository_url)}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div></form>
-          <section className="auth-card project-lifecycle"><h2>{project.archived ? 'Tiếp tục sử dụng dự án' : 'Tạm ngừng sử dụng dự án'}</h2><p>Lưu trữ chuyển dự án khỏi danh sách đang hoạt động, giữ nguyên lịch sử để xem và xuất. Dự án lưu trữ không tính vào giới hạn 20 dự án hoạt động.</p>
-            <button type="button" disabled={busy} onClick={() => project.archived ? void mutate('restore') : setConfirmation('archive')}>{project.archived ? 'Khôi phục dự án' : 'Lưu trữ dự án'}</button></section>
-          <section className="auth-card project-lifecycle project-delete-zone"><h2>Xóa dự án</h2><p>Chuyển dự án vào Thùng rác, dừng theo dõi tự động và ẩn dữ liệu khỏi khu vực làm việc. Có thể khôi phục; lịch sử và ngân sách AI được giữ nguyên.</p><button type="button" className="project-danger" disabled={busy} onClick={() => setConfirmation('delete')}>Xóa dự án</button></section></>}
+          <div className="dialog-actions"><button className="primary-button" disabled={busy || (title === project.title && url === project.repository_url)}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div></form>
+          <section className="auth-card project-lifecycle project-delete-zone"><h2>Xóa dự án</h2><p>Chuyển dự án vào Thùng rác, dừng theo dõi tự động và ẩn dữ liệu khỏi khu vực làm việc. Có thể khôi phục tại mục Thùng rác ở thanh bên; lịch sử và ngân sách AI được giữ nguyên.</p><button type="button" className="project-danger" disabled={busy} onClick={() => setConfirmation('delete')}>Xóa dự án</button></section></>}
         {isOwner && section === 'activity' && <div className="auth-card activity-card"><h2>Hoạt động gần đây</h2>{!activity && <p role="status">Đang tải hoạt động…</p>}<ul>{activity?.items.map(item => <li key={item.id}><span>{activityLabel(item.action)}</span><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('vi-VN')}</time></li>)}</ul>{activity?.next_cursor && <button disabled={busy} onClick={() => void moreActivity()}>Tải thêm hoạt động</button>}</div>}
       </RepositorySyncProvider>
     })()}
