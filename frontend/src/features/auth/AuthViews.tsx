@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { accountApi, AccountError, type CurrentUser } from './authClient'
 import { useAuth } from './authContext'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -153,12 +153,73 @@ export function AuthForm({ kind }: { kind: Kind }) {
 export function AccountView({ user }: { user: CurrentUser }) {
   const { accept, clear } = useAuth()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const oauthParam = searchParams.get('github_oauth')
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [message, setMessage] = useState(() =>
+    oauthParam === 'verified' ? 'Đã xác thực và liên kết tài khoản GitHub qua OAuth thành công.' : '',
+  )
+  const [error, setError] = useState(() =>
+    oauthParam === 'cancelled'
+      ? 'Bạn đã hủy xác thực trên GitHub.'
+      : oauthParam === 'invalid_state'
+        ? 'Phiên xác thực GitHub đã hết hạn hoặc không hợp lệ. Hãy bấm xác thực lại.'
+        : oauthParam === 'not_configured'
+          ? 'Chưa cấu hình GitHub OAuth App trên máy chủ.'
+          : oauthParam && oauthParam !== 'verified'
+            ? 'Không thể hoàn tất xác thực GitHub. Vui lòng thử lại.'
+            : '',
+  )
   const inFlight = useRef(false)
+  const [githubDraft, setGithubDraft] = useState<string | null>(null)
+  const [githubBusy, setGithubBusy] = useState(false)
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
+  useEffect(() => {
+    if (!oauthParam) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('github_oauth')
+    setSearchParams(next, { replace: true })
+    if (oauthParam === 'verified') {
+      void accountApi.me().then(fresh => {
+        if (active.current) {
+          accept(fresh)
+          setGithubDraft(null)
+        }
+      }).catch(() => undefined)
+    }
+  }, [accept, oauthParam, searchParams, setSearchParams])
+  async function startGithubVerify() {
+    if (inFlight.current || githubBusy) return
+    setGithubBusy(true); inFlight.current = true; setError(''); setMessage('')
+    try {
+      const result = await accountApi.startGithubOAuth()
+      window.location.assign(result.authorize_url)
+    } catch (cause) {
+      if (active.current) {
+        setError(cause instanceof Error ? cause.message : 'Chưa khởi tạo được xác thực GitHub.')
+        inFlight.current = false
+        setGithubBusy(false)
+      }
+    }
+  }
+  async function unlinkGithubAccount() {
+    if (inFlight.current || githubBusy || !user.github_login) return
+    setGithubBusy(true); inFlight.current = true; setError(''); setMessage('')
+    try {
+      const updated = await accountApi.unlinkGithub()
+      if (active.current) {
+        accept(updated)
+        setGithubDraft('')
+        setMessage('Đã gỡ liên kết tài khoản GitHub.')
+      }
+    } catch (cause) {
+      if (active.current) setError(cause instanceof Error ? cause.message : 'Chưa gỡ được liên kết GitHub.')
+    } finally {
+      inFlight.current = false
+      if (active.current) setGithubBusy(false)
+    }
+  }
   async function submit(event: FormEvent<HTMLFormElement>, password = false) {
     event.preventDefault()
     if (inFlight.current) return
@@ -172,35 +233,47 @@ export function AccountView({ user }: { user: CurrentUser }) {
         if (!active.current) return
         form.reset(); clear(); navigate('/login', { replace: true, state: { message: result.message } })
       } else {
-        const rawGithub = String(data.get('github_profile') ?? '').trim()
+        const rawGithub = (githubDraft ?? user.github_login ?? '').trim()
         const updated = await accountApi.profile({
           display_name: String(data.get('display_name')),
           github_profile: rawGithub,
         })
         if (active.current) {
           accept(updated)
+          setGithubDraft(null)
           setMessage(updated.github_login ? `Đã cập nhật hồ sơ và liên kết GitHub @${updated.github_login}.` : 'Đã cập nhật thông tin cá nhân.')
         }
       }
     } catch (cause) { if (active.current) setError(cause instanceof Error ? cause.message : 'Chưa cập nhật được.') }
     finally { inFlight.current = false; if (active.current) setBusy(false) }
   }
+  const githubInputValue = githubDraft ?? user.github_login ?? ''
   return <section className="account-panel"><p className="eyebrow">KHÔNG GIAN CÁ NHÂN</p><h1>Tài khoản của bạn</h1>
     <p>{user.email} <span className={`status-pill ${user.verified ? 'verified' : ''}`}>{user.verified ? 'Đã xác thực' : 'Chưa xác thực'}</span></p>
     {!user.verified && <FormNotice>Hãy <Link to="/check-email">xác thực email</Link> trước khi sử dụng chức năng nghiệp vụ.</FormNotice>}
     {error && <FormNotice error>{error}</FormNotice>}{message && <FormNotice>{message}</FormNotice>}
-    <form className="account-form auth-card" onSubmit={event => void submit(event)} aria-busy={busy}><h2>Thông tin cá nhân</h2>
+    <form className="account-form auth-card" onSubmit={event => void submit(event)} aria-busy={busy || githubBusy}><h2>Thông tin cá nhân</h2>
       <div className="field"><label htmlFor="display_name">Tên hiển thị</label><input id="display_name" name="display_name" defaultValue={user.display_name} required maxLength={80} autoComplete="name" /></div>
       <div className="field">
         <label htmlFor="github_profile">Tài khoản GitHub (không bắt buộc)</label>
-        <input id="github_profile" name="github_profile" defaultValue={user.github_login ?? ''} maxLength={200} placeholder="https://github.com/username hoặc username" autoComplete="off" spellCheck={false} />
+        <input id="github_profile" name="github_profile" value={githubInputValue} onChange={event => setGithubDraft(event.target.value)} maxLength={200} placeholder="https://github.com/username hoặc username" autoComplete="off" spellCheck={false} />
         <p className="field-hint">
           {user.github_login
-            ? <>Đang liên kết: <strong>@{user.github_login}</strong> (liên kết theo hồ sơ, chưa xác thực OAuth). Xóa trống rồi lưu để gỡ liên kết.</>
-            : 'Nhập link trang cá nhân hoặc username GitHub để đồng đội nhận diện commit của bạn trong dự án (liên kết theo hồ sơ, chưa xác thực OAuth).'}
+            ? <>Đang liên kết: <strong>@{user.github_login}</strong>{' '}<span className={`status-pill ${user.github_verified ? 'verified' : ''}`}>{user.github_verified ? 'Đã xác thực OAuth' : 'Chưa xác thực OAuth'}</span></>
+            : 'Nhập link trang cá nhân/username GitHub hoặc bấm xác thực trực tiếp qua GitHub OAuth để đồng đội nhận diện commit của bạn.'}
         </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '8px' }}>
+          <button type="button" disabled={busy || githubBusy} onClick={() => void startGithubVerify()}>
+            {githubBusy ? 'Đang chuyển tới GitHub…' : user.github_verified ? 'Xác thực lại qua GitHub' : 'Xác thực qua GitHub'}
+          </button>
+          {user.github_login && (
+            <button type="button" disabled={busy || githubBusy} onClick={() => void unlinkGithubAccount()}>
+              Gỡ liên kết tài khoản
+            </button>
+          )}
+        </div>
       </div>
-      <button type="submit" className="primary-button" disabled={busy}>Lưu thông tin</button>
+      <button type="submit" className="primary-button" disabled={busy || githubBusy}>Lưu thông tin</button>
     </form>
     {user.verified && <form className="account-form auth-card" onSubmit={event => void submit(event, true)} aria-busy={busy}><h2>Đổi mật khẩu</h2>
       <PasswordField name="current_password" label="Mật khẩu hiện tại" current /><PasswordField label="Mật khẩu mới" /><PasswordField name="confirm" label="Nhập lại mật khẩu mới" confirm />

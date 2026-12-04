@@ -4,8 +4,17 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 
 from smartregression.adapters.auth_security import CsrfSigner
+from smartregression.adapters.github_oauth import (
+    STATE_TTL_SECONDS,
+    GithubOAuthError,
+    build_authorize_url,
+    exchange_code_for_profile,
+    issue_oauth_state,
+    verify_oauth_state,
+)
 from smartregression.application.auth import AuthFailure, AuthService
 from smartregression.auth_config import AuthSettings
 from smartregression.contracts.auth import (
@@ -14,6 +23,7 @@ from smartregression.contracts.auth import (
     CsrfToken,
     CurrentUser,
     EmailInput,
+    GithubOAuthStart,
     Login,
     PasswordChange,
     PasswordReset,
@@ -160,6 +170,91 @@ def auth_router() -> APIRouter:
         return auth.profile(
             session(request, settings), body.display_name, body.github_profile
         ).public()
+
+    @router.delete("/github", response_model=CurrentUser, dependencies=[Depends(csrf)])
+    def unlink_github(
+        request: Request,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        return auth.unlink_github(session(request, settings)).public()
+
+    @router.post(
+        "/github/oauth/start",
+        response_model=GithubOAuthStart,
+        dependencies=[Depends(csrf)],
+    )
+    def start_github_oauth(
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        if not settings.github_oauth_configured or not settings.github_oauth_client_id:
+            raise AuthFailure("github_oauth_not_configured", 503)
+        raw_session = session(request, settings)
+        user = auth.current(raw_session)
+        state, signed_cookie = issue_oauth_state(
+            settings.csrf_secret, user.id, auth.digest(raw_session)
+        )
+        cookie(response, settings.github_state_cookie, signed_cookie, STATE_TTL_SECONDS, settings)
+        redirect_uri = f"{settings.frontend_origin}/api/v1/auth/github/oauth/callback"
+        return GithubOAuthStart(
+            authorize_url=build_authorize_url(settings.github_oauth_client_id, redirect_uri, state)
+        )
+
+    @router.get("/github/oauth/callback")
+    def finish_github_oauth(
+        request: Request,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+        code: str = "",
+        state: str = "",
+        error: str = "",
+    ):
+        def redirect(status: str) -> RedirectResponse:
+            dest = f"{settings.frontend_origin}/app/account?github_oauth={status}"
+            resp = RedirectResponse(url=dest, status_code=303)
+            resp.delete_cookie(
+                settings.github_state_cookie,
+                path="/",
+                httponly=True,
+                secure=not settings.local_http,
+                samesite="lax",
+            )
+            return resp
+
+        if error:
+            return redirect("cancelled")
+        if (
+            not settings.github_oauth_configured
+            or not settings.github_oauth_client_id
+            or not settings.github_oauth_client_secret
+        ):
+            return redirect("not_configured")
+        raw_session = session(request, settings)
+        try:
+            user = auth.current(raw_session)
+        except AuthFailure:
+            return redirect("auth_required")
+        cookie_state = request.cookies.get(settings.github_state_cookie, "")
+        if not code or not verify_oauth_state(
+            settings.csrf_secret, state, cookie_state, user.id, auth.digest(raw_session)
+        ):
+            return redirect("invalid_state")
+        redirect_uri = f"{settings.frontend_origin}/api/v1/auth/github/oauth/callback"
+        exchanger = getattr(request.app.state, "github_oauth_exchange", exchange_code_for_profile)
+        try:
+            login, gid, avatar_url = exchanger(
+                settings.github_oauth_client_id,
+                settings.github_oauth_client_secret,
+                code,
+                redirect_uri,
+            )
+            auth.verify_github_oauth(raw_session, login, gid, avatar_url)
+        except GithubOAuthError, AuthFailure:
+            return redirect("failed")
+        return redirect("verified")
 
     @router.post("/verify-email", response_model=AuthMessage, dependencies=[Depends(csrf)])
     def verify(body: TokenInput, auth: Annotated[AuthService, Depends(service)]):
