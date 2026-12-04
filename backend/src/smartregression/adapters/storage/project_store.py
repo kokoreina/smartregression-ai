@@ -63,7 +63,7 @@ class BoundProjectStore:
     def active_count(self, owner):
         return self.execute(
             "SELECT count(*) FROM smartregression.web_projects "
-            "WHERE owner_id=:owner AND NOT archived AND NOT deleted",
+            "WHERE owner_id=:owner AND NOT archived AND NOT deleted AND NOT purged",
             owner=owner,
         ).scalar_one()
 
@@ -71,7 +71,9 @@ class BoundProjectStore:
     def project(row):
         if row is None:
             raise AuthFailure("project_not_found", 404)
-        return Project.model_validate({k: v for k, v in row.items() if k != "owner_id"})
+        return Project.model_validate(
+            {k: v for k, v in row.items() if k not in {"owner_id", "purged"}}
+        )
 
     def get(self, owner, project, *, lock=False, include_deleted=False):
         row = (
@@ -80,7 +82,7 @@ class BoundProjectStore:
                 "'owner' AS access_role, u.display_name AS owner_display_name "
                 "FROM smartregression.web_projects p "
                 "JOIN smartregression.web_users u ON u.id=p.owner_id "
-                "WHERE p.owner_id=:owner AND p.id=:id"
+                "WHERE p.owner_id=:owner AND p.id=:id AND NOT p.purged"
                 + ("" if include_deleted else " AND NOT p.deleted")
                 + (" FOR UPDATE OF p" if lock else ""),
                 owner=owner,
@@ -102,7 +104,7 @@ class BoundProjectStore:
                 "LEFT JOIN smartregression.web_project_members m "
                 "ON m.project_id=p.id AND m.owner_id=p.owner_id "
                 "AND m.user_id=:actor AND m.status='active' "
-                "WHERE p.id=:id AND NOT p.deleted "
+                "WHERE p.id=:id AND NOT p.deleted AND NOT p.purged "
                 "AND (p.owner_id=:actor OR m.user_id IS NOT NULL)",
                 actor=actor,
                 id=project,
@@ -229,6 +231,45 @@ class BoundProjectStore:
         )
         return self.get(owner, identity, include_deleted=True)
 
+    def purge(self, owner, identity):
+        # Remove mutable collaboration, watch, assistant and reporting rows (all granted DELETE).
+        # Immutable evidence and billing tables retain FK integrity while purged=TRUE hides
+        # the project permanently from trash, recovery, notifications and queries.
+        self.execute(
+            "DELETE FROM smartregression.web_commit_notification_reads "
+            "WHERE notification_id IN ("
+            "SELECT id FROM smartregression.web_commit_notifications "
+            "WHERE owner_id=:owner AND project_id=:id)",
+            owner=owner,
+            id=identity,
+        )
+        for table in (
+            "web_commit_impact_acks",
+            "web_impact_explanations",
+            "web_commit_notifications",
+            "web_project_invites",
+            "web_project_members",
+            "web_change_notifications",
+            "web_repo_watches",
+            "web_assistant_messages",
+            "web_assistant_threads",
+        ):
+            self.execute(
+                f"DELETE FROM smartregression.{table} WHERE owner_id=:owner AND project_id=:id",
+                owner=owner,
+                id=identity,
+            )
+        self.execute(
+            "DELETE FROM smartregression.web_reporting_views WHERE owner_id=:owner", owner=owner
+        )
+        self.execute(
+            "UPDATE smartregression.web_projects SET deleted=TRUE,purged=TRUE,"
+            "version=version+1,updated_at=CURRENT_TIMESTAMP "
+            "WHERE owner_id=:owner AND id=:id",
+            owner=owner,
+            id=identity,
+        )
+
     def list(self, owner, search, archived, cursor, limit, deleted=False):
         params = dict(owner=owner, search=search, archived=archived, limit=limit, deleted=deleted)
         clause = ""
@@ -241,7 +282,7 @@ class BoundProjectStore:
                 "'owner' AS access_role, u.display_name AS owner_display_name "
                 "FROM smartregression.web_projects p "
                 "JOIN smartregression.web_users u ON u.id=p.owner_id "
-                "WHERE p.owner_id=:owner AND p.deleted=TRUE "
+                "WHERE p.owner_id=:owner AND p.deleted=TRUE AND NOT p.purged "
                 "AND (strpos(lower(p.title),lower(:search))>0 OR "
                 "strpos(lower(p.repository_url),lower(:search))>0)"
                 + clause
@@ -258,7 +299,7 @@ class BoundProjectStore:
                 "LEFT JOIN smartregression.web_project_members m "
                 "ON m.project_id=p.id AND m.owner_id=p.owner_id "
                 "AND m.user_id=:owner AND m.status='active' "
-                "WHERE NOT p.deleted AND p.archived=:archived "
+                "WHERE NOT p.deleted AND NOT p.purged AND p.archived=:archived "
                 "AND (p.owner_id=:owner OR m.user_id IS NOT NULL) "
                 "AND (strpos(lower(p.title),lower(:search))>0 OR "
                 "strpos(lower(p.repository_url),lower(:search))>0)"

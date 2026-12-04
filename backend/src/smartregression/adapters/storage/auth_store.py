@@ -51,6 +51,15 @@ class BoundAuthStore:
             ).first()
         )
 
+    def user_by_github_id(self, github_user_id):
+        return self._user(
+            self.execute(
+                "SELECT * FROM smartregression.web_users "
+                "WHERE github_user_id=:gid AND github_verified=TRUE",
+                gid=github_user_id,
+            ).first()
+        )
+
     def user_by_id(self, user_id):
         return self._user(
             self.execute(

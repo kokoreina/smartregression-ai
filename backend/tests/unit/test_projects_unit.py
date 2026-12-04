@@ -91,9 +91,53 @@ def test_project_delete_and_recover_require_csrf():
         path = f"/api/v1/projects/{uuid4()}"
         assert client.get(path).status_code == 401
         client.cookies.set(settings.session_cookie, "verified-session")
-        for method, url in [("DELETE", path), ("POST", path + "/recover")]:
+        for method, url in [
+            ("DELETE", path),
+            ("DELETE", path + "?permanent=true"),
+            ("POST", path + "/recover"),
+        ]:
             response = client.request(
                 method, url, json={"version": 1}, headers={"Origin": settings.frontend_origin}
             )
             assert response.status_code == 403
             assert response.json()["code"] == "csrf_invalid"
+
+
+def test_project_purge_requires_trashed_state_and_marks_purged():
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from smartregression.application.projects import ProjectService
+
+    state = {"deleted": False, "purged": False, "version": 2, "actions": []}
+
+    class FakeTx:
+        def lock_owner(self, owner):
+            return None
+
+        def get(self, owner, identity, *, lock=False, include_deleted=False):
+            return SimpleNamespace(version=state["version"], deleted=state["deleted"])
+
+        def has_active_work(self, owner, identity):
+            return False
+
+        def purge(self, owner, identity):
+            state["purged"] = True
+
+        def activity(self, owner, identity, action, obj):
+            state["actions"].append(action)
+
+    class FakeStore:
+        @contextmanager
+        def transaction(self):
+            yield FakeTx()
+
+    service = ProjectService(FakeStore(), lambda _url: None)
+    with pytest.raises(AuthFailure, match="project_not_deleted"):
+        service.purge("owner", "proj-1", 2)
+    assert not state["purged"]
+
+    state["deleted"] = True
+    service.purge("owner", "proj-1", 2)
+    assert state["purged"] is True
+    assert state["actions"] == ["project_purged"]

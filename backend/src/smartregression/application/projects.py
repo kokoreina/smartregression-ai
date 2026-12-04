@@ -115,13 +115,39 @@ class ProjectService:
                 public_repository_error(error, "repository_tree_failed"), 422
             ) from None
 
+    def _require_microservice_repository(self, repository_url: str, overview) -> None:
+        from smartregression.contracts.repository import RepositoryTreeRequest
+        from smartregression.core.microservice_gate import is_microservice_repository
+
+        if self.tree_reader is None:
+            return
+        commits = getattr(overview, "commits", None) or []
+        if not commits:
+            return
+        commit_sha = getattr(commits[0], "sha", None)
+        if not commit_sha:
+            return
+        try:
+            tree = self.tree_reader(
+                RepositoryTreeRequest(repository_url=repository_url, commit=commit_sha)
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise AuthFailure(
+                public_repository_error(error, "repository_tree_failed"), 422
+            ) from None
+        entries = getattr(tree, "entries", None) or []
+        paths = [getattr(entry, "path", "") for entry in entries]
+        if not is_microservice_repository(paths):
+            raise AuthFailure("microservice_architecture_required", 422)
+
     def create(self, owner: str, body: ProjectCreate) -> Project:
         try:
-            self.inspect(body.repository_url)
+            overview = self.inspect(body.repository_url)
         except (ValueError, KeyError, TypeError) as error:
             raise AuthFailure(
                 public_repository_error(error, "repository_lookup_failed"), 422
             ) from None
+        self._require_microservice_repository(body.repository_url, overview)
         with self.store.transaction() as tx:
             tx.lock_owner(owner)
             if tx.active_count(owner) >= MAX_ACTIVE_PROJECTS:
@@ -162,11 +188,12 @@ class ProjectService:
                 if current.repository_locked:
                     raise AuthFailure("repository_locked", 409)
                 try:
-                    self.inspect(body.repository_url)
+                    overview = self.inspect(body.repository_url)
                 except (ValueError, KeyError, TypeError) as error:
                     raise AuthFailure(
                         public_repository_error(error, "repository_lookup_failed"), 422
                     ) from None
+                self._require_microservice_repository(body.repository_url, overview)
         with self.store.transaction() as tx:
             tx.lock_owner(owner)
             current = tx.get(owner, identity, lock=True)
@@ -192,6 +219,20 @@ class ProjectService:
                 raise AuthFailure("project_busy", 409)
             tx.set_deleted(owner, identity, True)
             tx.activity(owner, identity, "project_deleted", identity)
+
+    def purge(self, owner: str, identity: str, version: int) -> None:
+        """Permanently remove a trashed project while preserving immutable audit/billing rows."""
+        with self.store.transaction() as tx:
+            tx.lock_owner(owner)
+            current = tx.get(owner, identity, lock=True, include_deleted=True)
+            if current.version != version:
+                raise AuthFailure("version_conflict", 409)
+            if not current.deleted:
+                raise AuthFailure("project_not_deleted", 409)
+            if tx.has_active_work(owner, identity):
+                raise AuthFailure("project_busy", 409)
+            tx.purge(owner, identity)
+            tx.activity(owner, identity, "project_purged", identity)
 
     def recover(self, owner: str, identity: str, version: int) -> Project:
         with self.store.transaction() as tx:
