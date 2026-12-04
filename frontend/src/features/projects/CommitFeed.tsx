@@ -252,7 +252,11 @@ export function CommitFeed({
           commit: item.target_commit,
         })
         if (item.base_commit) diffParams.set('base', item.base_commit)
+        const scopedParams = new URLSearchParams(diffParams)
+        scopedParams.set('scope_mode', 'mine')
         const matchedPaths = item.matched_watch_paths ?? []
+        const matchedFiles = item.matched_impact_files ?? []
+        const affectedMembers = item.affected_members ?? []
         const areas = item.summary.areas ?? []
         const topSymbols = item.summary.top_symbols ?? []
         const unresolvedCount = item.summary.unresolved_clue_count ?? 0
@@ -301,10 +305,41 @@ export function CommitFeed({
               </div>
             </div>
 
-            {item.touches_my_scope && matchedPaths.length > 0 && (
+            {item.touches_my_scope && (matchedPaths.length > 0 || matchedFiles.length > 0) && (
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                 Khớp vùng theo dõi: <code>{matchedPaths.join(', ')}</code>
+                {matchedFiles.length > 0 && (
+                  <>
+                    {' · '}File bị chạm: <code>{matchedFiles.slice(0, 3).map(p => p.split('/').pop()).join(', ')}</code>
+                    {matchedFiles.length > 3 ? ` (+${matchedFiles.length - 3})` : ''}
+                  </>
+                )}
               </p>
+            )}
+
+            {affectedMembers.length > 0 && (
+              <div className="commit-affected-strip" aria-label="Thành viên bị ảnh hưởng">
+                <span className="commit-affected-label">Thành viên bị ảnh hưởng &amp; xác nhận 2 chiều:</span>
+                <div className="commit-affected-list">
+                  {affectedMembers.map(member => (
+                    <span key={member.user_id} className="commit-affected-chip">
+                      <strong>{member.github_login ? `@${member.github_login}` : member.display_name}</strong>
+                      {(member.matched_watch_paths?.length ?? 0) > 0 && (
+                        <code>{member.matched_watch_paths![0]}</code>
+                      )}
+                      {member.ack_status === 'verified_safe' ? (
+                        <span className="ack-pill is-safe">✓ Đã kiểm tra an toàn</span>
+                      ) : member.ack_status === 'needs_discussion' ? (
+                        <span className="ack-pill is-issue" title={member.ack_note || undefined}>
+                          ⚠ Cần trao đổi{member.ack_note ? `: “${member.ack_note.slice(0, 40)}”` : ''}
+                        </span>
+                      ) : (
+                        <span className="ack-pill is-pending">● Chờ kiểm tra</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
             )}
 
             <ul className="commit-messages-list">
@@ -415,9 +450,16 @@ export function CommitFeed({
             )}
 
             <div className="commit-card-footer">
-              <Link className="secondary-action" to={`/app/projects/${projectId}?${diffParams.toString()}`}>
-                Xem chi tiết diff &amp; sơ đồ ảnh hưởng →
-              </Link>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                {item.touches_my_scope && (
+                  <Link className="primary-button" to={`/app/projects/${projectId}?${scopedParams.toString()}`}>
+                    🎯 Kiểm tra vùng của tôi →
+                  </Link>
+                )}
+                <Link className="secondary-action" to={`/app/projects/${projectId}?${diffParams.toString()}`}>
+                  Xem chi tiết diff &amp; sơ đồ ảnh hưởng →
+                </Link>
+              </div>
               {!item.read_at ? (
                 <button type="button" onClick={() => void markRead(item.id)}>
                   Đánh dấu đã đọc

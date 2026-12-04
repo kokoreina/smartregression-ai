@@ -27,6 +27,95 @@ class ProjectAccess:
 
 _GITHUB_LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 _AVATAR_PREFIX = "https://avatars.githubusercontent.com/"
+_IGNORED_WATCH_SEGMENTS = frozenset(
+    {
+        "node_modules",
+        "__pycache__",
+        "dist",
+        "build",
+        "target",
+        "venv",
+        "vendor",
+        "coverage",
+        "htmlcov",
+        "var",
+        "tmp",
+    }
+)
+
+
+def extract_watch_scope_options(
+    entries: list[object],
+    *,
+    max_depth: int = 4,
+    limit: int = 250,
+) -> list[dict]:
+    """Extract clean, bounded directory/module options from a repository tree for dropdown UI."""
+    dir_counts: dict[str, int] = defaultdict(int)
+    known_dirs: set[str] = set()
+
+    def _is_ignored(parts: list[str]) -> bool:
+        for seg in parts:
+            low = seg.lower()
+            if low in _IGNORED_WATCH_SEGMENTS:
+                return True
+            if seg.startswith(".") and low != ".github":
+                return True
+        return False
+
+    for raw in entries:
+        if isinstance(raw, str):
+            path, kind = raw, "file"
+        elif isinstance(raw, dict):
+            path = str(raw.get("path") or "")
+            kind = str(raw.get("kind") or "file")
+        else:
+            path = str(getattr(raw, "path", "") or "")
+            kind = str(getattr(raw, "kind", "file") or "file")
+        cleaned = path.strip().replace("\\", "/").strip("/")
+        if not cleaned or len(cleaned) > 240:
+            continue
+        parts = [p for p in cleaned.split("/") if p]
+        if not parts or _is_ignored(parts):
+            continue
+        if kind == "directory":
+            if len(parts) <= max_depth:
+                known_dirs.add("/".join(parts))
+            continue
+        # Count each file toward all ancestor directories up to max_depth
+        max_parent = min(len(parts) - 1, max_depth)
+        for depth in range(1, max_parent + 1):
+            ancestor = "/".join(parts[:depth])
+            dir_counts[ancestor] += 1
+            known_dirs.add(ancestor)
+
+    candidates: list[dict] = []
+    for directory in known_dirs:
+        count = dir_counts.get(directory, 0)
+        if count <= 0:
+            continue
+        try:
+            validate_snapshot_paths([directory])
+        except ValueError:
+            continue
+        parts = directory.split("/")
+        candidates.append(
+            {
+                "path": directory,
+                "label": parts[-1],
+                "group": parts[0],
+                "file_count": count,
+                "depth": len(parts),
+            }
+        )
+
+    # If a very large repository has > limit folders, keep shallower/larger modules first
+    if len(candidates) > limit:
+        candidates.sort(key=lambda item: (item["depth"], -item["file_count"], item["path"]))
+        candidates = candidates[:limit]
+
+    candidates.sort(key=lambda item: (item["group"].casefold(), item["path"].casefold()))
+    return candidates
 
 
 def parse_github_profile_input(raw: str) -> str:
@@ -190,6 +279,7 @@ def summarize_commit_batch(
     changes: list[dict] | None = None,
     direct_paths: list[str] | None = None,
     indirect_paths: list[str] | None = None,
+    impacted_files: list[dict] | None = None,
     source_roots: list[str] | None = None,
     unresolved_clue_count: int = 0,
     coverage_status: str = "metadata_only",
@@ -199,6 +289,54 @@ def summarize_commit_batch(
     changes = changes or []
     direct = sorted(set(direct_paths or []))
     indirect = sorted(set(indirect_paths or []) - set(direct))
+    impacted_files = impacted_files or []
+
+    high_set: set[str] = set()
+    medium_set: set[str] = set()
+    strength_by_path: dict[str, int] = {}
+    links: list[dict] = []
+    seen_links: set[tuple[str, str]] = set()
+    rank_map = {"high": 0, "medium": 1, "low": 2}
+    for detail in impacted_files:
+        path = detail.get("path")
+        if not isinstance(path, str) or not path:
+            continue
+        strength = str(detail.get("impact_strength") or "medium")
+        if strength == "high":
+            high_set.add(path)
+        elif strength == "medium":
+            medium_set.add(path)
+        strength_by_path[path] = min(strength_by_path.get(path, 2), rank_map.get(strength, 1))
+        if strength in {"high", "medium"}:
+            src = str(detail.get("source_path") or "")
+            pair = (src, path)
+            if src and pair not in seen_links:
+                seen_links.add(pair)
+                links.append(
+                    {
+                        "source_path": src,
+                        "target_path": path,
+                        "relation": "indirect"
+                        if detail.get("relation") == "indirect"
+                        else "direct",
+                        "impact_strength": strength,
+                        "is_test": bool(detail.get("is_test")),
+                        "reason": str(detail.get("reason_text") or "")[:240],
+                    }
+                )
+
+    links.sort(
+        key=lambda item: (
+            0 if item["impact_strength"] == "high" else 1,
+            0 if item["relation"] == "direct" else 1,
+            1 if item["is_test"] else 0,
+            item["target_path"],
+        )
+    )
+    direct.sort(key=lambda p: (strength_by_path.get(p, 1), p))
+    indirect.sort(key=lambda p: (strength_by_path.get(p, 1), p))
+    high_paths = sorted(high_set)[:120]
+    medium_paths = sorted(medium_set - high_set)[:120]
 
     areas_map: dict[str, dict] = defaultdict(
         lambda: {"area": "", "file_count": 0, "added": 0, "modified": 0, "deleted": 0}
@@ -247,6 +385,9 @@ def summarize_commit_batch(
         "top_symbols": top_symbols,
         "direct_impact_paths": direct[:40],
         "indirect_impact_paths": indirect[:40],
+        "high_impact_paths": high_paths,
+        "medium_impact_paths": medium_paths,
+        "impact_links": links[:60],
         "direct_impact_count": len(direct),
         "indirect_impact_count": len(indirect),
         "unresolved_clue_count": max(0, int(unresolved_clue_count)),
@@ -258,31 +399,186 @@ def summarize_commit_batch(
     return summary, digest
 
 
+def _path_in_watch(path: str, watch_paths: list[str]) -> list[str]:
+    hits: list[str] = []
+    for wp in watch_paths:
+        if path == wp or path.startswith(wp + "/"):
+            hits.append(wp)
+    return hits
+
+
+def match_watch_paths_detailed(
+    changed_paths: list[str],
+    direct_paths: list[str],
+    indirect_paths: list[str],
+    watch_paths: list[str],
+    *,
+    high_impact_paths: list[str] | None = None,
+    medium_impact_paths: list[str] | None = None,
+) -> tuple[bool, list[str], list[str], str | None, str | None]:
+    """Match watched paths against changed files and non-noise (high/medium) impacts."""
+    if not watch_paths:
+        return False, [], [], None, None
+
+    direct_watch_hits: list[str] = []
+    direct_files: list[str] = []
+    for p in changed_paths:
+        matched_wps = _path_in_watch(p, watch_paths)
+        if matched_wps:
+            direct_files.append(p)
+            for wp in matched_wps:
+                if wp not in direct_watch_hits:
+                    direct_watch_hits.append(wp)
+
+    has_strength_split = bool(high_impact_paths or medium_impact_paths)
+    high_set = set(high_impact_paths or [])
+    medium_set = set(medium_impact_paths or [])
+    impact_candidates = (
+        [*list(high_impact_paths or []), *list(medium_impact_paths or [])]
+        if has_strength_split
+        else [*direct_paths, *indirect_paths]
+    )
+
+    impact_watch_hits: list[str] = []
+    impact_files: list[str] = []
+    matched_high = False
+    matched_medium = False
+    for p in impact_candidates:
+        matched_wps = _path_in_watch(p, watch_paths)
+        if matched_wps:
+            if p not in impact_files:
+                impact_files.append(p)
+            if p in high_set:
+                matched_high = True
+            elif p in medium_set or not has_strength_split:
+                matched_medium = True
+            for wp in matched_wps:
+                if wp not in impact_watch_hits:
+                    impact_watch_hits.append(wp)
+
+    combined_watches = list(dict.fromkeys([*direct_watch_hits, *impact_watch_hits]))
+    combined_files = list(dict.fromkeys([*direct_files, *impact_files]))[:20]
+    if not combined_watches:
+        return False, [], [], None, None
+    reason = "direct_change" if direct_watch_hits else "impact_propagation"
+    strength: str | None = (
+        "high" if (direct_watch_hits or matched_high) else ("medium" if matched_medium else "low")
+    )
+    return True, combined_watches, combined_files, reason, strength
+
+
 def match_watch_paths(
     changed_paths: list[str],
     direct_paths: list[str],
     indirect_paths: list[str],
     watch_paths: list[str],
+    *,
+    high_impact_paths: list[str] | None = None,
+    medium_impact_paths: list[str] | None = None,
 ) -> tuple[bool, list[str], str | None]:
     """Check whether any watched folder/file is directly changed or impacted."""
-    if not watch_paths:
-        return False, [], None
+    touches, matched, _files, reason, _strength = match_watch_paths_detailed(
+        changed_paths,
+        direct_paths,
+        indirect_paths,
+        watch_paths,
+        high_impact_paths=high_impact_paths,
+        medium_impact_paths=medium_impact_paths,
+    )
+    return touches, matched, reason
 
-    def matches_any(paths: list[str]) -> list[str]:
-        hits: list[str] = []
-        for wp in watch_paths:
-            prefix = wp + "/"
-            if any(p == wp or p.startswith(prefix) for p in paths):
-                hits.append(wp)
-        return hits
 
-    direct_hits = matches_any(changed_paths)
-    impact_hits = matches_any([*direct_paths, *indirect_paths])
-    combined = list(dict.fromkeys([*direct_hits, *impact_hits]))
-    if not combined:
-        return False, [], None
-    reason = "direct_change" if direct_hits else "impact_propagation"
-    return True, combined, reason
+def validate_impact_ack_note(note: str | None) -> str:
+    """Validate optional 2-way acknowledgement note (bounded, safe text)."""
+    if note is None:
+        return ""
+    if not isinstance(note, str):
+        raise ValueError("invalid_ack_note")
+    cleaned = note.strip()
+    if len(cleaned) > 500 or any(ord(c) < 32 and c not in "\n\t" or ord(c) == 127 for c in cleaned):
+        raise ValueError("invalid_ack_note")
+    if cleaned and not safe_output(cleaned):
+        raise ValueError("invalid_ack_note")
+    return cleaned
+
+
+_TEST_PATH_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__)/|(?:^|/)test_[^/]+|\.(?:spec|test)\.[^/]+$", re.IGNORECASE
+)
+
+
+def compute_affected_members(
+    participants: list[dict],
+    *,
+    changed_paths: list[str],
+    direct_paths: list[str],
+    indirect_paths: list[str],
+    high_impact_paths: list[str] | None = None,
+    medium_impact_paths: list[str] | None = None,
+    author_user_ids: set[str] | None = None,
+    acks_by_user: dict[str, dict] | None = None,
+) -> tuple[list[dict], int]:
+    """Compute affected team members (with watch_paths + 2-way ack state) & unaffected count."""
+    authors = author_user_ids or set()
+    acks = acks_by_user or {}
+    high_set = set(high_impact_paths or [])
+    medium_set = set(medium_impact_paths or [])
+    has_split = bool(high_set or medium_set)
+
+    affected: list[dict] = []
+    unaffected = 0
+    for member in participants:
+        uid = str(member["user_id"])
+        wps = list(member.get("watch_paths") or [])
+        ack = acks.get(uid)
+        touches, matched_wps, matched_files, reason, _strength = match_watch_paths_detailed(
+            changed_paths,
+            direct_paths,
+            indirect_paths,
+            wps,
+            high_impact_paths=high_impact_paths,
+            medium_impact_paths=medium_impact_paths,
+        )
+        if not touches and ack is None:
+            unaffected += 1
+            continue
+        high_n = sum(1 for f in matched_files if f in high_set or f in changed_paths)
+        medium_n = sum(
+            1
+            for f in matched_files
+            if f not in high_set and f not in changed_paths and (f in medium_set or not has_split)
+        )
+        test_n = sum(1 for f in matched_files if _TEST_PATH_RE.search(f))
+        affected.append(
+            {
+                "user_id": uid,
+                "display_name": member["display_name"],
+                "github_login": member.get("effective_github_login"),
+                "avatar_url": member.get("github_avatar_url"),
+                "role": member["role"],
+                "is_author": uid in authors,
+                "matched_watch_paths": matched_wps
+                or list((ack or {}).get("matched_watch_paths") or []),
+                "impacted_files": matched_files[:12],
+                "high_count": high_n,
+                "medium_count": medium_n,
+                "test_count": test_n,
+                "reason": reason,
+                "ack_status": ack["status"] if ack else None,
+                "ack_note": ack["note"] if ack else "",
+                "ack_updated_at": ack["updated_at"] if ack else None,
+            }
+        )
+
+    affected.sort(
+        key=lambda item: (
+            1 if item["is_author"] else 0,
+            -item["high_count"],
+            -item["medium_count"],
+            item["display_name"].casefold(),
+        )
+    )
+    return affected, unaffected
 
 
 def validate_commit_ai_summary(raw: dict, allowed_paths: set[str]) -> dict:

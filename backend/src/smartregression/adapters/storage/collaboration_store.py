@@ -744,3 +744,115 @@ class PostgresCollaborationStore:
                 ),
                 params,
             )
+
+    def upsert_impact_ack(
+        self,
+        owner_id: str,
+        project_id: str,
+        target_commit: str,
+        user_id: str,
+        status: str,
+        note: str,
+        matched_watch_paths: list[str],
+    ) -> dict:
+        with database_transaction(self.engine) as conn:
+            row = (
+                conn.execute(
+                    text(
+                        "INSERT INTO smartregression.web_commit_impact_acks "
+                        "(owner_id, project_id, target_commit, user_id, status, note, "
+                        "matched_watch_paths) "
+                        "VALUES (:owner, :project, :commit, :user, :status, :note, "
+                        "CAST(:paths AS jsonb)) "
+                        "ON CONFLICT (owner_id, project_id, target_commit, user_id) "
+                        "DO UPDATE SET status = EXCLUDED.status, note = EXCLUDED.note, "
+                        "matched_watch_paths = EXCLUDED.matched_watch_paths, "
+                        "updated_at = CURRENT_TIMESTAMP "
+                        "RETURNING owner_id, project_id, target_commit, user_id, status, "
+                        "note, matched_watch_paths, updated_at"
+                    ),
+                    {
+                        "owner": owner_id,
+                        "project": project_id,
+                        "commit": target_commit,
+                        "user": user_id,
+                        "status": status,
+                        "note": note,
+                        "paths": json.dumps(matched_watch_paths[:20], ensure_ascii=False),
+                    },
+                )
+                .mappings()
+                .one()
+            )
+            # Mark any matching commit notification as read for this user too
+            conn.execute(
+                text(
+                    "INSERT INTO smartregression.web_commit_notification_reads "
+                    "(notification_id, user_id) "
+                    "SELECT id, :user FROM smartregression.web_commit_notifications "
+                    "WHERE owner_id = :owner AND project_id = :project "
+                    "AND target_commit = :commit "
+                    "ON CONFLICT (notification_id, user_id) DO NOTHING"
+                ),
+                {
+                    "owner": owner_id,
+                    "project": project_id,
+                    "commit": target_commit,
+                    "user": user_id,
+                },
+            )
+            return dict(row)
+
+    def list_impact_acks_for_commits(
+        self, owner_id: str, project_id: str, commits: list[str]
+    ) -> dict[str, dict[str, dict]]:
+        unique = list(dict.fromkeys(c for c in commits if c))
+        if not unique:
+            return {}
+        with database_transaction(self.engine) as conn:
+            rows = (
+                conn.execute(
+                    text(
+                        "SELECT a.target_commit, a.user_id, a.status, a.note, "
+                        "a.matched_watch_paths, a.updated_at, u.display_name, u.github_login "
+                        "FROM smartregression.web_commit_impact_acks a "
+                        "JOIN smartregression.web_users u ON u.id = a.user_id "
+                        "WHERE a.owner_id = :owner AND a.project_id = :project "
+                        "AND a.target_commit = ANY(CAST(:commits AS text[]))"
+                    ),
+                    {"owner": owner_id, "project": project_id, "commits": unique},
+                )
+                .mappings()
+                .all()
+            )
+        grouped: dict[str, dict[str, dict]] = {}
+        for r in rows:
+            commit_map = grouped.setdefault(str(r["target_commit"]), {})
+            commit_map[str(r["user_id"])] = {
+                "user_id": str(r["user_id"]),
+                "display_name": r["display_name"],
+                "github_login": r["github_login"],
+                "status": r["status"],
+                "note": r["note"],
+                "matched_watch_paths": list(r.get("matched_watch_paths") or []),
+                "updated_at": r["updated_at"],
+            }
+        return grouped
+
+    def get_notification_by_commit(
+        self, owner_id: str, project_id: str, target_commit: str
+    ) -> dict | None:
+        with database_transaction(self.engine) as conn:
+            row = (
+                conn.execute(
+                    text(
+                        "SELECT * FROM smartregression.web_commit_notifications "
+                        "WHERE owner_id = :owner AND project_id = :project "
+                        "AND target_commit = :commit LIMIT 1"
+                    ),
+                    {"owner": owner_id, "project": project_id, "commit": target_commit},
+                )
+                .mappings()
+                .first()
+            )
+            return dict(row) if row else None

@@ -279,10 +279,10 @@ export function LegacyExplorer({ embedded = false }: { embedded?: boolean }) {
   return <ExplorerWorkspace key={projectId} embedded={embedded} />
 }
 
-export function Explorer({ embedded = false, archived = false }: { embedded?: boolean; archived?: boolean }) {
+export function Explorer({ embedded = false, archived = false, role = 'owner' }: { embedded?: boolean; archived?: boolean; role?: 'owner' | 'member' }) {
   const [params] = useSearchParams()
   const { projectId = '' } = useParams()
   const sync = useRepositorySync()
   if (params.get('legacy') === 'code') return <><p>Phân tích mã chi tiết: hàm, lời gọi và ghi chú của phiên bản đã chọn. <Link to={`/app/projects/${projectId}?mode=dependencies&commit=${params.get('commit') ?? ''}`}>← Về Thay đổi & ảnh hưởng</Link></p><LegacyExplorer embedded={embedded} /></>
-  return sync ? <RepositoryExperience embedded={embedded} archived={archived} /> : <RepositorySyncProvider key={projectId} projectId={projectId} archived={archived}><RepositoryExperience embedded={embedded} archived={archived} /></RepositorySyncProvider>
+  return sync ? <RepositoryExperience embedded={embedded} archived={archived} role={role} /> : <RepositorySyncProvider key={projectId} projectId={projectId} archived={archived}><RepositoryExperience embedded={embedded} archived={archived} role={role} /></RepositorySyncProvider>
 }

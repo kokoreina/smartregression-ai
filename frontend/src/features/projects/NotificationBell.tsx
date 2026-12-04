@@ -27,9 +27,11 @@ export function NotificationBell() {
     unread_notifications: 0,
     pending_invites: 0,
     total_badge: 0,
+    focus_unread: 0,
   })
   const [invites, setInvites] = useState<PendingInvite[]>([])
   const [items, setItems] = useState<NotificationItem[]>([])
+  const [bellTab, setBellTab] = useState<'all' | 'focus'>('all')
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
@@ -137,7 +139,7 @@ export function NotificationBell() {
     }
   }
 
-  async function openNotification(item: NotificationItem, jumpToDiff = false) {
+  async function openNotification(item: NotificationItem, jumpToDiff = false, scopedMine = false) {
     if (!item.read_at) {
       try {
         await productRequest(`/notifications/${item.id}/read`, 'POST', {})
@@ -154,6 +156,7 @@ export function NotificationBell() {
         commit: item.target_commit,
       })
       if (item.base_commit) qs.set('base', item.base_commit)
+      if (scopedMine) qs.set('scope_mode', 'mine')
       navigate(`/app/projects/${item.project_id}?${qs.toString()}`)
     } else {
       navigate(`/app/projects/${item.project_id}?section=updates`)
@@ -233,7 +236,27 @@ export function NotificationBell() {
             </>
           )}
 
-          <p className="notif-section-title">Thay đổi commit gần đây</p>
+          <div className="notif-popover-subhead">
+            <p className="notif-section-title">Thay đổi commit gần đây</p>
+            {items.some(i => i.touches_my_scope) && (
+              <div className="notif-filter-pills" role="group" aria-label="Lọc thông báo">
+                <button
+                  type="button"
+                  aria-pressed={bellTab === 'focus'}
+                  onClick={() => setBellTab('focus')}
+                >
+                  Chạm vùng tôi ({items.filter(i => i.touches_my_scope).length})
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={bellTab === 'all'}
+                  onClick={() => setBellTab('all')}
+                >
+                  Tất cả ({items.length})
+                </button>
+              </div>
+            )}
+          </div>
           {!loading && items.length === 0 && (
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>
               Chưa có thông báo commit mới. Mở một dự án → tab Nhật ký thay đổi để cập nhật từ commit gần nhất.
@@ -241,10 +264,12 @@ export function NotificationBell() {
           )}
           {items.length > 0 && (
             <ul className="notif-list">
-              {items.map(item => {
+              {(bellTab === 'focus' ? items.filter(i => i.touches_my_scope) : items).map(item => {
                 const leadAuthor = item.authors[0]
                 const leadCommit = item.commits[0]
                 const fileCount = item.summary.changed_file_count ?? 0
+                const matchedScopes = item.matched_watch_paths ?? []
+                const matchedFiles = item.matched_impact_files ?? []
                 return (
                   <li
                     key={item.id}
@@ -275,15 +300,48 @@ export function NotificationBell() {
                       )}
                       {fileCount > 0 && <span>· {fileCount} file</span>}
                       {item.touches_my_scope && (
-                        <span className="focus-badge">Chạm vùng bạn phụ trách</span>
+                        <span className="focus-badge">
+                          Chạm vùng bạn phụ trách
+                          {item.matched_strength === 'high' ? ' · Ưu tiên cao' : ''}
+                        </span>
+                      )}
+                      {item.my_ack && (
+                        <span className={`ack-pill ${item.my_ack.status === 'verified_safe' ? 'is-safe' : 'is-issue'}`}>
+                          {item.my_ack.status === 'verified_safe' ? '✓ Đã xác nhận an toàn' : '⚠ Cần trao đổi lại'}
+                        </span>
                       )}
                     </div>
+                    {item.touches_my_scope && (matchedScopes.length > 0 || matchedFiles.length > 0) && (
+                      <div className="notif-scope-detail">
+                        {matchedScopes.length > 0 && (
+                          <span>
+                            Vùng bị chạm: <code>{matchedScopes.slice(0, 2).join(', ')}</code>
+                          </span>
+                        )}
+                        {matchedFiles.length > 0 && (
+                          <span>
+                            {' · '}File: <code>{matchedFiles.slice(0, 2).map(p => p.split('/').pop()).join(', ')}</code>
+                            {matchedFiles.length > 2 ? ` (+${matchedFiles.length - 2})` : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="notif-item-actions">
+                      {item.touches_my_scope ? (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={() => void openNotification(item, true, true)}
+                        >
+                          Kiểm tra ảnh hưởng ngay →
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => void openNotification(item, true, false)}>
+                          Xem diff &amp; sơ đồ →
+                        </button>
+                      )}
                       <button type="button" onClick={() => void openNotification(item, false)}>
                         Xem nhật ký
-                      </button>
-                      <button type="button" onClick={() => void openNotification(item, true)}>
-                        Xem diff &amp; sơ đồ →
                       </button>
                     </div>
                   </li>

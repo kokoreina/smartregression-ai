@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { components } from '../../types/generated'
 import { productRequest } from '../auth/authClient'
 import { useAuth } from '../auth/authContext'
@@ -12,6 +12,10 @@ type Member = components['schemas']['ProjectMember']
 type Invite = components['schemas']['ProjectInvite']
 type InviteCreated = components['schemas']['ProjectInviteCreated']
 type WatchPaths = components['schemas']['MemberWatchPathsUpdate']
+type WatchScopeOptions = components['schemas']['WatchScopeOptionsView']
+type WatchScopeOption = components['schemas']['WatchScopeOption']
+
+const MAX_WATCH_PATHS = 20
 
 function sourceLabel(source: Member['github_source']): { text: string; cls: string } {
   if (source === 'owner_mapped') return { text: 'Chủ dự án xác nhận', cls: 'is-mapped' }
@@ -34,7 +38,12 @@ export function ProjectMembers({
   const me = state.kind === 'user' ? state.user : null
   const [members, setMembers] = useState<Member[]>([])
   const [invites, setInvites] = useState<Invite[]>([])
-  const [watchText, setWatchText] = useState('')
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([])
+  const [scopeOptions, setScopeOptions] = useState<WatchScopeOption[]>([])
+  const [optionsLoading, setOptionsLoading] = useState(true)
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [scopeQuery, setScopeQuery] = useState('')
+  const [customPath, setCustomPath] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
   const [createdInvite, setCreatedInvite] = useState<InviteCreated | null>(null)
   const [copied, setCopied] = useState(false)
@@ -46,6 +55,7 @@ export function ProjectMembers({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
+  const dropdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -57,7 +67,7 @@ export function ProjectMembers({
         if (cancelled) return
         setMembers(list.items)
         const mine = list.items.find(m => m.user_id === me?.id)
-        if (mine) setWatchText((mine.watch_paths ?? []).join('\n'))
+        if (mine) setSelectedPaths(mine.watch_paths ?? [])
         if (role === 'owner') setInvites(inv)
         setError('')
       })
@@ -72,23 +82,96 @@ export function ProjectMembers({
     }
   }, [projectId, role, me?.id, refreshTick])
 
+  useEffect(() => {
+    let cancelled = false
+    productRequest<WatchScopeOptions>(`/projects/${projectId}/members/watch-options`)
+      .then(data => {
+        if (!cancelled) setScopeOptions(data.options ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setScopeOptions([])
+      })
+      .finally(() => {
+        if (!cancelled) setOptionsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    if (!dropdownOpen) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDropdownOpen(false)
+    }
+    const onClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setDropdownOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('click', onClickOutside)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('click', onClickOutside)
+    }
+  }, [dropdownOpen])
+
+  const groupedOptions = useMemo(() => {
+    const query = scopeQuery.trim().toLowerCase()
+    const filtered = query
+      ? scopeOptions.filter(
+          item => item.path.toLowerCase().includes(query) || item.group.toLowerCase().includes(query),
+        )
+      : scopeOptions
+    const map = new Map<string, WatchScopeOption[]>()
+    for (const item of filtered) {
+      const list = map.get(item.group) ?? []
+      list.push(item)
+      map.set(item.group, list)
+    }
+    return [...map.entries()]
+  }, [scopeOptions, scopeQuery])
+
+  function togglePath(path: string) {
+    setSelectedPaths(prev => {
+      if (prev.includes(path)) return prev.filter(item => item !== path)
+      if (prev.length >= MAX_WATCH_PATHS) return prev
+      return [...prev, path]
+    })
+  }
+
+  function addCustomPath() {
+    const cleaned = customPath.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    if (!cleaned) return
+    if (selectedPaths.includes(cleaned)) {
+      setCustomPath('')
+      return
+    }
+    if (selectedPaths.length >= MAX_WATCH_PATHS) {
+      setError(`Tối đa ${MAX_WATCH_PATHS} đường dẫn theo dõi cho mỗi dự án.`)
+      return
+    }
+    setSelectedPaths(prev => [...prev, cleaned])
+    setCustomPath('')
+    setError('')
+  }
+
   async function saveWatchPaths(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const paths = watchText
-        .split('\n')
-        .map(line => line.trim())
-        .filter(Boolean)
       const saved = await productRequest<WatchPaths>(
         `/projects/${projectId}/members/me/watch-paths`,
         'PUT',
-        { paths },
+        { paths: selectedPaths },
       )
-      setWatchText((saved.paths ?? []).join('\n'))
+      setSelectedPaths(saved.paths ?? [])
+      setDropdownOpen(false)
       setNotice('Đã lưu vùng thư mục bạn phụ trách. Các commit chạm vùng này sẽ được làm nổi bật.')
+      setRefreshTick(v => v + 1)
       notifyRefresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chưa lưu được vùng phụ trách.')
@@ -194,18 +277,162 @@ export function ProjectMembers({
       {notice && <FormNotice>{notice}</FormNotice>}
 
       <form className="auth-card members-card" onSubmit={event => void saveWatchPaths(event)} aria-busy={busy}>
-        <h2>Vùng thư mục tôi phụ trách</h2>
+        <div className="watch-card-head">
+          <h2>Vùng thư mục tôi phụ trách</h2>
+          <span className="watch-count-badge">
+            {selectedPaths.length}/{MAX_WATCH_PATHS} mục đã chọn
+          </span>
+        </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Mỗi dòng một thư mục hoặc file tương đối (ví dụ: <code>frontend/src</code>, <code>backend/src/smartregression/api</code>). Khi commit mới sửa trực tiếp hoặc lan truyền ảnh hưởng vào vùng này, thông báo sẽ gắn nhãn “Chạm vùng bạn phụ trách”.
+          Chọn các module hoặc thư mục bạn đảm nhiệm từ danh sách dự án. Khi commit mới sửa trực tiếp hoặc lan truyền ảnh hưởng vào vùng này, thông báo sẽ gắn nhãn “Chạm vùng bạn phụ trách”.
         </p>
-        <textarea
-          className="watch-paths-textarea"
-          aria-label="Danh sách đường dẫn thư mục tôi phụ trách"
-          value={watchText}
-          onChange={e => setWatchText(e.target.value)}
-          placeholder={'frontend/src\nbackend/src'}
-          disabled={busy}
-        />
+
+        <div className="watch-selected-bar" aria-label="Danh sách vùng phụ trách đã chọn">
+          {selectedPaths.length > 0 ? (
+            <>
+              {selectedPaths.map(path => (
+                <span className="watch-selected-chip" key={path}>
+                  <code>{path}</code>
+                  <button
+                    type="button"
+                    className="watch-chip-remove"
+                    aria-label={`Bỏ chọn ${path}`}
+                    disabled={busy}
+                    onClick={() => togglePath(path)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                className="watch-clear-btn"
+                disabled={busy}
+                onClick={() => setSelectedPaths([])}
+              >
+                Bỏ chọn tất cả
+              </button>
+            </>
+          ) : (
+            <span className="watch-empty-hint">
+              Chưa chọn mục nào. Mở dropdown bên dưới để tích chọn thư mục / module bạn phụ trách.
+            </span>
+          )}
+        </div>
+
+        <div className="watch-dropdown" ref={dropdownRef}>
+          <button
+            type="button"
+            className="watch-dropdown-trigger"
+            aria-expanded={dropdownOpen}
+            aria-haspopup="listbox"
+            disabled={busy}
+            onClick={() => setDropdownOpen(prev => !prev)}
+          >
+            <span>
+              {optionsLoading
+                ? 'Đang tải danh sách thư mục dự án…'
+                : scopeOptions.length > 0
+                  ? `Chọn thư mục / module từ dự án (${scopeOptions.length} mục)`
+                  : 'Chưa có danh sách thư mục dự án (mở để nhập thủ công)'}
+            </span>
+            <span aria-hidden="true">{dropdownOpen ? '▴' : '▾'}</span>
+          </button>
+
+          {dropdownOpen && (
+            <div className="watch-dropdown-panel" role="region" aria-label="Danh sách thư mục và module dự án">
+              {scopeOptions.length > 0 ? (
+                <>
+                  <div className="watch-dropdown-search">
+                    <input
+                      type="search"
+                      aria-label="Tìm thư mục hoặc module trong dự án"
+                      value={scopeQuery}
+                      onChange={e => setScopeQuery(e.target.value)}
+                      placeholder="Tìm nhanh (vd: api, projects, auth, frontend)…"
+                    />
+                    <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                      {groupedOptions.reduce((sum, [, items]) => sum + items.length, 0)} mục
+                    </span>
+                  </div>
+
+                  <div className="watch-dropdown-list" role="listbox" aria-multiselectable="true">
+                    {groupedOptions.length > 0 ? (
+                      groupedOptions.map(([group, items]) => (
+                        <div className="watch-option-group" key={group}>
+                          <div className="watch-option-group-head">{group}/</div>
+                          {items.map(opt => {
+                            const checked = selectedPaths.includes(opt.path)
+                            const limitReached = !checked && selectedPaths.length >= MAX_WATCH_PATHS
+                            return (
+                              <label
+                                key={opt.path}
+                                className={`watch-option-row${checked ? ' is-checked' : ''}${limitReached ? ' is-disabled' : ''}`}
+                                style={{ paddingLeft: `${10 + Math.max(0, (opt.depth ?? 1) - 1) * 14}px` }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={busy || limitReached}
+                                  onChange={() => togglePath(opt.path)}
+                                />
+                                <code className="watch-option-path">{opt.path}</code>
+                                <span className="watch-option-count">{opt.file_count ?? 0} file</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="watch-dropdown-empty">
+                        Không thấy thư mục nào khớp “{scopeQuery}”.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="watch-dropdown-footer">
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {selectedPaths.length >= MAX_WATCH_PATHS
+                        ? `Đã đạt giới hạn ${MAX_WATCH_PATHS} mục.`
+                        : `Có thể tích nhiều mục (tối đa ${MAX_WATCH_PATHS}).`}
+                    </span>
+                    <button type="button" onClick={() => setDropdownOpen(false)}>
+                      Xong
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="watch-dropdown-empty">
+                  Dự án chưa có dữ liệu cây thư mục đã đồng bộ. Bạn có thể mở tab Kiến trúc/Cấu trúc để đồng bộ hoặc dùng mục nhập đường dẫn tùy chọn bên dưới.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <details className="watch-custom-fallback">
+          <summary>Thêm đường dẫn file/thư mục cụ thể thủ công (tùy chọn)</summary>
+          <div className="watch-custom-row">
+            <input
+              type="text"
+              aria-label="Nhập đường dẫn thư mục hoặc file thủ công"
+              value={customPath}
+              onChange={e => setCustomPath(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  addCustomPath()
+                }
+              }}
+              placeholder="Ví dụ: backend/src/smartregression/api/routes/auth.py"
+              disabled={busy}
+            />
+            <button type="button" disabled={busy || !customPath.trim()} onClick={addCustomPath}>
+              Thêm mục
+            </button>
+          </div>
+        </details>
+
         <div>
           <button type="submit" className="primary-button" disabled={busy}>
             {busy ? 'Đang lưu…' : 'Lưu vùng phụ trách'}
@@ -249,6 +476,16 @@ export function ProjectMembers({
                       )}
                       {member.email && ` · ${member.email}`}
                     </small>
+                    {(member.watch_paths?.length ?? 0) > 0 && (
+                      <div className="member-watch-pills" aria-label="Vùng phụ trách của thành viên">
+                        <span className="muted">Phụ trách:</span>
+                        {member.watch_paths!.map(wp => (
+                          <code key={wp} className="member-watch-pill">
+                            {wp}
+                          </code>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

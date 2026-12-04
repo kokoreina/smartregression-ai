@@ -1065,6 +1065,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/changes/cached": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cached Changes */
+        get: operations["cached_changes_api_v1_projects__project_id__changes_cached_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/commits/{commit}/impact-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Commit Impact Ack */
+        put: operations["set_commit_impact_ack_api_v1_projects__project_id__commits__commit__impact_ack_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/commits/{commit}/impact-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Commit Impact Team Status */
+        get: operations["commit_impact_team_status_api_v1_projects__project_id__commits__commit__impact_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/diagrams/{commit}": {
         parameters: {
             query?: never;
@@ -1134,6 +1185,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/impact-explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Impact Explanations */
+        get: operations["list_impact_explanations_api_v1_projects__project_id__impact_explanations_get"];
+        put?: never;
+        /** Generate Impact Explanation */
+        post: operations["generate_impact_explanation_api_v1_projects__project_id__impact_explanations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/impact-explanations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Impact Explanation */
+        post: operations["preview_impact_explanation_api_v1_projects__project_id__impact_explanations_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/invites": {
         parameters: {
             query?: never;
@@ -1196,6 +1282,23 @@ export interface paths {
         get?: never;
         /** Update Watch Paths */
         put: operations["update_watch_paths_api_v1_projects__project_id__members_me_watch_paths_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/watch-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Watch Scope Options */
+        get: operations["watch_scope_options_api_v1_projects__project_id__members_watch_options_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2023,6 +2126,60 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /** AffectedMemberView */
+        AffectedMemberView: {
+            /**
+             * Ack Note
+             * @default
+             */
+            ack_note?: string;
+            /** Ack Status */
+            ack_status?: ("verified_safe" | "needs_discussion") | null;
+            /** Ack Updated At */
+            ack_updated_at?: string | null;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Github Login */
+            github_login?: string | null;
+            /**
+             * High Count
+             * @default 0
+             */
+            high_count?: number;
+            /** Impacted Files */
+            impacted_files?: string[];
+            /**
+             * Is Author
+             * @default false
+             */
+            is_author?: boolean;
+            /** Matched Watch Paths */
+            matched_watch_paths?: string[];
+            /**
+             * Medium Count
+             * @default 0
+             */
+            medium_count?: number;
+            /** Reason */
+            reason?: ("direct_change" | "impact_propagation") | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /**
+             * Test Count
+             * @default 0
+             */
+            test_count?: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
         /** AiJob */
         AiJob: {
             /**
@@ -2488,6 +2645,22 @@ export interface components {
              */
             schema_version?: "1.0.0";
         };
+        /** CachedCommitImpactView */
+        CachedCommitImpactView: {
+            /**
+             * Available
+             * @default false
+             */
+            available?: boolean;
+            impact?: components["schemas"]["CommitImpact"] | null;
+            job?: components["schemas"]["RepositoryJob"] | null;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+        };
         /** CallPaths */
         CallPaths: {
             /**
@@ -2908,6 +3081,10 @@ export interface components {
              * @default 0
              */
             direct_impact_count?: number;
+            /** Indirect Chains */
+            indirect_chains?: {
+                [key: string]: string[];
+            };
             /** Indirect Dependents */
             indirect_dependents?: string[];
             /**
@@ -2999,11 +3176,17 @@ export interface components {
             /** Changes */
             changes: components["schemas"]["CommitChange"][];
             diagram: components["schemas"]["DiagramDocument"];
+            /** Edge Facts */
+            edge_facts?: components["schemas"]["ImpactEdgeFact"][];
             /** Evidence */
             evidence: components["schemas"]["GraphEvidence"][];
             /** First Parent */
             first_parent: boolean;
+            /** Hub Paths */
+            hub_paths?: components["schemas"]["ImpactHub"][];
             impact: components["schemas"]["ImpactSummary"];
+            /** Impacted Files */
+            impacted_files?: components["schemas"]["ImpactedFileDetail"][];
             /** Limitations */
             limitations: string[];
             /** Merge Commit */
@@ -3023,9 +3206,70 @@ export interface components {
             /** Unresolved Clues */
             unresolved_clues?: components["schemas"]["UnresolvedClue"][];
         };
+        /** CommitImpactLink */
+        CommitImpactLink: {
+            /**
+             * Impact Strength
+             * @default medium
+             * @enum {string}
+             */
+            impact_strength?: "high" | "medium" | "low";
+            /**
+             * Is Test
+             * @default false
+             */
+            is_test?: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason?: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "direct" | "indirect";
+            /** Source Path */
+            source_path: string;
+            /** Target Path */
+            target_path: string;
+        };
+        /** CommitImpactTeamStatus */
+        CommitImpactTeamStatus: {
+            /** Affected Members */
+            affected_members?: components["schemas"]["AffectedMemberView"][];
+            my_ack?: components["schemas"]["ImpactAckView"] | null;
+            /** My Watch Paths */
+            my_watch_paths?: string[];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Target Commit */
+            target_commit: string;
+            /**
+             * Unaffected Member Count
+             * @default 0
+             */
+            unaffected_member_count?: number;
+        };
         /** CommitNotificationItem */
         CommitNotificationItem: {
+            /** Affected Members */
+            affected_members?: components["schemas"]["AffectedMemberView"][];
             ai_summary?: components["schemas"]["CommitDigestAiSummary"] | null;
+            /**
+             * Authored By Me
+             * @default false
+             */
+            authored_by_me?: boolean;
             /** Authors */
             authors: components["schemas"]["CommitAuthorView"][];
             /** Base Commit */
@@ -3046,10 +3290,15 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Matched Impact Files */
+            matched_impact_files?: string[];
             /** Matched Reason */
             matched_reason?: ("direct_change" | "impact_propagation") | null;
+            /** Matched Strength */
+            matched_strength?: ("high" | "medium" | "low") | null;
             /** Matched Watch Paths */
             matched_watch_paths?: string[];
+            my_ack?: components["schemas"]["ImpactAckView"] | null;
             /**
              * Project Id
              * Format: uuid
@@ -3112,6 +3361,10 @@ export interface components {
             direct_impact_count?: number;
             /** Direct Impact Paths */
             direct_impact_paths?: string[];
+            /** High Impact Paths */
+            high_impact_paths?: string[];
+            /** Impact Links */
+            impact_links?: components["schemas"]["CommitImpactLink"][];
             /**
              * Indirect Impact Count
              * @default 0
@@ -3121,6 +3374,8 @@ export interface components {
             indirect_impact_paths?: string[];
             /** Limitations */
             limitations?: string[];
+            /** Medium Impact Paths */
+            medium_impact_paths?: string[];
             /** Source Roots */
             source_roots?: string[];
             /** Top Symbols */
@@ -4032,6 +4287,147 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** ImpactAckUpdate */
+        ImpactAckUpdate: {
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified_safe" | "needs_discussion";
+        };
+        /** ImpactAckView */
+        ImpactAckView: {
+            /** Display Name */
+            display_name: string;
+            /** Github Login */
+            github_login?: string | null;
+            /** Matched Watch Paths */
+            matched_watch_paths?: string[];
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified_safe" | "needs_discussion";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** ImpactAiExplanation */
+        ImpactAiExplanation: {
+            /** Ai Request Id */
+            ai_request_id?: string | null;
+            /** Base Commit */
+            base_commit?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Evidence Paths */
+            evidence_paths?: string[];
+            /** Impacted Path */
+            impacted_path: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Risk Assessment
+             * @enum {string}
+             */
+            risk_assessment: "high" | "medium" | "low";
+            /** Risk Reason */
+            risk_reason: string;
+            /** Role Summary */
+            role_summary: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Source Path */
+            source_path: string;
+            /** Target Commit */
+            target_commit: string;
+            /** What To Test */
+            what_to_test?: string[];
+            /** Why Impacted */
+            why_impacted: string;
+        };
+        /** ImpactAiExplanationList */
+        ImpactAiExplanationList: {
+            /** Items */
+            items?: components["schemas"]["ImpactAiExplanation"][];
+        };
+        /** ImpactAiGenerateRequest */
+        ImpactAiGenerateRequest: {
+            /**
+             * Allow Excerpt Egress
+             * @default true
+             */
+            allow_excerpt_egress?: boolean;
+            /**
+             * Allow Metadata Egress
+             * @default false
+             */
+            allow_metadata_egress?: boolean;
+            /** Base */
+            base?: string | null;
+            /** Commit */
+            commit: string;
+            /** Context Hash */
+            context_hash: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Impacted Path */
+            impacted_path: string;
+            /** Source Path */
+            source_path: string;
+        };
+        /** ImpactAiPreview */
+        ImpactAiPreview: {
+            /** Bytes */
+            bytes: number;
+            /** Context Hash */
+            context_hash: string;
+            existing?: components["schemas"]["ImpactAiExplanation"] | null;
+            /** Files */
+            files?: string[];
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+        };
+        /** ImpactAiPreviewRequest */
+        ImpactAiPreviewRequest: {
+            /** Base */
+            base?: string | null;
+            /** Commit */
+            commit: string;
+            /** Impacted Path */
+            impacted_path: string;
+            /** Source Path */
+            source_path: string;
+        };
         /** ImpactCandidate */
         ImpactCandidate: {
             /** Changed Component Id */
@@ -4060,6 +4456,34 @@ export interface components {
              */
             symbol?: string | null;
         };
+        /** ImpactCodeLine */
+        ImpactCodeLine: {
+            /**
+             * Highlighted
+             * @default false
+             */
+            highlighted?: boolean;
+            /** Line */
+            line: number;
+            /** Text */
+            text: string;
+        };
+        /** ImpactEdgeFact */
+        ImpactEdgeFact: {
+            /** Imported Symbols */
+            imported_symbols?: string[];
+            /** Line */
+            line?: number | null;
+            /**
+             * Snippet
+             * @default
+             */
+            snippet?: string;
+            /** Source Path */
+            source_path: string;
+            /** Target Path */
+            target_path: string;
+        };
         /** ImpactFinding */
         ImpactFinding: {
             component: components["schemas"]["ChangedComponent"];
@@ -4075,6 +4499,37 @@ export interface components {
              * @constant
              */
             schema_version?: "1.0.0";
+        };
+        /** ImpactHopStep */
+        ImpactHopStep: {
+            /** Explanation */
+            explanation: string;
+            /** From Path */
+            from_path: string;
+            /** Imported Symbols */
+            imported_symbols?: string[];
+            /**
+             * Is Hub
+             * @default false
+             */
+            is_hub?: boolean;
+            /** Line */
+            line?: number | null;
+            /** Step */
+            step: number;
+            /** To Path */
+            to_path: string;
+        };
+        /** ImpactHub */
+        ImpactHub: {
+            /** Dependent Count */
+            dependent_count: number;
+            /** Path */
+            path: string;
+            /** Role Label */
+            role_label: string;
+            /** Summary */
+            summary: string;
         };
         /** ImpactPath */
         ImpactPath: {
@@ -4131,6 +4586,69 @@ export interface components {
             unknown_changed_count: number;
             /** Unresolved Count */
             unresolved_count: number;
+        };
+        /** ImpactUsageSite */
+        ImpactUsageSite: {
+            /** Enclosing Scope */
+            enclosing_scope?: string | null;
+            /** Line */
+            line: number;
+            /** Snippet */
+            snippet: string;
+            /** Symbol */
+            symbol: string;
+        };
+        /** ImpactedFileDetail */
+        ImpactedFileDetail: {
+            /** Distance */
+            distance: number;
+            /** Evidence Context */
+            evidence_context?: components["schemas"]["ImpactCodeLine"][];
+            /** Evidence Line */
+            evidence_line?: number | null;
+            /** Hop Steps */
+            hop_steps?: components["schemas"]["ImpactHopStep"][];
+            /**
+             * Impact Strength
+             * @enum {string}
+             */
+            impact_strength: "high" | "medium" | "low";
+            /** Imported Symbols */
+            imported_symbols?: string[];
+            /**
+             * Is Test
+             * @default false
+             */
+            is_test?: boolean;
+            /** Matched Changed Symbols */
+            matched_changed_symbols?: string[];
+            /** Path */
+            path: string;
+            /** Purpose Summary */
+            purpose_summary: string;
+            /** Reason Text */
+            reason_text: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "direct" | "indirect";
+            /** Role Category */
+            role_category: string;
+            /** Role Label */
+            role_label: string;
+            /** Source Changed Symbols */
+            source_changed_symbols?: string[];
+            /** Source Path */
+            source_path: string;
+            /** Suggested Check */
+            suggested_check: string;
+            /** Top Symbols */
+            top_symbols?: string[];
+            /** Usage Lines */
+            usage_lines?: components["schemas"]["ImpactUsageSite"][];
+            /** Via Hub */
+            via_hub?: string | null;
         };
         /** ImportLimitation */
         ImportLimitation: {
@@ -6499,6 +7017,11 @@ export interface components {
         };
         /** UnreadCountView */
         UnreadCountView: {
+            /**
+             * Focus Unread
+             * @default 0
+             */
+            focus_unread?: number;
             /** Pending Invites */
             pending_invites: number;
             /**
@@ -6666,6 +7189,38 @@ export interface components {
              * @default 0
              */
             version?: number;
+        };
+        /** WatchScopeOption */
+        WatchScopeOption: {
+            /**
+             * Depth
+             * @default 1
+             */
+            depth?: number;
+            /**
+             * File Count
+             * @default 0
+             */
+            file_count?: number;
+            /** Group */
+            group: string;
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+        };
+        /** WatchScopeOptionsView */
+        WatchScopeOptionsView: {
+            /** Commit */
+            commit?: string | null;
+            /** Options */
+            options?: components["schemas"]["WatchScopeOption"][];
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
         };
         /** WebCapabilities */
         WebCapabilities: {
@@ -9735,6 +10290,110 @@ export interface operations {
             };
         };
     };
+    cached_changes_api_v1_projects__project_id__changes_cached_get: {
+        parameters: {
+            query: {
+                commit: string;
+                base?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CachedCommitImpactView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_commit_impact_ack_api_v1_projects__project_id__commits__commit__impact_ack_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactAckUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactAckView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    commit_impact_team_status_api_v1_projects__project_id__commits__commit__impact_status_get: {
+        parameters: {
+            query?: {
+                base?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                commit: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitImpactTeamStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     build_api_v1_projects__project_id__diagrams__commit__post: {
         parameters: {
             query?: never;
@@ -9914,6 +10573,110 @@ export interface operations {
             };
         };
     };
+    list_impact_explanations_api_v1_projects__project_id__impact_explanations_get: {
+        parameters: {
+            query: {
+                commit: string;
+                base?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactAiExplanationList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_impact_explanation_api_v1_projects__project_id__impact_explanations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactAiGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactAiExplanation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_impact_explanation_api_v1_projects__project_id__impact_explanations_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpactAiPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImpactAiPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invites_api_v1_projects__project_id__invites_get: {
         parameters: {
             query?: never;
@@ -10063,6 +10826,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberWatchPathsUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watch_scope_options_api_v1_projects__project_id__members_watch_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchScopeOptionsView"];
                 };
             };
             /** @description Validation Error */

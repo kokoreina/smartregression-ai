@@ -98,25 +98,16 @@ def product_repository_sync_service(auth, *, on_new_commits=None):
     )
 
 
-def product_collaboration_service(auth, projects, repository_jobs=None, ai=None):
-    import asyncio
-    import json
-
-    from google.genai import types
-
-    from smartregression.adapters.github_repository import lookup_github_user
-    from smartregression.adapters.llm.gemini import _error_code
-    from smartregression.adapters.llm.structured import StructuredSession
-    from smartregression.adapters.storage.collaboration_store import PostgresCollaborationStore
-    from smartregression.ai_config import AiSettings
-    from smartregression.application.collaboration import CollaborationService
-    from smartregression.auth_config import web_environment
-
-    env = web_environment()
-    token = env.get("SMARTREGRESSION_GITHUB_TOKEN") or None
-    settings = AiSettings.load(env)
-
+def _structured_ai_summarizer(max_output: int = 1200):
     def summarize(system_prompt: str, user_prompt: str, schema: dict) -> dict:
+        import asyncio
+        import json
+
+        from google.genai import types
+
+        from smartregression.adapters.llm.gemini import _error_code
+        from smartregression.adapters.llm.structured import StructuredSession
+
         provider = ai_provider()
         body = {
             "model": "models/" + provider.settings.model,
@@ -124,7 +115,7 @@ def product_collaboration_service(auth, projects, repository_jobs=None, ai=None)
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": {
                 "temperature": 0,
-                "maxOutputTokens": 1200,
+                "maxOutputTokens": max_output,
                 "responseMimeType": "application/json",
                 "responseJsonSchema": schema,
             },
@@ -157,6 +148,20 @@ def product_collaboration_service(auth, projects, repository_jobs=None, ai=None)
 
         return asyncio.run(_run())
 
+    return summarize
+
+
+def product_collaboration_service(auth, projects, repository_jobs=None, ai=None):
+    from smartregression.adapters.github_repository import lookup_github_user
+    from smartregression.adapters.storage.collaboration_store import PostgresCollaborationStore
+    from smartregression.ai_config import AiSettings
+    from smartregression.application.collaboration import CollaborationService
+    from smartregression.auth_config import web_environment
+
+    env = web_environment()
+    token = env.get("SMARTREGRESSION_GITHUB_TOKEN") or None
+    settings = AiSettings.load(env)
+
     return CollaborationService(
         PostgresCollaborationStore(auth.store.engine),
         github_lookup=lambda login: lookup_github_user(login, token=token),
@@ -164,7 +169,7 @@ def product_collaboration_service(auth, projects, repository_jobs=None, ai=None)
         repository_sync=getattr(projects, "repository_sync", None),
         projects=projects,
         ai=ai,
-        ai_summarizer=summarize,
+        ai_summarizer=_structured_ai_summarizer(1200),
         ai_settings=settings,
     )
 
@@ -305,6 +310,9 @@ def product_repository_job_service(auth, projects, explorer, ai, *, recover=Fals
         )
         return generator.generate(preview, identity)
 
+    from smartregression.ai_config import AiSettings
+    from smartregression.auth_config import web_environment
+
     return RepositoryJobService(
         store,
         projects,
@@ -314,6 +322,8 @@ def product_repository_job_service(auth, projects, explorer, ai, *, recover=Fals
         ArchifyLayout(),
         ai,
         generate,
+        ai_summarizer=_structured_ai_summarizer(1400),
+        ai_settings=AiSettings.load(web_environment()),
     )
 
 

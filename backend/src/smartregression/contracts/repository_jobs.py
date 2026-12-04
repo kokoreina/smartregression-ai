@@ -76,10 +76,72 @@ class CommitChange(WebValue):
     changed_symbols: list[ChangedSymbol] = Field(default_factory=list, max_length=40)
     diff_excerpt: list[str] = Field(default_factory=list, max_length=80)
     diff_truncated: bool = False
-    direct_dependents: list[str] = Field(default_factory=list, max_length=40)
-    indirect_dependents: list[str] = Field(default_factory=list, max_length=40)
+    direct_dependents: list[str] = Field(default_factory=list, max_length=120)
+    indirect_dependents: list[str] = Field(default_factory=list, max_length=80)
+    indirect_chains: dict[str, list[str]] = Field(default_factory=dict)
     direct_impact_count: int = 0
     indirect_impact_count: int = 0
+
+
+class ImpactCodeLine(WebValue):
+    line: int = Field(ge=1)
+    text: str = Field(max_length=240)
+    highlighted: bool = False
+
+
+class ImpactUsageSite(WebValue):
+    line: int = Field(ge=1)
+    symbol: str = Field(min_length=1, max_length=120)
+    enclosing_scope: str | None = Field(default=None, max_length=120)
+    snippet: str = Field(max_length=220)
+
+
+class ImpactHopStep(WebValue):
+    step: int = Field(ge=1)
+    from_path: str = Field(min_length=1, max_length=1024)
+    to_path: str = Field(min_length=1, max_length=1024)
+    line: int | None = Field(default=None, ge=1)
+    imported_symbols: list[str] = Field(default_factory=list, max_length=20)
+    explanation: str = Field(min_length=1, max_length=320)
+    is_hub: bool = False
+
+
+class ImpactedFileDetail(WebValue):
+    path: str = Field(min_length=1, max_length=1024)
+    source_path: str = Field(min_length=1, max_length=1024)
+    relation: Literal["direct", "indirect"]
+    distance: int = Field(ge=1, le=20)
+    is_test: bool = False
+    impact_strength: Literal["high", "medium", "low"]
+    role_label: str = Field(min_length=1, max_length=80)
+    role_category: str = Field(min_length=1, max_length=40)
+    purpose_summary: str = Field(min_length=1, max_length=260)
+    top_symbols: list[str] = Field(default_factory=list, max_length=8)
+    imported_symbols: list[str] = Field(default_factory=list, max_length=20)
+    matched_changed_symbols: list[str] = Field(default_factory=list, max_length=20)
+    source_changed_symbols: list[str] = Field(default_factory=list, max_length=20)
+    reason_text: str = Field(min_length=1, max_length=420)
+    suggested_check: str = Field(min_length=1, max_length=320)
+    evidence_line: int | None = Field(default=None, ge=1)
+    evidence_context: list[ImpactCodeLine] = Field(default_factory=list, max_length=12)
+    usage_lines: list[ImpactUsageSite] = Field(default_factory=list, max_length=8)
+    hop_steps: list[ImpactHopStep] = Field(default_factory=list, max_length=16)
+    via_hub: str | None = Field(default=None, max_length=1024)
+
+
+class ImpactHub(WebValue):
+    path: str = Field(min_length=1, max_length=1024)
+    role_label: str = Field(min_length=1, max_length=80)
+    dependent_count: int = Field(ge=1)
+    summary: str = Field(min_length=1, max_length=320)
+
+
+class ImpactEdgeFact(WebValue):
+    source_path: str = Field(min_length=1, max_length=1024)
+    target_path: str = Field(min_length=1, max_length=1024)
+    line: int | None = Field(default=None, ge=1)
+    imported_symbols: list[str] = Field(default_factory=list, max_length=20)
+    snippet: str = Field(default="", max_length=220)
 
 
 class CommitImpact(WebValue):
@@ -96,6 +158,60 @@ class CommitImpact(WebValue):
     limitations: list[str]
     source_roots: list[str] = Field(default_factory=list, max_length=32)
     unresolved_clues: list[UnresolvedClue] = Field(default_factory=list, max_length=80)
+    impacted_files: list[ImpactedFileDetail] = Field(default_factory=list, max_length=240)
+    hub_paths: list[ImpactHub] = Field(default_factory=list, max_length=20)
+    edge_facts: list[ImpactEdgeFact] = Field(default_factory=list, max_length=500)
+
+
+class ImpactAiExplanation(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    target_commit: GitHubCommit
+    base_commit: GitHubCommit | None = None
+    source_path: str = Field(min_length=1, max_length=1024)
+    impacted_path: str = Field(min_length=1, max_length=1024)
+    provider: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=120)
+    created_at: str
+    ai_request_id: str | None = None
+    role_summary: str = Field(min_length=4, max_length=360)
+    why_impacted: str = Field(min_length=4, max_length=600)
+    risk_assessment: Literal["high", "medium", "low"]
+    risk_reason: str = Field(min_length=4, max_length=420)
+    what_to_test: list[str] = Field(default_factory=list, max_length=6)
+    limitations: list[str] = Field(default_factory=list, max_length=6)
+    evidence_paths: list[str] = Field(default_factory=list, max_length=12)
+
+
+class ImpactAiExplanationList(WebValue):
+    items: list[ImpactAiExplanation] = Field(default_factory=list, max_length=200)
+
+
+class ImpactAiPreviewRequest(WebValue):
+    commit: GitHubCommit
+    base: GitHubCommit | None = None
+    source_path: str = Field(min_length=1, max_length=1024)
+    impacted_path: str = Field(min_length=1, max_length=1024)
+
+
+class ImpactAiPreview(WebValue):
+    provider: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=120)
+    context_hash: str = Field(pattern="^[0-9a-f]{64}$")
+    files: list[str] = Field(default_factory=list, max_length=20)
+    bytes: int = Field(ge=0)
+    limitations: list[str] = Field(default_factory=list, max_length=8)
+    existing: ImpactAiExplanation | None = None
+
+
+class ImpactAiGenerateRequest(WebValue):
+    commit: GitHubCommit
+    base: GitHubCommit | None = None
+    source_path: str = Field(min_length=1, max_length=1024)
+    impacted_path: str = Field(min_length=1, max_length=1024)
+    context_hash: str = Field(pattern="^[0-9a-f]{64}$")
+    allow_metadata_egress: bool = False
+    allow_excerpt_egress: bool = True
+    idempotency_key: str = Field(pattern="^[A-Za-z0-9_-]{8,100}$")
 
 
 class ArchitectureComponent(WebValue):
@@ -193,3 +309,10 @@ class ArchitectureGenerate(WebValue):
     allow_metadata_egress: bool = False
     allow_excerpt_egress: bool = False
     idempotency_key: str = Field(pattern="^[A-Za-z0-9_-]{8,100}$")
+
+
+class CachedCommitImpactView(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    available: bool = False
+    job: RepositoryJob | None = None
+    impact: CommitImpact | None = None

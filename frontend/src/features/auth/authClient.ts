@@ -110,9 +110,12 @@ const messages: Record<string, string> = {
   member_not_found: 'Không tìm thấy thành viên trong dự án.',
   invalid_watch_path: 'Đường dẫn theo dõi không hợp lệ (dùng đường dẫn tương đối như backend/src hoặc frontend/src).',
   too_many_watch_paths: 'Tối đa 20 đường dẫn theo dõi cho mỗi dự án.',
+  invalid_ack_note: 'Ghi chú xác nhận không hợp lệ (tối đa 500 ký tự văn bản thuần).',
   notification_not_found: 'Thông báo không tồn tại hoặc bạn không có quyền xem.',
   commit_digest_context_changed: 'Nội dung bản tóm tắt tĩnh đã thay đổi. Hãy mở lại xem trước trước khi gọi AI.',
-  ai_provider_unavailable: 'Dịch vụ AI tạm thời chưa sẵn sàng. Bạn vẫn xem được bản tóm tắt tĩnh đầy đủ.',
+  impact_explanation_context_changed: 'Dữ liệu phân tích ảnh hưởng đã thay đổi. Hãy mở lại xem trước trước khi tạo giải thích AI.',
+  impact_target_not_found: 'Không tìm thấy mối liên hệ ảnh hưởng này trong báo cáo commit hiện tại.',
+  ai_provider_unavailable: 'Dịch vụ AI tạm thời chưa sẵn sàng. Bạn vẫn xem được bản giải thích tĩnh đầy đủ.',
 }
 
 export class AccountError extends Error {

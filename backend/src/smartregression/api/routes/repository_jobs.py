@@ -14,7 +14,13 @@ from smartregression.contracts.repository_jobs import (
     ArchitectureGenerate,
     ArchitecturePreview,
     ArchitectureView,
+    CachedCommitImpactView,
     CommitImpact,
+    ImpactAiExplanation,
+    ImpactAiExplanationList,
+    ImpactAiGenerateRequest,
+    ImpactAiPreview,
+    ImpactAiPreviewRequest,
     RepositoryJob,
     RepositoryJobInput,
     RepositoryJobPage,
@@ -75,6 +81,16 @@ def repository_job_router():
     @router.get("/analysis-jobs/{identity}", response_model=RepositoryJob)
     def get(project_id: UUID, identity: UUID, access: Access, jobs: Service):
         return jobs.store.get(access.owner_id, str(project_id), str(identity))
+
+    @router.get("/changes/cached", response_model=CachedCommitImpactView)
+    def cached_changes(
+        project_id: UUID,
+        access: Access,
+        jobs: Service,
+        commit: str = Query(pattern="^[0-9a-f]{40}$"),
+        base: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
+    ):
+        return jobs.cached_changes(access.owner_id, str(project_id), commit, base)
 
     @router.get("/analysis-jobs/{identity}/impact", response_model=CommitImpact)
     def impact_result(project_id: UUID, identity: UUID, access: Access, jobs: Service):
@@ -161,5 +177,45 @@ def repository_job_router():
         if job.action != "architecture":
             raise AuthFailure("ai_request_not_found", 404)
         return job
+
+    @router.get("/impact-explanations", response_model=ImpactAiExplanationList)
+    def list_impact_explanations(
+        project_id: UUID,
+        access: Access,
+        jobs: Service,
+        commit: str = Query(pattern="^[0-9a-f]{40}$"),
+        base: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
+    ):
+        return jobs.list_impact_explanations(access.owner_id, str(project_id), commit, base)
+
+    @router.post(
+        "/impact-explanations/preview",
+        response_model=ImpactAiPreview,
+        dependencies=[Depends(product_csrf)],
+    )
+    def preview_impact_explanation(
+        project_id: UUID,
+        body: ImpactAiPreviewRequest,
+        access: Access,
+        jobs: Service,
+    ):
+        if access.role != "owner":
+            raise AuthFailure("project_owner_required", 403)
+        return jobs.preview_impact_explanation(access.owner_id, str(project_id), body)
+
+    @router.post(
+        "/impact-explanations",
+        response_model=ImpactAiExplanation,
+        dependencies=[Depends(product_csrf)],
+    )
+    def generate_impact_explanation(
+        project_id: UUID,
+        body: ImpactAiGenerateRequest,
+        access: Access,
+        jobs: Service,
+    ):
+        if access.role != "owner":
+            raise AuthFailure("project_owner_required", 403)
+        return jobs.generate_impact_explanation(access.owner_id, str(project_id), body)
 
     return router

@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
 from smartregression.api.project_dependencies import product_csrf, verified_owner
 from smartregression.application.auth import AuthFailure, User
@@ -12,8 +12,11 @@ from smartregression.contracts.collaboration import (
     CommitDigestAiGenerate,
     CommitDigestAiPreview,
     CommitDigestAiSummary,
+    CommitImpactTeamStatus,
     CommitNotificationItem,
     CommitNotificationPage,
+    ImpactAckUpdate,
+    ImpactAckView,
     InviteAcceptInput,
     InviteAcceptResult,
     MemberWatchPathsUpdate,
@@ -24,9 +27,11 @@ from smartregression.contracts.collaboration import (
     ProjectMemberGithubUpdate,
     ProjectMemberList,
     UnreadCountView,
+    WatchScopeOptionsView,
 )
 
 VerifiedUser = Annotated[User, Depends(verified_owner)]
+Commit = Annotated[str, Path(pattern="^[0-9a-f]{40}$")]
 
 
 def service(request: Request) -> CollaborationService:
@@ -94,6 +99,18 @@ def collaboration_router() -> APIRouter:
     def remove_member(project_id: UUID, member_id: UUID, user: VerifiedUser, collab: Service):
         collab.remove_member(user.id, str(project_id), str(member_id))
         return Response(status_code=204)
+
+    @router.get(
+        "/projects/{project_id}/members/watch-options",
+        response_model=WatchScopeOptionsView,
+    )
+    def watch_scope_options(
+        project_id: UUID, request: Request, user: VerifiedUser, collab: Service
+    ):
+        architecture = getattr(request.app.state, "system_architecture_service", None)
+        return collab.list_watch_scope_options(
+            user.id, str(project_id), system_architecture=architecture
+        )
 
     @router.put(
         "/projects/{project_id}/members/me/watch-paths",
@@ -170,6 +187,35 @@ def collaboration_router() -> APIRouter:
     )
     def sync_latest(project_id: UUID, user: VerifiedUser, collab: Service):
         return collab.sync_latest_notification(user.id, str(project_id))
+
+    @router.get(
+        "/projects/{project_id}/commits/{commit}/impact-status",
+        response_model=CommitImpactTeamStatus,
+    )
+    def commit_impact_team_status(
+        project_id: UUID,
+        commit: Commit,
+        user: VerifiedUser,
+        collab: Service,
+        base: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
+    ):
+        return collab.get_commit_impact_team_status(
+            user.id, str(project_id), commit, base_commit=base
+        )
+
+    @router.put(
+        "/projects/{project_id}/commits/{commit}/impact-ack",
+        response_model=ImpactAckView,
+        dependencies=[Depends(product_csrf)],
+    )
+    def set_commit_impact_ack(
+        project_id: UUID,
+        commit: Commit,
+        body: ImpactAckUpdate,
+        user: VerifiedUser,
+        collab: Service,
+    ):
+        return collab.set_commit_impact_ack(user.id, str(project_id), commit, body)
 
     @router.post(
         "/projects/{project_id}/notifications/{notification_id}/ai-preview",

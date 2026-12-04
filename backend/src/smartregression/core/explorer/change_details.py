@@ -181,24 +181,49 @@ def dependents_for_file(
     limit: int = MAX_DEPENDENTS_PER_FILE,
 ) -> tuple[list[str], list[str], int, int]:
     """Return (direct[:limit], indirect[:limit], total_direct, total_indirect) for one file."""
+    direct_items, indirect_items, direct_cnt, indirect_cnt, _ = dependents_with_chains(
+        reverse, path, direct_limit=limit, indirect_limit=limit
+    )
+    return (direct_items, indirect_items, direct_cnt, indirect_cnt)
+
+
+def dependents_with_chains(
+    reverse: Mapping[str, list[str]],
+    path: str,
+    *,
+    direct_limit: int = 80,
+    indirect_limit: int = 60,
+) -> tuple[list[str], list[str], int, int, dict[str, list[str]]]:
+    """Return per-file direct/indirect dependents plus exact shortest BFS chains for indirects."""
     direct_set = set(reverse.get(path, ()))
     visited = {path} | direct_set
+    predecessor: dict[str, str] = {dep: path for dep in direct_set}
     queue = deque(sorted(direct_set))
-    indirect_set: set[str] = set()
+    indirect_ordered: list[str] = []
     while queue:
         current = queue.popleft()
         for consumer in reverse.get(current, ()):
             if consumer not in visited:
                 visited.add(consumer)
-                indirect_set.add(consumer)
+                predecessor[consumer] = current
+                indirect_ordered.append(consumer)
                 queue.append(consumer)
     direct_sorted = sorted(direct_set)
-    indirect_sorted = sorted(indirect_set)
+    # Keep BFS-closest indirect dependents first so shallow 2-hop items are never dropped
+    selected_indirect = indirect_ordered[:indirect_limit]
+    indirect_chains: dict[str, list[str]] = {}
+    for dep in selected_indirect:
+        seq = [dep]
+        while seq[-1] in predecessor and len(seq) < 16:
+            seq.append(predecessor[seq[-1]])
+        if len(seq) >= 3:
+            indirect_chains[dep] = list(reversed(seq))
     return (
-        direct_sorted[:limit],
-        indirect_sorted[:limit],
+        direct_sorted[:direct_limit],
+        selected_indirect,
         len(direct_sorted),
-        len(indirect_sorted),
+        len(indirect_ordered),
+        indirect_chains,
     )
 
 

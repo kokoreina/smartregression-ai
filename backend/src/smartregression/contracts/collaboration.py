@@ -36,6 +36,20 @@ class MemberWatchPathsUpdate(WebValue):
     paths: list[str] = Field(default_factory=list, max_length=20)
 
 
+class WatchScopeOption(WebValue):
+    path: str = Field(min_length=1, max_length=240)
+    label: str = Field(min_length=1, max_length=160)
+    group: str = Field(min_length=1, max_length=120)
+    file_count: int = Field(default=0, ge=0)
+    depth: int = Field(default=1, ge=1, le=6)
+
+
+class WatchScopeOptionsView(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    commit: str | None = None
+    options: list[WatchScopeOption] = Field(default_factory=list, max_length=300)
+
+
 class ProjectInviteCreate(WebValue):
     invited_email: EmailStr | None = None
 
@@ -136,6 +150,61 @@ class CommitDigestAiSummary(WebValue):
     evidence_paths: list[str] = Field(default_factory=list)
 
 
+class CommitImpactLink(WebValue):
+    source_path: str
+    target_path: str
+    relation: Literal["direct", "indirect"]
+    impact_strength: Literal["high", "medium", "low"] = "medium"
+    is_test: bool = False
+    reason: str = ""
+
+
+ImpactAckStatus = Literal["verified_safe", "needs_discussion"]
+
+
+class ImpactAckUpdate(WebValue):
+    status: ImpactAckStatus
+    note: str = Field(default="", max_length=500)
+
+
+class ImpactAckView(WebValue):
+    user_id: UUID
+    display_name: str
+    github_login: str | None = None
+    status: ImpactAckStatus
+    note: str = ""
+    matched_watch_paths: list[str] = Field(default_factory=list)
+    updated_at: AwareDatetime
+
+
+class AffectedMemberView(WebValue):
+    user_id: UUID
+    display_name: str
+    github_login: str | None = None
+    avatar_url: str | None = None
+    role: Literal["owner", "member"]
+    is_author: bool = False
+    matched_watch_paths: list[str] = Field(default_factory=list)
+    impacted_files: list[str] = Field(default_factory=list)
+    high_count: int = 0
+    medium_count: int = 0
+    test_count: int = 0
+    reason: Literal["direct_change", "impact_propagation"] | None = None
+    ack_status: ImpactAckStatus | None = None
+    ack_note: str = ""
+    ack_updated_at: AwareDatetime | None = None
+
+
+class CommitImpactTeamStatus(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    project_id: UUID
+    target_commit: GitHubCommit
+    my_watch_paths: list[str] = Field(default_factory=list)
+    my_ack: ImpactAckView | None = None
+    affected_members: list[AffectedMemberView] = Field(default_factory=list)
+    unaffected_member_count: int = 0
+
+
 class CommitNotificationSummary(WebValue):
     coverage_status: Literal["complete", "partial", "metadata_only"] = "metadata_only"
     changed_file_count: int = 0
@@ -146,6 +215,9 @@ class CommitNotificationSummary(WebValue):
     top_symbols: list[CommitSymbolHighlight] = Field(default_factory=list)
     direct_impact_paths: list[str] = Field(default_factory=list)
     indirect_impact_paths: list[str] = Field(default_factory=list)
+    high_impact_paths: list[str] = Field(default_factory=list)
+    medium_impact_paths: list[str] = Field(default_factory=list)
+    impact_links: list[CommitImpactLink] = Field(default_factory=list)
     direct_impact_count: int = 0
     indirect_impact_count: int = 0
     unresolved_clue_count: int = 0
@@ -168,9 +240,14 @@ class CommitNotificationItem(WebValue):
     summary: CommitNotificationSummary
     ai_summary: CommitDigestAiSummary | None = None
     read_at: AwareDatetime | None = None
+    authored_by_me: bool = False
     touches_my_scope: bool = False
     matched_watch_paths: list[str] = Field(default_factory=list)
+    matched_impact_files: list[str] = Field(default_factory=list)
+    matched_strength: Literal["high", "medium", "low"] | None = None
     matched_reason: Literal["direct_change", "impact_propagation"] | None = None
+    my_ack: ImpactAckView | None = None
+    affected_members: list[AffectedMemberView] = Field(default_factory=list)
     created_at: AwareDatetime
 
 
@@ -185,6 +262,7 @@ class UnreadCountView(WebValue):
     unread_notifications: int
     pending_invites: int
     total_badge: int
+    focus_unread: int = 0
 
 
 class CommitDigestAiPreview(WebValue):

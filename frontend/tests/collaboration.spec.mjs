@@ -226,10 +226,24 @@ async function setupFixture(page, { role = 'owner', pendingInvites = [], initial
     if (p === `/projects/${projectId}/members` && req.method() === 'GET') {
       return send({ schema_version: '1.0.0', project_id: projectId, your_role: role, items: members })
     }
+    if (p === `/projects/${projectId}/members/watch-options` && req.method() === 'GET') {
+      return send({
+        schema_version: '1.0.0',
+        commit: commitSha,
+        options: [
+          { path: 'backend', label: 'backend', group: 'backend', file_count: 10, depth: 1 },
+          { path: 'backend/src/payment', label: 'payment', group: 'backend', file_count: 4, depth: 3 },
+          { path: 'backend/src/order', label: 'order', group: 'backend', file_count: 6, depth: 3 },
+          { path: 'frontend/src', label: 'src', group: 'frontend', file_count: 15, depth: 2 },
+        ],
+      })
+    }
     if (p === `/projects/${projectId}/members/me/watch-paths` && req.method() === 'PUT') {
       const body = req.postDataJSON()
       calls.push({ method: 'PUT', path: p, body })
       watchPaths = body.paths
+      const target = members.find(m => m.user_id === (role === 'owner' ? ownerId : memberId))
+      if (target) target.watch_paths = watchPaths
       return send({ paths: watchPaths })
     }
     if (p === `/projects/${projectId}/invites` && req.method() === 'GET') return send(projectInvites)
@@ -274,6 +288,22 @@ test('owner invites member, views commit feed, and generates auto-saved shared A
   const calls = await setupFixture(page, { role: 'owner' })
   await page.goto(`/app/projects/${projectId}?section=members`)
   await expect(page.getByRole('heading', { name: /Thành viên dự án/ })).toBeVisible()
+
+  // Select watched module from grouped dropdown instead of manually typing paths
+  await page.getByRole('button', { name: /Chọn thư mục \/ module từ dự án/ }).click()
+  await page.getByLabel('Tìm thư mục hoặc module trong dự án').fill('payment')
+  await page.getByLabel(/backend\/src\/payment/).check()
+  await page.getByRole('button', { name: 'Lưu vùng phụ trách' }).click()
+  await expect(page.getByText(/Đã lưu vùng thư mục bạn phụ trách/)).toBeVisible()
+  expect(
+    calls.some(
+      c =>
+        c.path.endsWith('/members/me/watch-paths') &&
+        c.body.paths.includes('frontend/src') &&
+        c.body.paths.includes('backend/src/payment'),
+    ),
+  ).toBe(true)
+
   await page.getByLabel('Email thành viên (không bắt buộc)').fill('newdev@example.com')
   await page.getByRole('button', { name: 'Tạo lời mời' }).click()
   await expect(page.getByLabel('Liên kết mời dự án')).toHaveValue(/\/app\/invites\/accept\?token=tok-abc-123/)

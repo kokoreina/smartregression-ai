@@ -17,6 +17,7 @@ from smartregression.application.collaboration import CollaborationService
 from smartregression.application.projects import ProjectService
 from smartregression.contracts.collaboration import (
     CommitDigestAiGenerate,
+    ImpactAckUpdate,
     InviteAcceptInput,
     ProjectInviteCreate,
 )
@@ -231,7 +232,35 @@ def test_real_postgres_collaboration_lifecycle_and_per_user_reads(collab_env):
     assert member_feed_after.items[0].ai_summary is not None
     assert member_feed_after.items[0].ai_summary.headline == generated.headline
 
-    # 9. Owner overrides member GitHub mapping -> attribution switches to owner_mapped
+    # 9. Member submits 2-way impact acknowledgement -> visible to owner & updates cleanly
+    ack1 = collab.set_commit_impact_ack(
+        member_id,
+        pid,
+        "2" * 40,
+        ImpactAckUpdate(status="needs_discussion", note="Cần kiểm tra tham số API mới"),
+    )
+    assert ack1.status == "needs_discussion"
+    assert ack1.note == "Cần kiểm tra tham số API mới"
+    team_status = collab.get_commit_impact_team_status(owner_id, pid, "2" * 40)
+    affected_member = next(m for m in team_status.affected_members if str(m.user_id) == member_id)
+    assert affected_member.ack_status == "needs_discussion"
+    assert affected_member.ack_note == "Cần kiểm tra tham số API mới"
+
+    # Updating ack to verified_safe overwrites cleanly in PostgreSQL
+    ack2 = collab.set_commit_impact_ack(
+        member_id,
+        pid,
+        "2" * 40,
+        ImpactAckUpdate(status="verified_safe", note=""),
+    )
+    assert ack2.status == "verified_safe"
+    feed_after_ack = collab.list_notifications(owner_id, project_id=pid)
+    m_on_feed = next(
+        m for m in feed_after_ack.items[0].affected_members if str(m.user_id) == member_id
+    )
+    assert m_on_feed.ack_status == "verified_safe"
+
+    # 10. Owner overrides member GitHub mapping -> attribution switches to owner_mapped
     updated_members = collab.update_member_github(
         owner_id, pid, member_id, "https://github.com/VerifiedMember"
     )
