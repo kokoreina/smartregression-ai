@@ -1058,7 +1058,9 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         if any(c.category == cat for c in components.values())
     ]
     views = []
-    environments = sorted({c.environment for c in components.values()} - {"application"})
+    environments = sorted(
+        {c.environment for c in components.values()} - {"application", "ci", "local"}
+    )
     for env in ["overview", *environments]:
         selected = {
             c.id
@@ -1072,8 +1074,6 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                     "overview": "Tổng quan dự án",
                     "dev": "AWS Dev",
                     "production": "AWS Production",
-                    "local": "Chạy Local",
-                    "ci": "Build và triển khai · CI/CD",
                     "configuration": "Hạ tầng cấu hình",
                     "staging": "Môi trường Staging",
                 }.get(env, env),

@@ -101,11 +101,20 @@ export function RepositorySyncBanner() {
     const job = await value?.readLatest(system)
     if (job) setParams(previous => { const next = new URLSearchParams(previous); next.delete('artifact_commit'); if (next.get('mode') && next.get('mode') !== 'architecture') { next.set('commit', job.commit); for (const k of ['path', 'scope', 'base', 'job']) next.delete(k) }; return next })
   }
-  return <section className={`repository-sync${code ? ' is-stale' : ''}`} aria-label="Cập nhật dữ liệu dự án">
-    <div className="repository-sync-summary"><strong>{pending ? 'Đang kiểm tra cập nhật…' : latest && prepared !== latest ? 'Dự án có phiên bản mới' : 'Dữ liệu dự án đã lưu'}</strong><small>Kiểm tra lần cuối: {date(status.last_success_at)}</small></div>
-    <div className="repository-sync-actions"><button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Chờ ${seconds}s` : 'Kiểm tra cập nhật'}</button>{latest && prepared !== latest && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc dữ liệu…' : 'Đọc phiên bản mới'}</button>}</div>
-    {(value.error || code) && <p role="status">{value.error || errors[code ?? ''] || 'Chưa kiểm tra được bản mới. Bạn vẫn mở được dữ liệu đã lưu.'}</p>}
-    {reading && readJob && <p role="status">{progressLabel(readJob.status, readJob.phase)} {readJob.total ? `${readJob.processed}/${readJob.total} file` : ''}</p>}
-    <details><summary>Chi tiết phiên bản</summary><p>Nhánh: {repo?.default_branch ?? 'Chưa xác định'}</p><p>Phiên bản mới nhất: <code>{latest ?? 'Chưa xác định'}</code></p><p>Dữ liệu đang xem: <code>{prepared ?? 'Chưa đọc'}</code></p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</details>
+  const hasUpdate = Boolean(latest && prepared !== latest)
+  return <section className={`repository-sync${code ? ' is-stale' : ''}${hasUpdate ? ' is-update' : ''}`} aria-label="Cập nhật dữ liệu dự án">
+    <div className="repository-sync-bar">
+      <div className="repository-sync-summary">
+        <span className="repository-sync-status"><span className="repository-sync-dot" aria-hidden="true" /><strong>{pending ? 'Đang kiểm tra cập nhật…' : hasUpdate ? 'Dự án có phiên bản mới' : 'Dữ liệu dự án đã lưu'}</strong></span>
+        <small>Kiểm tra lần cuối: {date(status.last_success_at)}</small>
+      </div>
+      <div className="repository-sync-actions">
+        <button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Chờ ${seconds}s` : 'Kiểm tra cập nhật'}</button>
+        {hasUpdate && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc dữ liệu…' : 'Đọc phiên bản mới'}</button>}
+        <details className="repository-sync-details"><summary>Chi tiết phiên bản</summary><div className="repository-sync-popover"><p>Nhánh: {repo?.default_branch ?? 'Chưa xác định'}</p><p>Phiên bản mới nhất: <code>{latest ?? 'Chưa xác định'}</code></p><p>Dữ liệu đang xem: <code>{prepared ?? 'Chưa đọc'}</code></p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</div></details>
+      </div>
+    </div>
+    {(value.error || code) && <p className="repository-sync-note" role="status">{value.error || errors[code ?? ''] || 'Chưa kiểm tra được bản mới. Bạn vẫn mở được dữ liệu đã lưu.'}</p>}
+    {reading && readJob && <p className="repository-sync-note" role="status">{progressLabel(readJob.status, readJob.phase)} {readJob.total ? `${readJob.processed}/${readJob.total} file` : ''}</p>}
   </section>
 }

@@ -176,7 +176,9 @@ function NativeSystemDiagram({ doc, project, aiTrigger }: { doc: Document; proje
   const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [activeProofId,setActiveProofId] = useState(''), [expanded,setExpanded] = useState(false)
   const sourceFlight = useRef(0)
   const iframe = useRef<HTMLIFrameElement>(null), dialog = useRef<HTMLDialogElement>(null), expandButton = useRef<HTMLButtonElement>(null)
-  const view = doc.views.find(v=>v.id === params.get('architecture_view')) ?? doc.views.find(v=>v.component_ids.length) ?? doc.views[0]
+  const filteredViews = doc.views.filter(v => v.id !== 'ci' && v.id !== 'local')
+  const views = filteredViews.length ? filteredViews : doc.views
+  const view = views.find(v=>v.id === params.get('architecture_view')) ?? views.find(v=>v.component_ids.length) ?? views[0]
   const group = doc.groups.some(g=>g.id === params.get('architecture_group') && g.component_ids.some(id=>view?.component_ids.includes(id))) ? params.get('architecture_group') : null
   const flow = doc.flows.find(f=>f.id === params.get('architecture_flow'))
   const node = doc.components.find(c=>c.id === selected), edge = doc.relationships.find(e=>e.id === selected)
@@ -241,7 +243,7 @@ function NativeSystemDiagram({ doc, project, aiTrigger }: { doc: Document; proje
   function exportJson(){const url=URL.createObjectURL(new Blob([JSON.stringify({exported_at:new Date().toISOString(),document:doc},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`kien-truc-he-thong-${doc.commit.slice(0,12)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
   const frame=render?.html ? <iframe ref={iframe} title="Sơ đồ kiến trúc Archify" srcDoc={render.html} sandbox="allow-scripts allow-downloads allow-modals" onLoad={signal} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
   return <section className="system-diagram" aria-label="Kiến trúc hệ thống có bằng chứng"><div className="system-toolbar">
-    <label>Góc nhìn<select aria-label="Góc nhìn" value={view?.id ?? 'overview'} onChange={e=>select('architecture_view',e.target.value)}>{doc.views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
+    <label>Góc nhìn<select aria-label="Góc nhìn" value={view?.id ?? 'overview'} onChange={e=>select('architecture_view',e.target.value)}>{views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
     <label>Nhóm thành phần<select aria-label="Nhóm thành phần" value={group ?? ''} onChange={e=>select('architecture_group',e.target.value)}><option value="">Tất cả nhóm trong góc nhìn</option>{doc.groups.filter(g=>g.component_ids.some(id=>view?.component_ids.includes(id))).map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label>
     {doc.flows.length>0 && <label>Luồng cần tìm hiểu<select aria-label="Luồng cần tìm hiểu" value={flow?.id ?? ''} onChange={e=>select('architecture_flow',e.target.value)}><option value="">Xem tất cả quan hệ</option>{doc.flows.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>}
     {aiTrigger && <button type="button" className={aiTrigger.isSaved ? 'system-ai-trigger is-saved' : 'system-ai-trigger primary-button'} disabled={aiTrigger.disabled} onClick={aiTrigger.onOpen}>{aiTrigger.label}</button>}
