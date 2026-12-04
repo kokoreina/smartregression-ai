@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as LocalDemo } from './App'
 import { AuthProvider } from '../features/auth/AuthProvider'
-import { accountApi } from '../features/auth/authClient'
+import { accountApi, productRequest } from '../features/auth/authClient'
 import { useAuth } from '../features/auth/authContext'
 import { AccountView, AuthForm, FormNotice, SessionGate } from '../features/auth/AuthViews'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -15,8 +15,22 @@ import { SavedReports } from '../features/reports/SavedReports'
 import { WorkspaceIcon } from '../components/WorkspaceIcon'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ThemeController } from './theme'
-import { Chatbot } from '../features/assistant/Chatbot'
 import { InviteAcceptPage, NotificationBell } from '../features/projects/NotificationBell'
+import type { components } from '../types/generated'
+
+type ProjectSummary = components['schemas']['Project']
+type ProjectPage = components['schemas']['ProjectPage']
+
+const SIDEBAR_STORAGE_KEY = 'sr.sidebar.collapsed'
+const LAST_PROJECT_STORAGE_KEY = 'sr.last.project'
+
+function readStorage(key: string): string | null {
+  try { return window.localStorage.getItem(key) } catch { return null }
+}
+
+function writeStorage(key: string, value: string) {
+  try { window.localStorage.setItem(key, value) } catch { /* ignore private mode */ }
+}
 
 function NavigationFocus() {
   const { pathname } = useLocation()
@@ -29,6 +43,41 @@ function NavigationFocus() {
   return null
 }
 
+function ProjectSettingsHub() {
+  const navigate = useNavigate()
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    productRequest<ProjectPage>('/projects?archived=false&deleted=false')
+      .then(page => {
+        if (cancelled) return
+        const owned = page.items.filter(item => item.access_role !== 'member')
+        const target = owned[0] ?? page.items[0]
+        if (target) {
+          navigate(`/app/projects/${target.id}?section=settings`, { replace: true })
+          return
+        }
+        setProjects(page.items)
+      })
+      .catch(cause => { if (!cancelled) setError(cause instanceof Error ? cause.message : 'Chưa tải được danh sách dự án.') })
+    return () => { cancelled = true }
+  }, [navigate])
+
+  if (error) return <section className="projects-page"><h1>Cài đặt dự án</h1><FormNotice error>{error}</FormNotice><Link className="secondary-action" to="/app/projects">Mở danh sách dự án</Link></section>
+  if (projects === null) return <section className="projects-page"><h1>Cài đặt dự án</h1><p role="status">Đang mở cài đặt dự án…</p></section>
+  return <section className="projects-page">
+    <p className="eyebrow">CÀI ĐẶT DỰ ÁN</p>
+    <h1>Cài đặt dự án</h1>
+    <div className="auth-card empty-workspace">
+      <h2>Chưa có dự án để cấu hình</h2>
+      <p>Hãy tạo một dự án trước để quản lý thông tin repository, theo dõi tự động và vòng đời dự án.</p>
+      <Link className="primary-button" to="/app/projects?create=1">+ Tạo dự án mới</Link>
+    </div>
+  </section>
+}
+
 function Shell() {
   const { state, clear } = useAuth()
   const location = useLocation()
@@ -37,30 +86,152 @@ function Shell() {
   const [error, setError] = useState('')
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStorage(SIDEBAR_STORAGE_KEY) === '1')
+  const [activeProjectMeta, setActiveProjectMeta] = useState<{ id: string; title: string; repo: string } | null>(null)
+  const [switcherRoute, setSwitcherRoute] = useState<string | null>(null)
+  const [switcherProjects, setSwitcherProjects] = useState<ProjectSummary[] | null>(null)
+  const [switcherLoading, setSwitcherLoading] = useState(false)
+  const switcherRef = useRef<HTMLDivElement | null>(null)
   const inFlight = useRef(false)
+
+  const routeKey = `${location.pathname}${location.search}`
+  const switcherOpen = switcherRoute === routeKey
+  const projectMatch = location.pathname.match(/^\/app\/projects\/([^/]+)/)
+  const activeProjectId = projectMatch?.[1] ?? null
+  const isProjectSettings = activeProjectId !== null && new URLSearchParams(location.search).get('section') === 'settings'
+  const settingsActive = isProjectSettings || location.pathname === '/app/settings'
+
+  useEffect(() => {
+    if (activeProjectId) writeStorage(LAST_PROJECT_STORAGE_KEY, activeProjectId)
+  }, [activeProjectId])
+
+  useEffect(() => {
+    const onProjectLoaded = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; title: string; repo: string }>).detail
+      if (detail?.id) setActiveProjectMeta(detail)
+    }
+    window.addEventListener('sr:project-loaded', onProjectLoaded)
+    return () => window.removeEventListener('sr:project-loaded', onProjectLoaded)
+  }, [])
+
   useEffect(() => {
     if (!navigationOpen) return
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setNavigationOpen(false) }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [navigationOpen])
+
+  useEffect(() => {
+    if (!switcherOpen) return
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setSwitcherRoute(null) }
+    const onPointerDown = (event: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) setSwitcherRoute(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('mousedown', onPointerDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('mousedown', onPointerDown)
+    }
+  }, [switcherOpen])
+
+  function toggleSidebarCollapse() {
+    setSidebarCollapsed(value => {
+      const next = !value
+      writeStorage(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      return next
+    })
+  }
+
+  async function toggleSwitcher() {
+    const next = !switcherOpen
+    setSwitcherRoute(next ? routeKey : null)
+    if (!next || switcherLoading || !user) return
+    setSwitcherLoading(true)
+    try {
+      const page = await productRequest<ProjectPage>('/projects?archived=false&deleted=false')
+      setSwitcherProjects(page.items)
+    } catch {
+      setSwitcherProjects(old => old ?? [])
+    } finally {
+      setSwitcherLoading(false)
+    }
+  }
+
   const user = state.kind === 'user' ? state.user : null
   async function logout() {
     if (inFlight.current) return
     inFlight.current = true; setBusy(true); setError('')
-    try { await accountApi.logout(); clear(); navigate('/login', { replace: true }) }
+    try {
+      await accountApi.logout()
+      try { window.localStorage.removeItem(LAST_PROJECT_STORAGE_KEY) } catch { /* ignore */ }
+      setActiveProjectMeta(null); setSwitcherProjects(null); setSwitcherRoute(null)
+      clear(); navigate('/login', { replace: true })
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Đăng xuất chưa hoàn tất.') }
     finally { inFlight.current = false; setBusy(false) }
   }
-  const sectionTitle = location.pathname === '/reports' ? 'Báo cáo đã lưu' : location.pathname.includes('/invites') ? 'Lời mời dự án' : location.pathname.includes('/projects') ? 'Dự án' : location.pathname.includes('/account') ? 'Tài khoản' : 'Tổng quan'
-  return <div className={`workspace-shell${navigationOpen ? ' navigation-open' : ''}`}><aside id="workspace-navigation" className="workspace-sidebar">
-    <Link className="brand" to="/app"><b className="brand-mark">SR</b><span>SmartRegression<small>Phân tích mã nguồn</small></span></Link>
+
+  const savedProjectId = user ? readStorage(LAST_PROJECT_STORAGE_KEY) : null
+  const settingsTarget = activeProjectId
+    ? `/app/projects/${activeProjectId}?section=settings`
+    : savedProjectId
+      ? `/app/projects/${savedProjectId}?section=settings`
+      : '/app/settings'
+
+  const currentProjectLabel = activeProjectMeta?.id === activeProjectId
+    ? activeProjectMeta.repo || activeProjectMeta.title
+    : 'Dự án'
+
+  const sectionTitle = location.pathname === '/reports'
+    ? 'Báo cáo đã lưu'
+    : location.pathname.includes('/invites')
+      ? 'Lời mời dự án'
+      : location.pathname === '/app/settings' || isProjectSettings
+        ? 'Cài đặt'
+        : location.pathname.includes('/projects')
+          ? 'Dự án'
+          : location.pathname.includes('/account')
+            ? 'Tài khoản'
+            : 'Tổng quan'
+
+  return <div className={`workspace-shell${navigationOpen ? ' navigation-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}><aside id="workspace-navigation" className="workspace-sidebar">
+    <div className="sidebar-top">
+      <Link className="brand" to="/app" title="SmartRegression — Phân tích mã nguồn"><b className="brand-mark">SR</b><span className="brand-text">SmartRegression<small>Phân tích mã nguồn</small></span></Link>
+    </div>
     <nav aria-label="Điều hướng chính" onClick={() => setNavigationOpen(false)}>
-      <NavLink to="/app" end><WorkspaceIcon name="overview" />Tổng quan</NavLink><NavLink to="/app/projects"><WorkspaceIcon name="projects" />Dự án</NavLink><NavLink to="/reports"><WorkspaceIcon name="reports" />Báo cáo đã lưu</NavLink><NavLink to="/app/account"><WorkspaceIcon name="account" />Tài khoản</NavLink>
-    </nav><div className="sidebar-footer">{user ? <><div className="sidebar-person"><span className="avatar" aria-hidden="true">{user.display_name.slice(0, 1).toUpperCase()}</span>
-      <div><strong>{user.display_name}</strong><small>{user.email}</small></div></div>
-      <button disabled={busy} onClick={() => setConfirmLogout(true)}>{busy ? 'Đang đăng xuất…' : 'Đăng xuất'}</button></> : <><p>Đọc báo cáo trên máy mà không cần đăng nhập.</p><Link className="secondary-action" to="/login">Đăng nhập</Link></>}</div>
-  </aside><div className="workspace-content"><header className="workspace-header"><div className="workspace-breadcrumb"><button type="button" className="navigation-toggle" aria-label={navigationOpen ? 'Đóng điều hướng' : 'Mở điều hướng'} aria-controls="workspace-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(value => !value)}><WorkspaceIcon name={navigationOpen ? 'close' : 'menu'} /></button><span>Không gian cá nhân</span><span aria-hidden="true">/</span><strong>{sectionTitle}</strong></div>
+      <NavLink to="/app" end title="Tổng quan"><WorkspaceIcon name="overview" /><span className="nav-label">Tổng quan</span></NavLink>
+      <NavLink to="/app/projects" title="Dự án" className={({ isActive }) => isActive && !isProjectSettings ? 'active' : undefined}><WorkspaceIcon name="projects" /><span className="nav-label">Dự án</span></NavLink>
+      <NavLink to="/reports" title="Báo cáo đã lưu"><WorkspaceIcon name="reports" /><span className="nav-label">Báo cáo đã lưu</span></NavLink>
+      <Link to={settingsTarget} title="Cài đặt" className={settingsActive ? 'active' : undefined}><WorkspaceIcon name="settings" /><span className="nav-label">Cài đặt</span></Link>
+    </nav><div className="sidebar-footer">{user ? <><NavLink to="/app/account" className={({ isActive }) => `sidebar-person sidebar-person-link${isActive ? ' active' : ''}`} title={`Tài khoản & thông tin cá nhân — ${user.display_name} (${user.email})`} onClick={() => setNavigationOpen(false)}><span className="avatar" aria-hidden="true">{user.display_name.slice(0, 1).toUpperCase()}</span>
+      <div className="sidebar-person-meta"><strong>{user.display_name}</strong><small>Tài khoản &amp; hồ sơ</small></div><span className="sidebar-person-chevron" aria-hidden="true"><WorkspaceIcon name="chevronRight" /></span></NavLink>
+      <button type="button" className="sidebar-logout-btn" disabled={busy} aria-label="Đăng xuất" title="Đăng xuất" onClick={() => setConfirmLogout(true)}><WorkspaceIcon name="logout" /><span className="logout-label">{busy ? 'Đang đăng xuất…' : 'Đăng xuất'}</span></button></> : <><p className="sidebar-guest-note">Đọc báo cáo trên máy mà không cần đăng nhập.</p><Link className="secondary-action" to="/login">Đăng nhập</Link></>}</div>
+  </aside><div className="workspace-content"><header className="workspace-header"><div className="workspace-breadcrumb">
+      <button type="button" className="navigation-toggle" aria-label={navigationOpen ? 'Đóng điều hướng' : 'Mở điều hướng'} aria-controls="workspace-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(value => !value)}><WorkspaceIcon name={navigationOpen ? 'close' : 'menu'} /></button>
+      <button type="button" className="sidebar-header-toggle" aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'} title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'} aria-expanded={!sidebarCollapsed} onClick={toggleSidebarCollapse}><WorkspaceIcon name="sidebar" /></button>
+      <Link className="breadcrumb-root" to="/app">Không gian cá nhân</Link>
+      <span aria-hidden="true">/</span>
+      {activeProjectId ? <>
+        <div className="project-switcher" ref={switcherRef}>
+          <button type="button" className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={switcherOpen} onClick={() => void toggleSwitcher()}>
+            <span className="project-switcher-label">{currentProjectLabel}</span>
+            <WorkspaceIcon name="chevronDown" />
+          </button>
+          {switcherOpen && <div className="project-switcher-menu" role="menu" aria-label="Chuyển nhanh dự án">
+            <span className="project-switcher-heading">Chuyển nhanh dự án</span>
+            {switcherLoading && !switcherProjects && <p className="project-switcher-empty">Đang tải dự án…</p>}
+            {switcherProjects && switcherProjects.length === 0 && <p className="project-switcher-empty">Chưa có dự án nào.</p>}
+            {switcherProjects?.map(item => <button type="button" role="menuitem" key={item.id} className={`project-switcher-item${item.id === activeProjectId ? ' is-current' : ''}`} onClick={() => { setSwitcherRoute(null); navigate(isProjectSettings ? `/app/projects/${item.id}?section=settings` : `/app/projects/${item.id}`) }}>
+              <span><strong>{item.title}</strong><small>{item.repository_url.replace('https://github.com/', '')}</small></span>
+              {item.id === activeProjectId && <span className="project-switcher-check" aria-hidden="true">✓</span>}
+            </button>)}
+            <Link className="project-switcher-all" to="/app/projects" onClick={() => setSwitcherRoute(null)}>← Tất cả dự án</Link>
+          </div>}
+        </div>
+        {isProjectSettings && <><span aria-hidden="true">/</span><strong>Cài đặt</strong></>}
+      </> : <strong>{sectionTitle}</strong>}
+    </div>
     <div className="workspace-header-actions">{user?.verified && <NotificationBell />}<ThemeToggle /><span className="status-pill"><span className="status-dot" />{user ? user.verified ? 'Email đã xác thực' : 'Chờ xác thực email' : 'Chế độ đọc file'}</span></div></header>
     <main id="main-content" className="workspace-main">{error && <FormNotice error>{error}</FormNotice>}<div className="route-content" key={location.pathname}><Outlet /></div></main></div>
     <ConfirmDialog open={confirmLogout} title="Đăng xuất khỏi tài khoản?" confirmLabel="Đăng xuất" appearance="signout"
@@ -102,6 +273,7 @@ export function ApplicationRoutes({ local }: { local: boolean | null }) {
         <Route path="projects/:projectId/explorer" element={<Explorer />} />
         <Route path="projects/:projectId/what-if" element={<WhatIf />} />
         <Route path="projects/:projectId/scenarios/:scenarioId" element={<SavedScenario />} />
+        <Route path="settings" element={<ProjectSettingsHub />} />
         <Route path="invites/accept" element={<InviteAcceptPage />} />
       </Route>
       <Route path="account" element={<Profile />} />
@@ -121,5 +293,5 @@ export function Application() {
       .catch(() => { if (!controller.signal.aborted) setLocal(import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname)) })
     return () => controller.abort()
   }, [])
-  return <><ThemeController /><BrowserRouter><AuthProvider><ApplicationRoutes local={local} /><Chatbot /></AuthProvider></BrowserRouter></>
+  return <><ThemeController /><BrowserRouter><AuthProvider><ApplicationRoutes local={local} /></AuthProvider></BrowserRouter></>
 }
