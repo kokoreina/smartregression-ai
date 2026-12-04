@@ -171,3 +171,36 @@ def add_collaboration_tables(metadata):
         timestamp("read_at"),
     )
     sa.Index("ix_commit_notification_reads_user", reads.c.user_id, reads.c.read_at.desc())
+
+    acks = sa.Table(
+        "web_commit_impact_acks",
+        metadata,
+        sa.Column("owner_id", UUID, nullable=False, primary_key=True),
+        sa.Column("project_id", UUID, nullable=False, primary_key=True),
+        sa.Column("target_commit", sa.Text, nullable=False, primary_key=True),
+        sa.Column("user_id", UUID, nullable=False, primary_key=True),
+        sa.Column("status", sa.Text, nullable=False),
+        sa.Column("note", sa.Text, nullable=False, server_default=sa.text("''")),
+        sa.Column(
+            "matched_watch_paths",
+            JSONB,
+            nullable=False,
+            server_default=sa.text("'[]'::jsonb"),
+        ),
+        timestamp("updated_at"),
+        project_fk(),
+        user_fk("user_id"),
+        sa.CheckConstraint("target_commit ~ '^[0-9a-f]{40}$'"),
+        sa.CheckConstraint("status IN ('verified_safe','needs_discussion')"),
+        sa.CheckConstraint("length(note) <= 500"),
+        sa.CheckConstraint(
+            "jsonb_typeof(matched_watch_paths)='array' "
+            "AND jsonb_array_length(matched_watch_paths)<=20"
+        ),
+    )
+    sa.Index(
+        "ix_commit_impact_acks_project_commit",
+        acks.c.owner_id,
+        acks.c.project_id,
+        acks.c.target_commit,
+    )

@@ -81,3 +81,63 @@ def add_repository_job_tables(metadata):
             ),
             sa.CheckConstraint("commit ~ '^[0-9a-f]{40}$'"),
         )
+
+    explanations = sa.Table(
+        "web_impact_explanations",
+        metadata,
+        sa.Column("id", UUID, primary_key=True),
+        sa.Column("owner_id", UUID, nullable=False),
+        sa.Column("project_id", UUID, nullable=False),
+        sa.Column("target_commit", sa.Text, nullable=False),
+        sa.Column("base_commit_key", sa.Text, nullable=False),
+        sa.Column("source_path", sa.Text, nullable=False),
+        sa.Column("impacted_path", sa.Text, nullable=False),
+        sa.Column("context_hash", sa.Text, nullable=False),
+        sa.Column("provider", sa.Text, nullable=False),
+        sa.Column("model", sa.Text, nullable=False),
+        sa.Column("ai_request_id", UUID),
+        sa.Column("explanation", JSONB, nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+        ),
+        sa.Column(
+            "updated_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("CURRENT_TIMESTAMP"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["owner_id", "project_id"],
+            ["smartregression.web_projects.owner_id", "smartregression.web_projects.id"],
+            ondelete="RESTRICT",
+            onupdate="RESTRICT",
+        ),
+        sa.UniqueConstraint(
+            "owner_id",
+            "project_id",
+            "target_commit",
+            "base_commit_key",
+            "source_path",
+            "impacted_path",
+        ),
+        sa.CheckConstraint("target_commit ~ '^[0-9a-f]{40}$'"),
+        sa.CheckConstraint("base_commit_key = '' OR base_commit_key ~ '^[0-9a-f]{40}$'"),
+        sa.CheckConstraint("length(source_path) BETWEEN 1 AND 1024"),
+        sa.CheckConstraint("length(impacted_path) BETWEEN 1 AND 1024"),
+        sa.CheckConstraint("context_hash ~ '^[0-9a-f]{64}$'"),
+        sa.CheckConstraint("length(provider) BETWEEN 1 AND 80"),
+        sa.CheckConstraint("length(model) BETWEEN 1 AND 120"),
+        sa.CheckConstraint(
+            "jsonb_typeof(explanation)='object' AND octet_length(explanation::text)<=131072"
+        ),
+    )
+    sa.Index(
+        "ix_impact_explanations_lookup",
+        explanations.c.owner_id,
+        explanations.c.project_id,
+        explanations.c.target_commit,
+        explanations.c.base_commit_key,
+    )

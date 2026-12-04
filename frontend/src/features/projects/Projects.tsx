@@ -134,12 +134,16 @@ export function Projects() {
     <div className="project-grid">{items.map(project => {
       const isMember = project.access_role === 'member'
       return <article className="auth-card project-card" key={project.id}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-          <span className="status-pill">{deleted ? 'Trong Thùng rác' : project.archived ? 'Đã lưu trữ' : 'Đang hoạt động'}</span>
+        <div className="project-card-meta">
+          <span className="status-pill"><span className="status-dot" />{deleted ? 'Trong Thùng rác' : project.archived ? 'Đã lưu trữ' : 'Đang hoạt động'}</span>
           {!deleted && <span className={`role-pill ${isMember ? 'is-member' : 'is-owner'}`}>{isMember ? `Thành viên${project.owner_display_name ? ` · bởi ${project.owner_display_name}` : ''}` : 'Chủ dự án'}</span>}
         </div>
-        <h2>{deleted ? project.title : <Link to={`/app/projects/${project.id}`}>{project.title}</Link>}</h2><p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p><p>{project.description || 'Chưa có mô tả.'}</p>
-        <div className="project-card-actions">{deleted ? <button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button> : <><Link className="text-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link>{!isMember && <><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button type="button" className="secondary-action" disabled={busy} onClick={() => project.archived ? void manage(project, 'restore') : setArchiving(project)}>{project.archived ? 'Khôi phục' : 'Lưu trữ'}</button><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></>}</>}</div></article>
+        <div className="project-card-body">
+          <h2>{deleted ? project.title : <Link to={`/app/projects/${project.id}`}>{project.title}</Link>}</h2>
+          <p className="repository-url">{project.repository_url.replace('https://github.com/', '')}</p>
+          <p className="project-card-desc">{project.description || 'Chưa có mô tả.'}</p>
+        </div>
+        <div className="project-card-actions">{deleted ? <button disabled={busy} onClick={() => void manage(project, 'recover')}>Khôi phục dự án</button> : <><Link className="text-link project-open-link" to={`/app/projects/${project.id}`}>Mở dự án →</Link>{!isMember && <div className="project-owner-actions"><Link className="secondary-action" to={`/app/projects/${project.id}?section=settings`}>Sửa dự án</Link><button type="button" className="secondary-action" disabled={busy} onClick={() => project.archived ? void manage(project, 'restore') : setArchiving(project)}>{project.archived ? 'Khôi phục' : 'Lưu trữ'}</button><button className="project-danger" disabled={busy} onClick={() => setDeleting(project)}>Xóa dự án</button></div>}</>}</div></article>
     })}</div>
     {cursor && <button disabled={loading} onClick={() => void more()}>Tải thêm dự án</button>}
     <ConfirmDialog open={archiving !== null} title="Lưu trữ dự án?" confirmLabel="Xác nhận lưu trữ" onClose={() => setArchiving(null)} onConfirm={() => { const item = archiving; setArchiving(null); if (item) void manage(item, 'archive') }}>Tạm ngừng sử dụng “{archiving?.title}”. Dự án được chuyển sang tab Đã lưu trữ, không tính vào giới hạn 20 dự án hoạt động; bạn vẫn xem lịch sử và có thể khôi phục bất cứ lúc nào.</ConfirmDialog>
@@ -241,7 +245,7 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
         </div>
         {project.archived && <FormNotice>Dự án đã lưu trữ: bạn vẫn xem và xuất lịch sử. Vào Cài đặt bên thanh trái để khôi phục trước khi tạo phân tích mới.</FormNotice>}
         {!isSettings && <nav className="project-sections" aria-label="Các phần của dự án">{[['architecture', 'Kiến trúc'], ['structure', 'Cấu trúc'], ['dependencies', 'Thay đổi & ảnh hưởng']].map(([mode, label]) => <button key={mode} type="button" aria-pressed={section === 'explorer' && (searchParams.get('mode') ?? 'architecture') === mode} onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', 'explorer'); next.set('mode', mode!); next.delete('job'); next.delete('scope'); next.delete('path'); next.delete('legacy'); if (mode === 'architecture') next.delete('commit'); return next })}>{label}</button>)}{[['updates', 'Nhật ký thay đổi'], ['members', 'Thành viên'], ...(isOwner ? [['runs', 'Lịch sử']] : [])].map(([value, label]) => <button key={value} type="button" aria-pressed={section === value} onClick={() => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('section', value ?? 'explorer'); return next })}>{label}</button>)}</nav>}
-        {section === 'explorer' && <Explorer key={project.repository_url} embedded archived={project.archived} />}
+        {section === 'explorer' && <Explorer key={project.repository_url} embedded archived={project.archived} role={role} />}
         {section === 'updates' && <CommitFeed key={project.id} projectId={project.id} role={role} archived={project.archived} />}
         {section === 'members' && <ProjectMembers key={project.id} projectId={project.id} role={role} archived={project.archived} onLeft={() => navigate('/app/projects', { replace: true, state: { notice: `Bạn đã rời khỏi dự án “${project.title}”.` } })} />}
         {isOwner && section === 'runs' && <><ResumeLink projectId={project.id} /><ProjectRuns key={project.id} projectId={project.id} archived={project.archived} /></>}

@@ -6,11 +6,15 @@ import pytest
 
 from smartregression.core.collaboration import (
     attribute_commit,
+    compute_affected_members,
+    extract_watch_scope_options,
     match_watch_paths,
+    match_watch_paths_detailed,
     parse_github_profile_input,
     safe_github_avatar_url,
     summarize_commit_batch,
     validate_commit_ai_summary,
+    validate_impact_ack_note,
     validate_watch_paths,
 )
 
@@ -236,3 +240,131 @@ def test_validate_commit_ai_summary_filters_hallucinations_and_blocks_unsafe():
             },
             allowed,
         )
+
+
+def test_extract_watch_scope_options_filters_noise_and_counts_files():
+    entries = [
+        {"path": "backend/src/payment/service.py", "kind": "file"},
+        {"path": "backend/src/payment/gateway.py", "kind": "file"},
+        {"path": "backend/src/order/checkout.py", "kind": "file"},
+        {"path": "frontend/src/features/projects/Members.tsx", "kind": "file"},
+        {"path": "node_modules/react/index.js", "kind": "file"},
+        {"path": ".git/config", "kind": "file"},
+        {"path": ".github/workflows/ci.yml", "kind": "file"},
+        {"path": "README.md", "kind": "file"},
+    ]
+    options = extract_watch_scope_options(entries)
+    by_path = {opt["path"]: opt for opt in options}
+    assert "backend" in by_path and by_path["backend"]["file_count"] == 3
+    assert "backend/src/payment" in by_path and by_path["backend/src/payment"]["file_count"] == 2
+    assert "backend/src/order" in by_path and by_path["backend/src/order"]["group"] == "backend"
+    assert "frontend/src/features/projects" in by_path
+    assert ".github/workflows" in by_path
+    assert ".git" not in by_path
+    assert not any(p == "node_modules" or p.startswith(("node_modules/", ".git/")) for p in by_path)
+    # Every extracted path must pass validate_watch_paths
+    assert validate_watch_paths(list(by_path.keys())[:20]) == list(by_path.keys())[:20]
+
+
+def test_cross_member_impact_filters_low_noise_and_computes_acks():
+    summary, _ = summarize_commit_batch(
+        changes=[{"path": "backend/src/payment/service.py", "change": "modified"}],
+        direct_paths=[
+            "backend/src/order/checkout.py",
+            "backend/src/billing/constants_user.py",
+        ],
+        indirect_paths=["backend/tests/unit/test_order_checkout.py"],
+        impacted_files=[
+            {
+                "path": "backend/src/order/checkout.py",
+                "source_path": "backend/src/payment/service.py",
+                "relation": "direct",
+                "impact_strength": "high",
+                "is_test": False,
+                "reason_text": "Calls PaymentService.charge directly.",
+            },
+            {
+                "path": "backend/src/billing/constants_user.py",
+                "source_path": "backend/src/payment/service.py",
+                "relation": "direct",
+                "impact_strength": "low",
+                "is_test": False,
+                "reason_text": "Only imports unchanged PaymentError.",
+            },
+            {
+                "path": "backend/tests/unit/test_order_checkout.py",
+                "source_path": "backend/src/payment/service.py",
+                "relation": "indirect",
+                "impact_strength": "medium",
+                "is_test": True,
+                "reason_text": "Indirect test coverage.",
+            },
+        ],
+    )
+    assert summary["high_impact_paths"] == ["backend/src/order/checkout.py"]
+    assert summary["medium_impact_paths"] == ["backend/tests/unit/test_order_checkout.py"]
+    assert len(summary["impact_links"]) == 2
+
+    # Low-strength noise in billing/ is excluded when high/medium split is present
+    touched_billing, *_ = match_watch_paths_detailed(
+        summary["changed_paths"],
+        summary["direct_impact_paths"],
+        summary["indirect_impact_paths"],
+        ["backend/src/billing"],
+        high_impact_paths=summary["high_impact_paths"],
+        medium_impact_paths=summary["medium_impact_paths"],
+    )
+    assert touched_billing is False
+
+    # Affected members computation tracks order owner + skips unaffected docs/billing owners
+    participants = [
+        {
+            "user_id": "11111111-1111-4111-8111-111111111111",
+            "display_name": "Minh",
+            "role": "owner",
+            "effective_github_login": "minh",
+            "github_avatar_url": None,
+            "watch_paths": ["backend/src/payment"],
+        },
+        {
+            "user_id": "22222222-2222-4222-8222-222222222222",
+            "display_name": "An",
+            "role": "member",
+            "effective_github_login": "an",
+            "github_avatar_url": None,
+            "watch_paths": ["backend/src/order", "backend/tests/unit/test_order_checkout.py"],
+        },
+        {
+            "user_id": "33333333-3333-4333-8333-333333333333",
+            "display_name": "Chi",
+            "role": "member",
+            "effective_github_login": "chi",
+            "github_avatar_url": None,
+            "watch_paths": ["backend/src/billing"],
+        },
+    ]
+    affected, unaffected = compute_affected_members(
+        participants,
+        changed_paths=summary["changed_paths"],
+        direct_paths=summary["direct_impact_paths"],
+        indirect_paths=summary["indirect_impact_paths"],
+        high_impact_paths=summary["high_impact_paths"],
+        medium_impact_paths=summary["medium_impact_paths"],
+        author_user_ids={"11111111-1111-4111-8111-111111111111"},
+        acks_by_user={
+            "22222222-2222-4222-8222-222222222222": {
+                "status": "verified_safe",
+                "note": "",
+                "matched_watch_paths": ["backend/src/order"],
+                "updated_at": "2026-12-05T00:00:00Z",
+            }
+        },
+    )
+    assert unaffected == 1  # Chi (low noise only) is NOT bothered
+    assert affected[0]["display_name"] == "An"  # Non-author affected owner ranked first
+    assert affected[0]["ack_status"] == "verified_safe"
+    assert affected[0]["high_count"] == 1
+    assert affected[0]["test_count"] == 1
+    assert validate_impact_ack_note("  Đã chạy test order, ổn áp  ") == "Đã chạy test order, ổn áp"
+    with pytest.raises(ValueError, match="invalid_ack_note"):
+        validate_impact_ack_note("Xem https://evil.example/x")

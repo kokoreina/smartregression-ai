@@ -12,7 +12,7 @@ import re
 
 from sqlalchemy import text
 
-EXPECTED_SCHEMA_REVISION = "20261204_27"
+EXPECTED_SCHEMA_REVISION = "20261205_29"
 
 _ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -75,6 +75,8 @@ WEB_CRUD_TABLES: tuple[str, ...] = (
     "web_project_invites",
     "web_commit_notifications",
     "web_commit_notification_reads",
+    "web_impact_explanations",
+    "web_commit_impact_acks",
 )
 
 ALL_WEB_RUNTIME_TABLES: frozenset[str] = frozenset(
@@ -87,12 +89,14 @@ ALL_WEB_RUNTIME_TABLES: frozenset[str] = frozenset(
     )
 )
 
-# Tables introduced in the latest collaboration migration; used for fast startup privilege probes.
+# Tables introduced in recent migrations; used for fast startup privilege probes.
 LATEST_MIGRATION_SENTINEL_TABLES: tuple[str, ...] = (
     "web_project_members",
     "web_project_invites",
     "web_commit_notifications",
     "web_commit_notification_reads",
+    "web_impact_explanations",
+    "web_commit_impact_acks",
 )
 
 

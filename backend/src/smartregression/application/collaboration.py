@@ -14,14 +14,18 @@ from uuid import UUID
 from smartregression.application.auth import AuthFailure
 from smartregression.application.projects import decode_cursor, page_cursor
 from smartregression.contracts.collaboration import (
+    AffectedMemberView,
     CommitAuthorView,
     CommitBatchEntry,
     CommitDigestAiGenerate,
     CommitDigestAiPreview,
     CommitDigestAiSummary,
+    CommitImpactTeamStatus,
     CommitNotificationItem,
     CommitNotificationPage,
     CommitNotificationSummary,
+    ImpactAckUpdate,
+    ImpactAckView,
     InviteAcceptInput,
     InviteAcceptResult,
     PendingInviteView,
@@ -31,14 +35,19 @@ from smartregression.contracts.collaboration import (
     ProjectMember,
     ProjectMemberList,
     UnreadCountView,
+    WatchScopeOption,
+    WatchScopeOptionsView,
 )
 from smartregression.core.collaboration import (
     ProjectAccess,
     attribute_commit,
-    match_watch_paths,
+    compute_affected_members,
+    extract_watch_scope_options,
+    match_watch_paths_detailed,
     parse_github_profile_input,
     summarize_commit_batch,
     validate_commit_ai_summary,
+    validate_impact_ack_note,
     validate_watch_paths,
 )
 from smartregression.core.explorer.graph import PARSER_CONFIG
@@ -154,9 +163,7 @@ class CollaborationService:
                 github_user_id=r["effective_github_user_id"],
                 github_avatar_url=r["github_avatar_url"],
                 github_source=r["github_source"],
-                watch_paths=r["watch_paths"]
-                if r["user_id"] == actor_id or access.role == "owner"
-                else [],
+                watch_paths=r["watch_paths"],
                 joined_at=r["joined_at"],
             )
             for r in rows
@@ -246,6 +253,64 @@ class CollaborationService:
             access.owner_id, access.project_id, actor_id, access.role, validated
         )
 
+    def list_watch_scope_options(
+        self, actor_id: str, project_id: str, *, system_architecture=None
+    ) -> WatchScopeOptionsView:
+        access = self.resolve_access(actor_id, project_id)
+        commit: str | None = None
+        entries: list[object] = []
+
+        if self.repository_jobs is not None:
+            try:
+                latest = self.repository_jobs.store.latest_job(access.owner_id, access.project_id)
+                if latest and latest.commit:
+                    commit = latest.commit
+            except Exception:
+                commit = None
+
+        if commit is None and self.projects is not None:
+            try:
+                overview = self.projects.repository(access.owner_id, access.project_id)
+                if overview.commits:
+                    commit = overview.commits[0].sha
+            except Exception:
+                commit = None
+
+        if commit and system_architecture is not None:
+            try:
+                record = system_architecture.store.records(
+                    access.owner_id,
+                    access.project_id,
+                    commit,
+                    "web_architecture_sources",
+                    key=".system-manifest",
+                ).get(".system-manifest")
+                if record and isinstance(record.get("tree"), dict):
+                    entries = list(record["tree"].get("entries") or [])
+            except Exception:
+                entries = []
+
+        if not entries and commit and self.repository_jobs is not None:
+            try:
+                files = self.repository_jobs.store.files(access.owner_id, access.project_id, commit)
+                if files:
+                    entries = list(files.keys())
+            except Exception:
+                entries = []
+
+        if not entries and commit and self.projects is not None:
+            try:
+                tree = self.projects.tree(access.owner_id, access.project_id, commit)
+                entries = list(tree.entries)
+            except Exception:
+                entries = []
+
+        raw_options = extract_watch_scope_options(entries)
+        return WatchScopeOptionsView(
+            commit=commit,
+            options=[WatchScopeOption.model_validate(item) for item in raw_options],
+        )
+
     # --- Phase 2: Commit Batch Publishing & Notifications ---
 
     def publish_commit_batch(
@@ -284,20 +349,30 @@ class CollaborationService:
     ) -> tuple[dict, str]:
         if self.repository_jobs is not None:
             try:
-                noop = lambda *_a, **_kw: None  # noqa: E731
-                target = self.repository_jobs.index(owner_id, project_id, target_commit, noop)
-                old = (
-                    self.repository_jobs.index(owner_id, project_id, base_commit, noop)
-                    if base_commit
-                    else None
-                )
-                job = SimpleNamespace(commit=target_commit, base=base_commit)
-                impact_obj = self.repository_jobs.compare(owner_id, project_id, job, target, old)
-                dumped = impact_obj.model_dump(mode="json")
+                dumped = None
+                latest_fn = getattr(self.repository_jobs.store, "latest_impact_result", None)
+                if latest_fn is not None:
+                    cached = latest_fn(owner_id, project_id, target_commit, base_commit)
+                    if cached and isinstance(cached[0], dict):
+                        dumped = cached[0]
+                if dumped is None:
+                    noop = lambda *_a, **_kw: None  # noqa: E731
+                    target = self.repository_jobs.index(owner_id, project_id, target_commit, noop)
+                    old = (
+                        self.repository_jobs.index(owner_id, project_id, base_commit, noop)
+                        if base_commit
+                        else None
+                    )
+                    job = SimpleNamespace(commit=target_commit, base=base_commit)
+                    impact_obj = self.repository_jobs.compare(
+                        owner_id, project_id, job, target, old
+                    )
+                    dumped = impact_obj.model_dump(mode="json")
                 return summarize_commit_batch(
                     changes=dumped.get("changes", []),
                     direct_paths=dumped.get("impact", {}).get("direct", []),
                     indirect_paths=dumped.get("impact", {}).get("indirect", []),
+                    impacted_files=dumped.get("impacted_files", []),
                     source_roots=dumped.get("source_roots", []),
                     unresolved_clue_count=len(dumped.get("unresolved_clues", [])),
                     coverage_status=dumped.get("impact", {})
@@ -319,7 +394,12 @@ class CollaborationService:
         )
 
     def _hydrate_notification(
-        self, row: dict, participants_cache: dict[tuple[str, str], list[dict]]
+        self,
+        row: dict,
+        participants_cache: dict[tuple[str, str], list[dict]],
+        *,
+        actor_id: str | None = None,
+        acks_by_project_commit: dict[tuple[str, str, str], dict[str, dict]] | None = None,
     ) -> CommitNotificationItem:
         key = (str(row["owner_id"]), str(row["project_id"]))
         if key not in participants_cache:
@@ -332,8 +412,11 @@ class CollaborationService:
         raw_commits = row.get("commits") or []
         entries: list[CommitBatchEntry] = []
         unique_authors: dict[str, CommitAuthorView] = {}
+        author_user_ids: set[str] = set()
         for c in raw_commits:
             attributed = CommitAuthorView.model_validate(attribute_commit(c, participants))
+            if attributed.user_id is not None:
+                author_user_ids.add(str(attributed.user_id))
             entries.append(
                 CommitBatchEntry(
                     sha=c["sha"],
@@ -349,14 +432,32 @@ class CollaborationService:
             )
             unique_authors.setdefault(dedupe_key, attributed)
 
+        authored_by_me = bool(actor_id and author_user_ids and author_user_ids == {str(actor_id)})
         summary = CommitNotificationSummary.model_validate(row.get("summary") or {})
         watch_paths = list(row.get("my_watch_paths") or [])
-        touches, matched_paths, reason = match_watch_paths(
+        touches, matched_paths, matched_files, reason, strength = match_watch_paths_detailed(
             summary.changed_paths,
             summary.direct_impact_paths,
             summary.indirect_impact_paths,
             watch_paths,
+            high_impact_paths=summary.high_impact_paths or None,
+            medium_impact_paths=summary.medium_impact_paths or None,
         )
+        ack_map = (acks_by_project_commit or {}).get(
+            (key[0], key[1], str(row["target_commit"])), {}
+        )
+        affected_raw, _unaffected = compute_affected_members(
+            participants,
+            changed_paths=summary.changed_paths,
+            direct_paths=summary.direct_impact_paths,
+            indirect_paths=summary.indirect_impact_paths,
+            high_impact_paths=summary.high_impact_paths or None,
+            medium_impact_paths=summary.medium_impact_paths or None,
+            author_user_ids=author_user_ids,
+            acks_by_user=ack_map,
+        )
+        my_ack_raw = ack_map.get(str(actor_id)) if actor_id else None
+        my_ack = ImpactAckView.model_validate(my_ack_raw) if my_ack_raw else None
         ai_raw = row.get("ai_summary")
         ai_summary = CommitDigestAiSummary.model_validate(ai_raw) if ai_raw else None
         return CommitNotificationItem(
@@ -374,11 +475,31 @@ class CollaborationService:
             summary=summary,
             ai_summary=ai_summary,
             read_at=row.get("read_at"),
+            authored_by_me=authored_by_me,
             touches_my_scope=touches,
             matched_watch_paths=matched_paths,
+            matched_impact_files=matched_files,
+            matched_strength=strength,
             matched_reason=reason,
+            my_ack=my_ack,
+            affected_members=[AffectedMemberView.model_validate(m) for m in affected_raw],
             created_at=row["created_at"],
         )
+
+    def _batch_load_acks(self, rows: list[dict]) -> dict[tuple[str, str, str], dict[str, dict]]:
+        loader = getattr(self.store, "list_impact_acks_for_commits", None)
+        if loader is None or not rows:
+            return {}
+        by_project: dict[tuple[str, str], list[str]] = {}
+        for r in rows:
+            key = (str(r["owner_id"]), str(r["project_id"]))
+            by_project.setdefault(key, []).append(str(r["target_commit"]))
+        result: dict[tuple[str, str, str], dict[str, dict]] = {}
+        for (owner_id, project_id), commits in by_project.items():
+            grouped = loader(owner_id, project_id, commits)
+            for sha, ack_map in grouped.items():
+                result[(owner_id, project_id, sha)] = ack_map
+        return result
 
     def list_notifications(
         self,
@@ -400,17 +521,188 @@ class CollaborationService:
             limit=fetch_limit,
         )
         cache: dict[tuple[str, str], list[dict]] = {}
-        items = [self._hydrate_notification(r, cache) for r in rows]
+        acks_map = self._batch_load_acks(rows)
+        items = [
+            self._hydrate_notification(r, cache, actor_id=actor_id, acks_by_project_commit=acks_map)
+            for r in rows
+        ]
         if focus_only:
             items = [item for item in items if item.touches_my_scope]
         return CommitNotificationPage(items=items[:limit], next_cursor=page_cursor(items, limit))
 
     def unread_counts(self, actor_id: str, email: str) -> UnreadCountView:
         unread, invites = self.store.unread_counts(actor_id, email)
+        focus_unread = 0
+        if unread > 0:
+            try:
+                unread_rows = self.store.list_notifications_for_user(
+                    actor_id, unread_only=True, limit=40
+                )
+                for row in unread_rows:
+                    summary = CommitNotificationSummary.model_validate(row.get("summary") or {})
+                    watch_paths = list(row.get("my_watch_paths") or [])
+                    touches, *_ = match_watch_paths_detailed(
+                        summary.changed_paths,
+                        summary.direct_impact_paths,
+                        summary.indirect_impact_paths,
+                        watch_paths,
+                        high_impact_paths=summary.high_impact_paths or None,
+                        medium_impact_paths=summary.medium_impact_paths or None,
+                    )
+                    if touches:
+                        focus_unread += 1
+            except Exception:
+                focus_unread = 0
         return UnreadCountView(
             unread_notifications=unread,
             pending_invites=invites,
             total_badge=unread + invites,
+            focus_unread=focus_unread,
+        )
+
+    def _impact_paths_for_commit(
+        self, owner_id: str, project_id: str, target_commit: str, base_commit: str | None = None
+    ) -> tuple[list[str], list[str], list[str], list[str], list[str], set[str]]:
+        changed: list[str] = []
+        direct: list[str] = []
+        indirect: list[str] = []
+        high: list[str] = []
+        medium: list[str] = []
+        author_ids: set[str] = set()
+
+        if self.repository_jobs is not None:
+            latest_fn = getattr(self.repository_jobs.store, "latest_impact_result", None)
+            cached = (
+                latest_fn(owner_id, project_id, target_commit, base_commit)
+                if latest_fn is not None
+                else None
+            )
+            if cached and isinstance(cached[0], dict):
+                dumped = cached[0]
+                changed = [c["path"] for c in dumped.get("changes", []) if isinstance(c, dict)]
+                direct = list(dumped.get("impact", {}).get("direct", []))
+                indirect = list(dumped.get("impact", {}).get("indirect", []))
+                for d in dumped.get("impacted_files", []):
+                    if not isinstance(d, dict) or not d.get("path"):
+                        continue
+                    if d.get("impact_strength") == "high":
+                        high.append(d["path"])
+                    elif d.get("impact_strength") == "medium":
+                        medium.append(d["path"])
+
+        notif_loader = getattr(self.store, "get_notification_by_commit", None)
+        notif = (
+            notif_loader(owner_id, project_id, target_commit) if notif_loader is not None else None
+        )
+        if notif:
+            participants = self.store.participants(owner_id, project_id)
+            for c in notif.get("commits") or []:
+                attributed = attribute_commit(c, participants)
+                if attributed.get("user_id"):
+                    author_ids.add(str(attributed["user_id"]))
+            if not changed:
+                summary = CommitNotificationSummary.model_validate(notif.get("summary") or {})
+                changed = list(summary.changed_paths)
+                direct = list(summary.direct_impact_paths)
+                indirect = list(summary.indirect_impact_paths)
+                high = list(summary.high_impact_paths)
+                medium = list(summary.medium_impact_paths)
+
+        return (
+            changed,
+            direct,
+            indirect,
+            list(dict.fromkeys(high)),
+            list(dict.fromkeys(medium)),
+            author_ids,
+        )
+
+    def get_commit_impact_team_status(
+        self,
+        actor_id: str,
+        project_id: str,
+        target_commit: str,
+        *,
+        base_commit: str | None = None,
+    ) -> CommitImpactTeamStatus:
+        access = self.resolve_access(actor_id, project_id)
+        participants = self.store.participants(access.owner_id, access.project_id)
+        my_row = next((p for p in participants if str(p["user_id"]) == actor_id), None)
+        my_watch_paths = list((my_row or {}).get("watch_paths") or [])
+
+        changed, direct, indirect, high, medium, author_ids = self._impact_paths_for_commit(
+            access.owner_id, access.project_id, target_commit, base_commit
+        )
+        acks_loader = getattr(self.store, "list_impact_acks_for_commits", None)
+        acks_by_user = (
+            acks_loader(access.owner_id, access.project_id, [target_commit]).get(target_commit, {})
+            if acks_loader is not None
+            else {}
+        )
+        affected_raw, unaffected = compute_affected_members(
+            participants,
+            changed_paths=changed,
+            direct_paths=direct,
+            indirect_paths=indirect,
+            high_impact_paths=high or None,
+            medium_impact_paths=medium or None,
+            author_user_ids=author_ids,
+            acks_by_user=acks_by_user,
+        )
+        my_ack_raw = acks_by_user.get(actor_id)
+        return CommitImpactTeamStatus(
+            project_id=UUID(access.project_id),
+            target_commit=target_commit,
+            my_watch_paths=my_watch_paths,
+            my_ack=ImpactAckView.model_validate(my_ack_raw) if my_ack_raw else None,
+            affected_members=[AffectedMemberView.model_validate(m) for m in affected_raw],
+            unaffected_member_count=unaffected,
+        )
+
+    def set_commit_impact_ack(
+        self,
+        actor_id: str,
+        project_id: str,
+        target_commit: str,
+        body: ImpactAckUpdate,
+    ) -> ImpactAckView:
+        access = self.resolve_access(actor_id, project_id)
+        try:
+            clean_note = validate_impact_ack_note(body.note)
+        except ValueError as error:
+            raise AuthFailure(str(error), 422) from None
+
+        participants = self.store.participants(access.owner_id, access.project_id)
+        my_row = next((p for p in participants if str(p["user_id"]) == actor_id), None)
+        my_watch_paths = list((my_row or {}).get("watch_paths") or [])
+        changed, direct, indirect, high, medium, _authors = self._impact_paths_for_commit(
+            access.owner_id, access.project_id, target_commit
+        )
+        _touches, matched_wps, _files, _reason, _strength = match_watch_paths_detailed(
+            changed,
+            direct,
+            indirect,
+            my_watch_paths,
+            high_impact_paths=high or None,
+            medium_impact_paths=medium or None,
+        )
+        saved = self.store.upsert_impact_ack(
+            access.owner_id,
+            access.project_id,
+            target_commit,
+            actor_id,
+            body.status,
+            clean_note,
+            matched_wps or my_watch_paths,
+        )
+        return ImpactAckView(
+            user_id=UUID(str(saved["user_id"])),
+            display_name=(my_row or {}).get("display_name") or "Thành viên",
+            github_login=(my_row or {}).get("effective_github_login"),
+            status=saved["status"],
+            note=saved["note"],
+            matched_watch_paths=list(saved.get("matched_watch_paths") or []),
+            updated_at=saved["updated_at"],
         )
 
     def mark_read(self, actor_id: str, notification_id: str) -> None:

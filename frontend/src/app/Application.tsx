@@ -13,9 +13,11 @@ import { WhatIf, SavedScenario } from '../features/explorer/Scenarios'
 import { Dashboard } from '../features/projects/Dashboard'
 import { SavedReports } from '../features/reports/SavedReports'
 import { WorkspaceIcon } from '../components/WorkspaceIcon'
+import { BrandLogo } from '../components/BrandLogo'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { ThemeController } from './theme'
 import { InviteAcceptPage, NotificationBell } from '../features/projects/NotificationBell'
+import { HomePage } from '../features/home/HomePage'
 import type { components } from '../types/generated'
 
 type ProjectSummary = components['schemas']['Project']
@@ -35,7 +37,9 @@ function writeStorage(key: string, value: string) {
 function NavigationFocus() {
   const { pathname } = useLocation()
   useEffect(() => {
-    document.title = 'SmartRegression AI · Không gian cá nhân'
+    document.title = pathname === '/'
+      ? 'SmartRegression AI — Phân tích ảnh hưởng & kiểm thử hồi quy'
+      : 'SmartRegression AI · Không gian cá nhân'
     const heading = document.querySelector<HTMLElement>('h1')
     heading?.setAttribute('tabindex', '-1')
     heading?.focus({ preventScroll: true })
@@ -197,7 +201,7 @@ function Shell() {
 
   return <div className={`workspace-shell${navigationOpen ? ' navigation-open' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}><aside id="workspace-navigation" className="workspace-sidebar">
     <div className="sidebar-top">
-      <Link className="brand" to="/app" title="SmartRegression — Phân tích mã nguồn"><b className="brand-mark">SR</b><span className="brand-text">SmartRegression<small>Phân tích mã nguồn</small></span></Link>
+      <Link className="brand" to="/" title="SmartRegression — Về trang chủ"><span className="brand-mark brand-mark-svg"><BrandLogo size={36} /></span><span className="brand-text">SmartRegression<small>Phân tích mã nguồn</small></span></Link>
     </div>
     <nav aria-label="Điều hướng chính" onClick={() => setNavigationOpen(false)}>
       <NavLink to="/app" end title="Tổng quan"><WorkspaceIcon name="overview" /><span className="nav-label">Tổng quan</span></NavLink>
@@ -257,7 +261,7 @@ function DemoRoute({ local }: { local: boolean | null }) {
 
 export function ApplicationRoutes({ local }: { local: boolean | null }) {
   return <><a className="skip-link" href="#main-content">Bỏ qua đến nội dung</a><NavigationFocus /><Routes>
-    <Route path="/" element={<Navigate to="/app" replace />} />
+    <Route path="/" element={<HomePage />} />
     <Route path="/login" element={<AuthForm key="login" kind="login" />} />
     <Route path="/register" element={<AuthForm key="register" kind="register" />} />
     <Route path="/forgot-password" element={<AuthForm key="forgot" kind="forgot" />} />

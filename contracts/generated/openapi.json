@@ -66,6 +66,138 @@
         "title": "ActivityPage",
         "type": "object"
       },
+      "AffectedMemberView": {
+        "additionalProperties": false,
+        "properties": {
+          "ack_note": {
+            "default": "",
+            "title": "Ack Note",
+            "type": "string"
+          },
+          "ack_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "verified_safe",
+                  "needs_discussion"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Status"
+          },
+          "ack_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack Updated At"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "github_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Login"
+          },
+          "high_count": {
+            "default": 0,
+            "title": "High Count",
+            "type": "integer"
+          },
+          "impacted_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Impacted Files",
+            "type": "array"
+          },
+          "is_author": {
+            "default": false,
+            "title": "Is Author",
+            "type": "boolean"
+          },
+          "matched_watch_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Watch Paths",
+            "type": "array"
+          },
+          "medium_count": {
+            "default": 0,
+            "title": "Medium Count",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "direct_change",
+                  "impact_propagation"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "member"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "test_count": {
+            "default": 0,
+            "title": "Test Count",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "role"
+        ],
+        "title": "AffectedMemberView",
+        "type": "object"
+      },
       "AiJob": {
         "additionalProperties": false,
         "properties": {
@@ -1204,6 +1336,44 @@
         "title": "AuthMessage",
         "type": "object"
       },
+      "CachedCommitImpactView": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommitImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "title": "CachedCommitImpactView",
+        "type": "object"
+      },
       "CallPaths": {
         "additionalProperties": false,
         "properties": {
@@ -2239,7 +2409,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 40,
+            "maxItems": 120,
             "title": "Direct Dependents",
             "type": "array"
           },
@@ -2248,11 +2418,21 @@
             "title": "Direct Impact Count",
             "type": "integer"
           },
+          "indirect_chains": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Indirect Chains",
+            "type": "object"
+          },
           "indirect_dependents": {
             "items": {
               "type": "string"
             },
-            "maxItems": 40,
+            "maxItems": 80,
             "title": "Indirect Dependents",
             "type": "array"
           },
@@ -2478,6 +2658,14 @@
           "diagram": {
             "$ref": "#/components/schemas/DiagramDocument"
           },
+          "edge_facts": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactEdgeFact"
+            },
+            "maxItems": 500,
+            "title": "Edge Facts",
+            "type": "array"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/GraphEvidence"
@@ -2489,8 +2677,24 @@
             "title": "First Parent",
             "type": "boolean"
           },
+          "hub_paths": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactHub"
+            },
+            "maxItems": 20,
+            "title": "Hub Paths",
+            "type": "array"
+          },
           "impact": {
             "$ref": "#/components/schemas/ImpactSummary"
+          },
+          "impacted_files": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactedFileDetail"
+            },
+            "maxItems": 240,
+            "title": "Impacted Files",
+            "type": "array"
           },
           "limitations": {
             "items": {
@@ -2550,9 +2754,120 @@
         "title": "CommitImpact",
         "type": "object"
       },
+      "CommitImpactLink": {
+        "additionalProperties": false,
+        "properties": {
+          "impact_strength": {
+            "default": "medium",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Impact Strength",
+            "type": "string"
+          },
+          "is_test": {
+            "default": false,
+            "title": "Is Test",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "direct",
+              "indirect"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "target_path": {
+            "title": "Target Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_path",
+          "target_path",
+          "relation"
+        ],
+        "title": "CommitImpactLink",
+        "type": "object"
+      },
+      "CommitImpactTeamStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_members": {
+            "items": {
+              "$ref": "#/components/schemas/AffectedMemberView"
+            },
+            "title": "Affected Members",
+            "type": "array"
+          },
+          "my_ack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactAckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "my_watch_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "My Watch Paths",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "target_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target Commit",
+            "type": "string"
+          },
+          "unaffected_member_count": {
+            "default": 0,
+            "title": "Unaffected Member Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "target_commit"
+        ],
+        "title": "CommitImpactTeamStatus",
+        "type": "object"
+      },
       "CommitNotificationItem": {
         "additionalProperties": false,
         "properties": {
+          "affected_members": {
+            "items": {
+              "$ref": "#/components/schemas/AffectedMemberView"
+            },
+            "title": "Affected Members",
+            "type": "array"
+          },
           "ai_summary": {
             "anyOf": [
               {
@@ -2562,6 +2877,11 @@
                 "type": "null"
               }
             ]
+          },
+          "authored_by_me": {
+            "default": false,
+            "title": "Authored By Me",
+            "type": "boolean"
           },
           "authors": {
             "items": {
@@ -2607,6 +2927,13 @@
             "title": "Id",
             "type": "string"
           },
+          "matched_impact_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Impact Files",
+            "type": "array"
+          },
           "matched_reason": {
             "anyOf": [
               {
@@ -2622,12 +2949,38 @@
             ],
             "title": "Matched Reason"
           },
+          "matched_strength": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Strength"
+          },
           "matched_watch_paths": {
             "items": {
               "type": "string"
             },
             "title": "Matched Watch Paths",
             "type": "array"
+          },
+          "my_ack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactAckView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "project_id": {
             "format": "uuid",
@@ -2771,6 +3124,20 @@
             "title": "Direct Impact Paths",
             "type": "array"
           },
+          "high_impact_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "High Impact Paths",
+            "type": "array"
+          },
+          "impact_links": {
+            "items": {
+              "$ref": "#/components/schemas/CommitImpactLink"
+            },
+            "title": "Impact Links",
+            "type": "array"
+          },
           "indirect_impact_count": {
             "default": 0,
             "title": "Indirect Impact Count",
@@ -2788,6 +3155,13 @@
               "type": "string"
             },
             "title": "Limitations",
+            "type": "array"
+          },
+          "medium_impact_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Medium Impact Paths",
             "type": "array"
           },
           "source_roots": {
@@ -5045,6 +5419,400 @@
         "title": "Hotspots",
         "type": "object"
       },
+      "ImpactAckUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verified_safe",
+              "needs_discussion"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ImpactAckUpdate",
+        "type": "object"
+      },
+      "ImpactAckView": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "github_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Login"
+          },
+          "matched_watch_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Watch Paths",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verified_safe",
+              "needs_discussion"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "status",
+          "updated_at"
+        ],
+        "title": "ImpactAckView",
+        "type": "object"
+      },
+      "ImpactAiExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Request Id"
+          },
+          "base_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Commit"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "evidence_paths": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Evidence Paths",
+            "type": "array"
+          },
+          "impacted_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Impacted Path",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "risk_assessment": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Risk Assessment",
+            "type": "string"
+          },
+          "risk_reason": {
+            "maxLength": 420,
+            "minLength": 4,
+            "title": "Risk Reason",
+            "type": "string"
+          },
+          "role_summary": {
+            "maxLength": 360,
+            "minLength": 4,
+            "title": "Role Summary",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "source_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Source Path",
+            "type": "string"
+          },
+          "target_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target Commit",
+            "type": "string"
+          },
+          "what_to_test": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "What To Test",
+            "type": "array"
+          },
+          "why_impacted": {
+            "maxLength": 600,
+            "minLength": 4,
+            "title": "Why Impacted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_commit",
+          "source_path",
+          "impacted_path",
+          "provider",
+          "model",
+          "created_at",
+          "role_summary",
+          "why_impacted",
+          "risk_assessment",
+          "risk_reason"
+        ],
+        "title": "ImpactAiExplanation",
+        "type": "object"
+      },
+      "ImpactAiExplanationList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactAiExplanation"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "ImpactAiExplanationList",
+        "type": "object"
+      },
+      "ImpactAiGenerateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_excerpt_egress": {
+            "default": true,
+            "title": "Allow Excerpt Egress",
+            "type": "boolean"
+          },
+          "allow_metadata_egress": {
+            "default": false,
+            "title": "Allow Metadata Egress",
+            "type": "boolean"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "context_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "impacted_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Impacted Path",
+            "type": "string"
+          },
+          "source_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Source Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "source_path",
+          "impacted_path",
+          "context_hash",
+          "idempotency_key"
+        ],
+        "title": "ImpactAiGenerateRequest",
+        "type": "object"
+      },
+      "ImpactAiPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "minimum": 0.0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "context_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "existing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactAiExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Files",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "context_hash",
+          "bytes"
+        ],
+        "title": "ImpactAiPreview",
+        "type": "object"
+      },
+      "ImpactAiPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "impacted_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Impacted Path",
+            "type": "string"
+          },
+          "source_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Source Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "source_path",
+          "impacted_path"
+        ],
+        "title": "ImpactAiPreviewRequest",
+        "type": "object"
+      },
       "ImpactCandidate": {
         "additionalProperties": false,
         "properties": {
@@ -5124,6 +5892,81 @@
         "title": "ImpactCandidate",
         "type": "object"
       },
+      "ImpactCodeLine": {
+        "additionalProperties": false,
+        "properties": {
+          "highlighted": {
+            "default": false,
+            "title": "Highlighted",
+            "type": "boolean"
+          },
+          "line": {
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 240,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "text"
+        ],
+        "title": "ImpactCodeLine",
+        "type": "object"
+      },
+      "ImpactEdgeFact": {
+        "additionalProperties": false,
+        "properties": {
+          "imported_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Imported Symbols",
+            "type": "array"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "snippet": {
+            "default": "",
+            "maxLength": 220,
+            "title": "Snippet",
+            "type": "string"
+          },
+          "source_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Source Path",
+            "type": "string"
+          },
+          "target_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Target Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_path",
+          "target_path"
+        ],
+        "title": "ImpactEdgeFact",
+        "type": "object"
+      },
       "ImpactFinding": {
         "additionalProperties": false,
         "properties": {
@@ -5163,6 +6006,103 @@
           "evidence_ids"
         ],
         "title": "ImpactFinding",
+        "type": "object"
+      },
+      "ImpactHopStep": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Explanation",
+            "type": "string"
+          },
+          "from_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "From Path",
+            "type": "string"
+          },
+          "imported_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Imported Symbols",
+            "type": "array"
+          },
+          "is_hub": {
+            "default": false,
+            "title": "Is Hub",
+            "type": "boolean"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "step": {
+            "minimum": 1.0,
+            "title": "Step",
+            "type": "integer"
+          },
+          "to_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "To Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "from_path",
+          "to_path",
+          "explanation"
+        ],
+        "title": "ImpactHopStep",
+        "type": "object"
+      },
+      "ImpactHub": {
+        "additionalProperties": false,
+        "properties": {
+          "dependent_count": {
+            "minimum": 1.0,
+            "title": "Dependent Count",
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "role_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Role Label",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "role_label",
+          "dependent_count",
+          "summary"
+        ],
+        "title": "ImpactHub",
         "type": "object"
       },
       "ImpactPath": {
@@ -5326,6 +6266,215 @@
           "unresolved_count"
         ],
         "title": "ImpactSummary",
+        "type": "object"
+      },
+      "ImpactUsageSite": {
+        "additionalProperties": false,
+        "properties": {
+          "enclosing_scope": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enclosing Scope"
+          },
+          "line": {
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          },
+          "snippet": {
+            "maxLength": 220,
+            "title": "Snippet",
+            "type": "string"
+          },
+          "symbol": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "symbol",
+          "snippet"
+        ],
+        "title": "ImpactUsageSite",
+        "type": "object"
+      },
+      "ImpactedFileDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "distance": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Distance",
+            "type": "integer"
+          },
+          "evidence_context": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactCodeLine"
+            },
+            "maxItems": 12,
+            "title": "Evidence Context",
+            "type": "array"
+          },
+          "evidence_line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Line"
+          },
+          "hop_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactHopStep"
+            },
+            "maxItems": 16,
+            "title": "Hop Steps",
+            "type": "array"
+          },
+          "impact_strength": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Impact Strength",
+            "type": "string"
+          },
+          "imported_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Imported Symbols",
+            "type": "array"
+          },
+          "is_test": {
+            "default": false,
+            "title": "Is Test",
+            "type": "boolean"
+          },
+          "matched_changed_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Matched Changed Symbols",
+            "type": "array"
+          },
+          "path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          },
+          "purpose_summary": {
+            "maxLength": 260,
+            "minLength": 1,
+            "title": "Purpose Summary",
+            "type": "string"
+          },
+          "reason_text": {
+            "maxLength": 420,
+            "minLength": 1,
+            "title": "Reason Text",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "direct",
+              "indirect"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "role_category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Role Category",
+            "type": "string"
+          },
+          "role_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Role Label",
+            "type": "string"
+          },
+          "source_changed_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Source Changed Symbols",
+            "type": "array"
+          },
+          "source_path": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Source Path",
+            "type": "string"
+          },
+          "suggested_check": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "Suggested Check",
+            "type": "string"
+          },
+          "top_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Top Symbols",
+            "type": "array"
+          },
+          "usage_lines": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactUsageSite"
+            },
+            "maxItems": 8,
+            "title": "Usage Lines",
+            "type": "array"
+          },
+          "via_hub": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Hub"
+          }
+        },
+        "required": [
+          "path",
+          "source_path",
+          "relation",
+          "distance",
+          "impact_strength",
+          "role_label",
+          "role_category",
+          "purpose_summary",
+          "reason_text",
+          "suggested_check"
+        ],
+        "title": "ImpactedFileDetail",
         "type": "object"
       },
       "ImportLimitation": {
@@ -11382,6 +12531,11 @@
       "UnreadCountView": {
         "additionalProperties": false,
         "properties": {
+          "focus_unread": {
+            "default": 0,
+            "title": "Focus Unread",
+            "type": "integer"
+          },
           "pending_invites": {
             "title": "Pending Invites",
             "type": "integer"
@@ -11801,6 +12955,81 @@
           "branch"
         ],
         "title": "WatchInput",
+        "type": "object"
+      },
+      "WatchScopeOption": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "default": 1,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "file_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "File Count",
+            "type": "integer"
+          },
+          "group": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Group",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "label",
+          "group"
+        ],
+        "title": "WatchScopeOption",
+        "type": "object"
+      },
+      "WatchScopeOptionsView": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/WatchScopeOption"
+            },
+            "maxItems": 300,
+            "title": "Options",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "title": "WatchScopeOptionsView",
         "type": "object"
       },
       "WebCapabilities": {
@@ -16441,6 +17670,209 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/changes/cached": {
+      "get": {
+        "operationId": "cached_changes_api_v1_projects__project_id__changes_cached_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachedCommitImpactView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cached Changes",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/commits/{commit}/impact-ack": {
+      "put": {
+        "operationId": "set_commit_impact_ack_api_v1_projects__project_id__commits__commit__impact_ack_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactAckUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactAckView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Commit Impact Ack",
+        "tags": [
+          "collaboration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/commits/{commit}/impact-status": {
+      "get": {
+        "operationId": "commit_impact_team_status_api_v1_projects__project_id__commits__commit__impact_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitImpactTeamStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commit Impact Team Status",
+        "tags": [
+          "collaboration"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/diagrams/{commit}": {
       "post": {
         "operationId": "build_api_v1_projects__project_id__diagrams__commit__post",
@@ -16810,6 +18242,180 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/impact-explanations": {
+      "get": {
+        "operationId": "list_impact_explanations_api_v1_projects__project_id__impact_explanations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactAiExplanationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Impact Explanations",
+        "tags": [
+          "repository preparation"
+        ]
+      },
+      "post": {
+        "operationId": "generate_impact_explanation_api_v1_projects__project_id__impact_explanations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactAiGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactAiExplanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Impact Explanation",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/impact-explanations/preview": {
+      "post": {
+        "operationId": "preview_impact_explanation_api_v1_projects__project_id__impact_explanations_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImpactAiPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactAiPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Impact Explanation",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/invites": {
       "get": {
         "operationId": "list_invites_api_v1_projects__project_id__invites_get",
@@ -17045,6 +18651,49 @@
           }
         },
         "summary": "Update Watch Paths",
+        "tags": [
+          "collaboration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/members/watch-options": {
+      "get": {
+        "operationId": "watch_scope_options_api_v1_projects__project_id__members_watch_options_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchScopeOptionsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Watch Scope Options",
         "tags": [
           "collaboration"
         ]

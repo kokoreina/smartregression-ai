@@ -121,7 +121,9 @@ def migrated(engines):
                 "smartregression.web_change_notifications,smartregression.web_github_deliveries,"
                 "smartregression.web_project_members,smartregression.web_project_invites,"
                 "smartregression.web_commit_notifications,"
-                "smartregression.web_commit_notification_reads "
+                "smartregression.web_commit_notification_reads,"
+                "smartregression.web_impact_explanations,"
+                "smartregression.web_commit_impact_acks "
                 "TO smartregression_runtime"
             )
         )

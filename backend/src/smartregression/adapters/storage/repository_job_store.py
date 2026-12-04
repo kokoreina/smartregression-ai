@@ -9,7 +9,11 @@ from uuid import uuid4
 from smartregression.adapters.storage.connection import database_transaction
 from smartregression.adapters.storage.project_store import BoundProjectStore
 from smartregression.application.auth import AuthFailure
-from smartregression.contracts.repository_jobs import ArchitectureArtifact, RepositoryJob
+from smartregression.contracts.repository_jobs import (
+    ArchitectureArtifact,
+    ImpactAiExplanation,
+    RepositoryJob,
+)
 from smartregression.core.explorer.graph import PARSER_CONFIG
 from smartregression.core.explorer.web_index import PROFILE
 
@@ -43,7 +47,10 @@ class PostgresRepositoryJobStore:
         )
 
     def create(self, owner, project, body, commit, base, repository):
-        digest = signature([PROFILE, PARSER_CONFIG, repository, body.operation, commit, base])
+        parts = [PROFILE, PARSER_CONFIG, repository, body.operation, commit, base]
+        if body.operation == "changes":
+            parts.append("impact-explain/3")
+        digest = signature(parts)
         with database_transaction(self.engine) as conn:
             tx = BoundProjectStore(conn)
             tx.execute("SELECT pg_advisory_xact_lock(741031)")
@@ -412,3 +419,218 @@ class PostgresRepositoryJobStore:
                 payload=packed(payload),
                 digest=signature(payload),
             )
+
+    def latest_impact_result(self, owner, project, target_commit, base_commit=None):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            if base_commit is not None:
+                row = (
+                    tx.execute(
+                        "SELECT base, result FROM smartregression.web_repository_jobs "
+                        "WHERE owner_id=:owner AND project_id=:project AND operation='changes' "
+                        "AND commit=:commit AND base=:base "
+                        "AND status IN ('completed','partial') AND result IS NOT NULL "
+                        "ORDER BY created_at DESC LIMIT 1",
+                        owner=owner,
+                        project=project,
+                        commit=target_commit,
+                        base=base_commit,
+                    )
+                    .mappings()
+                    .first()
+                )
+            else:
+                row = (
+                    tx.execute(
+                        "SELECT base, result FROM smartregression.web_repository_jobs "
+                        "WHERE owner_id=:owner AND project_id=:project AND operation='changes' "
+                        "AND commit=:commit "
+                        "AND status IN ('completed','partial') AND result IS NOT NULL "
+                        "ORDER BY created_at DESC LIMIT 1",
+                        owner=owner,
+                        project=project,
+                        commit=target_commit,
+                    )
+                    .mappings()
+                    .first()
+                )
+            if row is None or not isinstance(row["result"], dict):
+                return None
+            return row["result"], row["base"]
+
+    def find_cached_changes_job(self, owner, project, commit, repository, base=None):
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            if base is not None:
+                digest = signature(
+                    [
+                        PROFILE,
+                        PARSER_CONFIG,
+                        repository,
+                        "changes",
+                        commit,
+                        base,
+                        "impact-explain/3",
+                    ]
+                )
+                row = (
+                    tx.execute(
+                        "SELECT * FROM smartregression.web_repository_jobs "
+                        "WHERE owner_id=:owner AND project_id=:project AND operation='changes' "
+                        "AND commit=:commit AND base=:base AND input_digest=:digest "
+                        "AND status IN ('completed','partial') AND result IS NOT NULL "
+                        "ORDER BY created_at DESC LIMIT 1",
+                        owner=owner,
+                        project=project,
+                        commit=commit,
+                        base=base,
+                        digest=digest,
+                    )
+                    .mappings()
+                    .first()
+                )
+                return view(row) if row else None
+            rows = (
+                tx.execute(
+                    "SELECT * FROM smartregression.web_repository_jobs "
+                    "WHERE owner_id=:owner AND project_id=:project AND operation='changes' "
+                    "AND commit=:commit "
+                    "AND status IN ('completed','partial') AND result IS NOT NULL "
+                    "ORDER BY created_at DESC LIMIT 10",
+                    owner=owner,
+                    project=project,
+                    commit=commit,
+                )
+                .mappings()
+                .all()
+            )
+            for row in rows:
+                expected = signature(
+                    [
+                        PROFILE,
+                        PARSER_CONFIG,
+                        repository,
+                        "changes",
+                        commit,
+                        row["base"],
+                        "impact-explain/3",
+                    ]
+                )
+                if row["input_digest"] == expected:
+                    return view(row)
+            return None
+
+    def list_impact_explanations(self, owner, project, target_commit, base_commit=None):
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            if base_commit is not None:
+                rows = (
+                    tx.execute(
+                        "SELECT explanation FROM smartregression.web_impact_explanations "
+                        "WHERE owner_id=:owner AND project_id=:project "
+                        "AND target_commit=:commit AND base_commit_key=:base_key "
+                        "ORDER BY updated_at DESC LIMIT 200",
+                        owner=owner,
+                        project=project,
+                        commit=target_commit,
+                        base_key=base_key,
+                    )
+                    .mappings()
+                    .all()
+                )
+            else:
+                rows = (
+                    tx.execute(
+                        "SELECT explanation FROM smartregression.web_impact_explanations "
+                        "WHERE owner_id=:owner AND project_id=:project "
+                        "AND target_commit=:commit "
+                        "ORDER BY updated_at DESC LIMIT 200",
+                        owner=owner,
+                        project=project,
+                        commit=target_commit,
+                    )
+                    .mappings()
+                    .all()
+                )
+            return [ImpactAiExplanation.model_validate(r["explanation"]) for r in rows]
+
+    def get_impact_explanation(
+        self, owner, project, target_commit, base_commit, source_path, impacted_path
+    ):
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "SELECT explanation FROM smartregression.web_impact_explanations "
+                    "WHERE owner_id=:owner AND project_id=:project "
+                    "AND target_commit=:commit AND base_commit_key=:base_key "
+                    "AND source_path=:source_path AND impacted_path=:impacted_path",
+                    owner=owner,
+                    project=project,
+                    commit=target_commit,
+                    base_key=base_key,
+                    source_path=source_path,
+                    impacted_path=impacted_path,
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return None
+            return ImpactAiExplanation.model_validate(row["explanation"])
+
+    def save_impact_explanation(
+        self,
+        owner,
+        project,
+        target_commit,
+        base_commit,
+        source_path,
+        impacted_path,
+        context_hash,
+        provider,
+        model,
+        ai_request_id,
+        explanation,
+    ):
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "INSERT INTO smartregression.web_impact_explanations("
+                    "id,owner_id,project_id,target_commit,base_commit_key,"
+                    "source_path,impacted_path,context_hash,provider,model,"
+                    "ai_request_id,explanation) VALUES("
+                    ":id,:owner,:project,:commit,:base_key,:source_path,:impacted_path,"
+                    ":context_hash,:provider,:model,:ai_request_id,CAST(:explanation AS jsonb)) "
+                    "ON CONFLICT (owner_id,project_id,target_commit,base_commit_key,"
+                    "source_path,impacted_path) DO UPDATE SET "
+                    "context_hash=EXCLUDED.context_hash,provider=EXCLUDED.provider,"
+                    "model=EXCLUDED.model,ai_request_id=EXCLUDED.ai_request_id,"
+                    "explanation=EXCLUDED.explanation,updated_at=CURRENT_TIMESTAMP "
+                    "RETURNING explanation",
+                    id=str(uuid4()),
+                    owner=owner,
+                    project=project,
+                    commit=target_commit,
+                    base_key=base_key,
+                    source_path=source_path,
+                    impacted_path=impacted_path,
+                    context_hash=context_hash,
+                    provider=provider,
+                    model=model,
+                    ai_request_id=ai_request_id,
+                    explanation=packed(explanation),
+                )
+                .mappings()
+                .one()
+            )
+            return ImpactAiExplanation.model_validate(row["explanation"])
