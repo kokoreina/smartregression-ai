@@ -64,12 +64,27 @@ class RepositoryCommit(WebValue):
     committer_login: str | None = Field(default=None, max_length=80)
 
 
+class RepositoryPullRequest(WebValue):
+    number: int = Field(ge=1)
+    title: str = Field(max_length=300)
+    head_sha: Commit
+    base_sha: Commit
+    head_ref: str = Field(max_length=200)
+    base_ref: str = Field(max_length=200)
+    updated_at: str = Field(default="", max_length=40)
+    draft: bool = False
+    author_login: str | None = Field(default=None, max_length=80)
+    author_avatar_url: str | None = Field(default=None, max_length=300)
+    html_url: str | None = Field(default=None, max_length=300)
+
+
 class RepositoryOverview(WebValue):
     schema_version: Literal["1.0.0"] = "1.0.0"
     repository_url: str
     full_name: str
     default_branch: str
     commits: list[RepositoryCommit] = Field(max_length=10)
+    open_pull_requests: list[RepositoryPullRequest] = Field(default_factory=list, max_length=15)
 
 
 class RepositoryTreeRequest(RepositoryLookup):

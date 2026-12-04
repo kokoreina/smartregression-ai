@@ -22,6 +22,8 @@ def source(handler, **kwargs):
 
 def test_conditional_metadata_uses_explicit_default_branch_and_reuses_304():
     seen = []
+    pr_head = "c" * 40
+    pr_base = "a" * 40
 
     def handler(req):
         seen.append(req)
@@ -41,6 +43,33 @@ def test_conditional_metadata_uses_explicit_default_branch_and_reuses_304():
                     }
                 ],
             )
+        if req.url.path.endswith("/pulls"):
+            assert req.url.params["state"] == "open"
+            return httpx.Response(
+                200,
+                headers={"ETag": '"pulls"'},
+                json=[
+                    {
+                        "number": 79,
+                        "title": "feat: preview open PR impact",
+                        "head": {"sha": pr_head, "ref": "feat/pr-impact"},
+                        "base": {"sha": pr_base, "ref": "release/v2"},
+                        "updated_at": "2026-12-05T03:00:00Z",
+                        "draft": False,
+                        "user": {
+                            "login": "KaiTrann",
+                            "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4",
+                        },
+                    },
+                    # Same-SHA PR should be skipped cleanly
+                    {
+                        "number": 80,
+                        "title": "empty PR",
+                        "head": {"sha": pr_base, "ref": "empty"},
+                        "base": {"sha": pr_base, "ref": "release/v2"},
+                    },
+                ],
+            )
         return httpx.Response(
             200,
             headers={"ETag": '"repo"'},
@@ -53,9 +82,18 @@ def test_conditional_metadata_uses_explicit_default_branch_and_reuses_304():
 
     first = source(handler, token="synthetic-token").metadata()
     second = source(handler, token="synthetic-token").metadata(first)
-    assert first == second and len(seen) == 4
+    assert first == second and len(seen) == 6
     assert all(r.url.host == "api.github.com" for r in seen)
     assert first["overview"]["commits"][0]["parents"] == ["b" * 40]
+    prs = first["overview"]["open_pull_requests"]
+    assert len(prs) == 1
+    assert prs[0]["number"] == 79
+    assert prs[0]["head_sha"] == pr_head
+    assert prs[0]["base_sha"] == pr_base
+    assert prs[0]["head_ref"] == "feat/pr-impact"
+    assert prs[0]["base_ref"] == "release/v2"
+    assert prs[0]["author_login"] == "KaiTrann"
+    assert prs[0]["html_url"] == "https://github.com/owner/repo/pull/79"
     assert "Authorization" not in str(first)
 
 
