@@ -88,6 +88,30 @@ def test_real_engine_configuration_is_bounded_without_connecting(monkeypatch) ->
     assert engine.events == ["dispose"]
 
 
+def test_database_pool_settings_allow_bounded_env_overrides() -> None:
+    from smartregression.adapters.storage.errors import DatabaseConfigurationError
+
+    custom = load_database_settings(
+        {
+            "SMARTREGRESSION_DATABASE_URL": "postgresql+psycopg://u:secret@db.test/db",
+            "SMARTREGRESSION_DB_POOL_SIZE": "8",
+            "SMARTREGRESSION_DB_MAX_OVERFLOW": "8",
+        }
+    )
+    assert custom.pool_size == 8
+    assert custom.max_overflow == 8
+
+    for bad_pool, bad_overflow in (("0", "0"), ("64", "0"), ("4", "-1"), ("4", "64")):
+        with pytest.raises(DatabaseConfigurationError):
+            load_database_settings(
+                {
+                    "SMARTREGRESSION_DATABASE_URL": "postgresql+psycopg://u:secret@db.test/db",
+                    "SMARTREGRESSION_DB_POOL_SIZE": bad_pool,
+                    "SMARTREGRESSION_DB_MAX_OVERFLOW": bad_overflow,
+                }
+            )
+
+
 def test_transaction_commit_and_business_failure_rollback() -> None:
     engine = EngineDouble()
     with database_transaction(engine):

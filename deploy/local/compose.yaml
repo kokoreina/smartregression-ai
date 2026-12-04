@@ -18,6 +18,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
     labels:
       smartregression.local-https: phase3-8
     mem_limit: 768m
@@ -44,12 +45,40 @@ services:
       dockerfile: deploy/local/Dockerfile.backend
     env_file:
       - ../../var/local-https/runtime.env
+    environment:
+      SMARTREGRESSION_DB_POOL_SIZE: "8"
+      SMARTREGRESSION_DB_MAX_OVERFLOW: "8"
     volumes:
       - ../../var/local-https/tls/ca.crt:/run/tls/ca.crt:ro
       - artifacts:/app/var
     depends_on:
       db: {condition: service_healthy}
-    command: ["/app/.venv/bin/uvicorn", "smartregression.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
+    command:
+      [
+        "/app/.venv/bin/uvicorn",
+        "smartregression.api.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--no-access-log",
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        "172.16.0.0/12,10.0.0.0/8,127.0.0.1",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/app/.venv/bin/python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
     read_only: true
     tmpfs: ["/tmp:size=128m,mode=1777"]
     cap_drop: [ALL]
@@ -87,7 +116,9 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [backend]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
