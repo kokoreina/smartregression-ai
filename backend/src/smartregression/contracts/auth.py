@@ -65,6 +65,12 @@ class CurrentUser(AuthValue):
     github_login: str | None = None
     github_user_id: int | None = None
     github_avatar_url: str | None = None
+    github_verified: bool = False
+
+
+class GithubOAuthStart(AuthValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    authorize_url: str
 
 
 class AuthMessage(AuthValue):

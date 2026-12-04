@@ -29,6 +29,7 @@ class User:
     github_login: str | None = None
     github_user_id: int | None = None
     github_avatar_url: str | None = None
+    github_verified: bool = False
 
     def public(self) -> CurrentUser:
         return CurrentUser(
@@ -39,6 +40,7 @@ class User:
             github_login=self.github_login,
             github_user_id=self.github_user_id,
             github_avatar_url=self.github_avatar_url,
+            github_verified=self.github_verified,
         )
 
 
@@ -62,6 +64,7 @@ class AuthTransaction(Protocol):
         github_login: str | None,
         github_user_id: int | None,
         github_avatar_url: str | None,
+        github_verified: bool = False,
     ) -> None: ...
     def disable(self, user_id: str) -> None: ...
     def take_limit(self, key: str, start: datetime, limit: int) -> bool: ...
@@ -210,7 +213,45 @@ class AuthService:
             user = self._current(tx, session)
             tx.set_name(user.id, name)
             if resolved_github is not None and hasattr(tx, "set_github_profile"):
-                tx.set_github_profile(user.id, *resolved_github)
+                new_login, new_gid, new_avatar = resolved_github
+                same_verified = (
+                    user.github_verified
+                    and new_login is not None
+                    and user.github_login is not None
+                    and new_login.lower() == user.github_login.lower()
+                )
+                if same_verified:
+                    tx.set_github_profile(
+                        user.id,
+                        user.github_login,
+                        user.github_user_id,
+                        new_avatar or user.github_avatar_url,
+                        True,
+                    )
+                else:
+                    tx.set_github_profile(user.id, new_login, new_gid, new_avatar)
+            result = tx.user_by_id(user.id)
+            assert result is not None
+            return result
+
+    def verify_github_oauth(
+        self,
+        session: str,
+        github_login: str,
+        github_user_id: int,
+        github_avatar_url: str | None,
+    ) -> User:
+        with self.store.transaction() as tx:
+            user = self._current(tx, session)
+            tx.set_github_profile(user.id, github_login, github_user_id, github_avatar_url, True)
+            result = tx.user_by_id(user.id)
+            assert result is not None
+            return result
+
+    def unlink_github(self, session: str) -> User:
+        with self.store.transaction() as tx:
+            user = self._current(tx, session)
+            tx.set_github_profile(user.id, None, None, None, False)
             result = tx.user_by_id(user.id)
             assert result is not None
             return result

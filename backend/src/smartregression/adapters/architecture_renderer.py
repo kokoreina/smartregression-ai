@@ -429,7 +429,17 @@ def _render_native(serialized, view, group):
                 compact = json.loads(json.dumps(relaxed))
                 for conn in compact["connections"]:
                     conn["label"] = ""
-                raw = run_renderer(compact)
+                try:
+                    raw = run_renderer(compact)
+                except CommandFailure:
+                    hierarchical = json.loads(json.dumps(compact))
+                    hierarchical["boundaries"] = []
+                    _hierarchical_layout(
+                        hierarchical["components"],
+                        hierarchical["connections"],
+                        {n.id: n.category for n in document.components},
+                    )
+                    raw = run_renderer(hierarchical)
         html = raw.decode("utf-8").replace("\r\n", "\n")
     html = localize_controls(html)
     # Only pinned viewer programs may receive CSP permission. Never hash arbitrary

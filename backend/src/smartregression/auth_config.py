@@ -29,6 +29,8 @@ class AuthSettings:
     frontend_origin: str
     csrf_secret: bytes = field(repr=False)
     local_http: bool = False
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: bytes | None = field(default=None, repr=False)
 
     def __post_init__(self):
         url = urlsplit(self.frontend_origin)
@@ -63,16 +65,29 @@ class AuthSettings:
     def csrf_cookie(self):
         return "sr_dev_csrf" if self.local_http else "__Host-sr_csrf"
 
+    @property
+    def github_state_cookie(self):
+        return "sr_dev_gh_state" if self.local_http else "__Host-sr_gh_state"
+
+    @property
+    def github_oauth_configured(self) -> bool:
+        return bool(self.github_oauth_client_id and self.github_oauth_client_secret)
+
     @classmethod
     def load(cls, env):
         try:
             local = env.get("SMARTREGRESSION_AUTH_LOCAL_HTTP", "0")
             if local not in {"0", "1"}:
                 raise ValueError()
+            gh_id = (env.get("SMARTREGRESSION_GITHUB_OAUTH_CLIENT_ID") or "").strip() or None
+            gh_secret_raw = (env.get("SMARTREGRESSION_GITHUB_OAUTH_CLIENT_SECRET") or "").strip()
+            gh_secret = gh_secret_raw.encode() if gh_secret_raw else None
             return cls(
                 env["SMARTREGRESSION_FRONTEND_ORIGIN"],
                 env["SMARTREGRESSION_CSRF_SECRET"].encode(),
                 local == "1",
+                github_oauth_client_id=gh_id,
+                github_oauth_client_secret=gh_secret,
             )
         except KeyError, ValueError:
             raise ValueError("web_configuration_required") from None

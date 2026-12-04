@@ -92,8 +92,9 @@ def test_migration_chain_has_one_head_and_ordered_revisions():
     root = Path(__file__).resolve().parents[3]
     config = Config(str(root / "alembic.ini"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261203_26"]
+    assert script.get_heads() == ["20261204_27"]
     assert [(r.revision, r.down_revision) for r in script.walk_revisions()] == [
+        ("20261204_27", "20261203_26"),
         ("20261203_26", "20261202_25"),
         ("20261202_25", "20261201_24"),
         ("20261201_24", "20261201_23"),

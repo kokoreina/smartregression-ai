@@ -9,6 +9,7 @@ type PasswordReset = components['schemas']['PasswordReset']
 type PasswordChange = components['schemas']['PasswordChange']
 type ProfileUpdate = components['schemas']['ProfileUpdate']
 type EmailInput = components['schemas']['EmailInput']
+type GithubOAuthStart = components['schemas']['GithubOAuthStart']
 
 const messages: Record<string, string> = {
   chat_context_changed: 'Dữ liệu dự án đã thay đổi. Hãy bắt đầu cuộc trò chuyện mới để dùng thông tin hiện tại.',
@@ -28,6 +29,8 @@ const messages: Record<string, string> = {
   repository_metadata_integrity: 'Thông tin phiên bản đã lưu chưa vượt qua kiểm tra tính toàn vẹn.',
   repository_sync_unavailable: 'Dịch vụ kiểm tra phiên bản chưa sẵn sàng. Dữ liệu đã lưu vẫn được giữ.',
   github_authentication_failed: 'Credential GitHub phía backend không còn hợp lệ. Cần kiểm tra cấu hình máy chủ.',
+  github_oauth_not_configured: 'Chưa cấu hình GitHub OAuth App trên máy chủ (cần SMARTREGRESSION_GITHUB_OAUTH_CLIENT_ID và SMARTREGRESSION_GITHUB_OAUTH_CLIENT_SECRET trong var/auth/web.env).',
+  github_oauth_exchange_failed: 'Không xác thực được với GitHub. Hãy thử lại sau.',
   github_forbidden: 'GitHub từ chối quyền truy cập repo này. Dữ liệu đã lưu vẫn được giữ.',
   architecture_context_changed: 'Dữ liệu xem trước đã thay đổi. Hãy mở lại phần xem trước và đồng ý với đúng nội dung sẽ gửi.',
   excerpt_egress_consent_required: 'Hãy đồng ý gửi trích đoạn đã xem trước trước khi dùng AI.',
@@ -185,6 +188,8 @@ export const accountApi = {
   register: (body: Registration) => request<AuthMessage>('register', 'POST', body),
   logout: () => request<AuthMessage>('logout', 'POST', {}),
   profile: (body: ProfileUpdate) => request<CurrentUser>('me', 'PATCH', body),
+  startGithubOAuth: () => request<GithubOAuthStart>('github/oauth/start', 'POST', {}),
+  unlinkGithub: () => request<CurrentUser>('github', 'DELETE'),
   resend: (body: EmailInput) => request<AuthMessage>('resend-verification', 'POST', body),
   forgot: (body: EmailInput) => request<AuthMessage>('forgot-password', 'POST', body),
   verify: (value: string) => request<AuthMessage>('verify-email', 'POST', { token: value }),
