@@ -173,6 +173,20 @@ class GithubRepository:
         )
         if not isinstance(commits, list):
             raise ValueError("github_invalid_response")
+        pulls_raw: list = []
+        pulls_etag = previous.get("pulls_etag")
+        try:
+            pulls_fetched, pulls_etag = self._metadata_resource(
+                f"repos/{self.slug}/pulls?state=open&sort=updated&direction=desc&per_page=15",
+                previous.get("pulls_etag"),
+                previous.get("pulls"),
+            )
+            if isinstance(pulls_fetched, list):
+                pulls_raw = pulls_fetched
+        except ValueError as err:
+            if str(err) in {"github_rate_limit", "github_authentication_failed"}:
+                raise
+            pulls_raw = previous.get("pulls") if isinstance(previous.get("pulls"), list) else []
         from smartregression.core.collaboration import safe_github_avatar_url
 
         items = [
@@ -200,11 +214,58 @@ class GithubRepository:
             )
             for c in commits[:10]
         ]
+        pr_items = []
+        seen_pr_heads: set[str] = set()
+        for pr in pulls_raw[:15]:
+            if not isinstance(pr, dict):
+                continue
+            number = pr.get("number")
+            head = pr.get("head") if isinstance(pr.get("head"), dict) else {}
+            base = pr.get("base") if isinstance(pr.get("base"), dict) else {}
+            head_sha = head.get("sha")
+            base_sha = base.get("sha")
+            head_ref = (head.get("ref") or "").strip()[:200]
+            base_ref = (base.get("ref") or "").strip()[:200]
+            if (
+                not isinstance(number, int)
+                or isinstance(number, bool)
+                or number < 1
+                or not isinstance(head_sha, str)
+                or not isinstance(base_sha, str)
+                or not re.fullmatch("[0-9a-f]{40}", head_sha)
+                or not re.fullmatch("[0-9a-f]{40}", base_sha)
+                or head_sha == base_sha
+                or head_sha in seen_pr_heads
+                or not head_ref
+                or not base_ref
+            ):
+                continue
+            seen_pr_heads.add(head_sha)
+            user = pr.get("user") if isinstance(pr.get("user"), dict) else {}
+            raw_title = (pr.get("title") or "").strip()
+            title = (raw_title.splitlines()[0] if raw_title else f"Pull Request #{number}")[:300]
+            updated_at = pr.get("updated_at") or pr.get("created_at") or ""
+            pr_items.append(
+                dict(
+                    number=number,
+                    title=title,
+                    head_sha=head_sha,
+                    base_sha=base_sha,
+                    head_ref=head_ref,
+                    base_ref=base_ref,
+                    updated_at=updated_at[:40] if isinstance(updated_at, str) else "",
+                    draft=bool(pr.get("draft")),
+                    author_login=((user.get("login") or "").strip()[:80] or None),
+                    author_avatar_url=safe_github_avatar_url(user.get("avatar_url")),
+                    html_url=f"{self.url}/pull/{number}",
+                )
+            )
         overview = RepositoryOverview(
             repository_url=self.url,
             full_name=repository["full_name"],
             default_branch=branch,
             commits=items,
+            open_pull_requests=pr_items,
         )
         # Persist only the fields needed to reconstruct conditional responses.
         return {
@@ -228,8 +289,26 @@ class GithubRepository:
                 }
                 for c in items
             ],
+            "pulls": [
+                {
+                    "number": pr["number"],
+                    "title": pr["title"],
+                    "head": {"sha": pr["head_sha"], "ref": pr["head_ref"]},
+                    "base": {"sha": pr["base_sha"], "ref": pr["base_ref"]},
+                    "updated_at": pr["updated_at"],
+                    "draft": pr["draft"],
+                    "user": {
+                        "login": pr["author_login"],
+                        "avatar_url": pr["author_avatar_url"],
+                    }
+                    if pr["author_login"] or pr["author_avatar_url"]
+                    else None,
+                }
+                for pr in pr_items
+            ],
             "repo_etag": repo_etag,
             "commits_etag": commits_etag,
+            "pulls_etag": pulls_etag,
             "overview": overview.model_dump(mode="json"),
         }
 

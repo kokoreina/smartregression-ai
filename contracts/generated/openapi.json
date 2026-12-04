@@ -8763,6 +8763,14 @@
             "title": "Full Name",
             "type": "string"
           },
+          "open_pull_requests": {
+            "items": {
+              "$ref": "#/components/schemas/RepositoryPullRequest"
+            },
+            "maxItems": 15,
+            "title": "Open Pull Requests",
+            "type": "array"
+          },
           "repository_url": {
             "title": "Repository Url",
             "type": "string"
@@ -8781,6 +8789,101 @@
           "commits"
         ],
         "title": "RepositoryOverview",
+        "type": "object"
+      },
+      "RepositoryPullRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "author_avatar_url": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Author Avatar Url"
+          },
+          "author_login": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Author Login"
+          },
+          "base_ref": {
+            "maxLength": 200,
+            "title": "Base Ref",
+            "type": "string"
+          },
+          "base_sha": {
+            "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "draft": {
+            "default": false,
+            "title": "Draft",
+            "type": "boolean"
+          },
+          "head_ref": {
+            "maxLength": 200,
+            "title": "Head Ref",
+            "type": "string"
+          },
+          "head_sha": {
+            "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "html_url": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Html Url"
+          },
+          "number": {
+            "minimum": 1,
+            "title": "Number",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "head_sha",
+          "base_sha",
+          "head_ref",
+          "base_ref"
+        ],
+        "title": "RepositoryPullRequest",
         "type": "object"
       },
       "RepositoryReportExport": {

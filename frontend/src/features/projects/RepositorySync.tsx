@@ -102,16 +102,30 @@ export function RepositorySyncBanner() {
     if (job) setParams(previous => { const next = new URLSearchParams(previous); next.delete('artifact_commit'); if (next.get('mode') && next.get('mode') !== 'architecture') { next.set('commit', job.commit); for (const k of ['path', 'scope', 'base', 'job']) next.delete(k) }; return next })
   }
   const hasUpdate = Boolean(latest && prepared !== latest)
+  const openPrs = repo?.open_pull_requests ?? []
+  function openFirstPr() {
+    const pr = openPrs[0]
+    if (!pr) return
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('section', 'explorer')
+      next.set('mode', 'dependencies')
+      next.set('commit', pr.head_sha)
+      for (const k of ['path', 'scope', 'base', 'job', 'artifact_commit']) next.delete(k)
+      return next
+    })
+  }
   return <section className={`repository-sync${code ? ' is-stale' : ''}${hasUpdate ? ' is-update' : ''}`} aria-label="Cập nhật dữ liệu dự án">
     <div className="repository-sync-bar">
       <div className="repository-sync-summary">
         <span className="repository-sync-status"><span className="repository-sync-dot" aria-hidden="true" /><strong>{pending ? 'Đang kiểm tra cập nhật…' : hasUpdate ? 'Dự án có phiên bản mới' : 'Dữ liệu dự án đã lưu'}</strong></span>
-        <small>Kiểm tra lần cuối: {date(status.last_success_at)}</small>
+        <small>Kiểm tra lần cuối: {date(status.last_success_at)}{openPrs.length > 0 ? ` · ${openPrs.length} PR đang mở` : ''}</small>
       </div>
       <div className="repository-sync-actions">
+        {openPrs.length > 0 && <button type="button" className="repository-sync-pr-btn" onClick={openFirstPr}>⎇ {openPrs.length} PR đang mở →</button>}
         <button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Chờ ${seconds}s` : 'Kiểm tra cập nhật'}</button>
         {hasUpdate && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc dữ liệu…' : 'Đọc phiên bản mới'}</button>}
-        <details className="repository-sync-details"><summary>Chi tiết phiên bản</summary><div className="repository-sync-popover"><p>Nhánh: {repo?.default_branch ?? 'Chưa xác định'}</p><p>Phiên bản mới nhất: <code>{latest ?? 'Chưa xác định'}</code></p><p>Dữ liệu đang xem: <code>{prepared ?? 'Chưa đọc'}</code></p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</div></details>
+        <details className="repository-sync-details"><summary>Chi tiết phiên bản</summary><div className="repository-sync-popover"><p>Nhánh: {repo?.default_branch ?? 'Chưa xác định'}</p><p>Phiên bản mới nhất: <code>{latest ?? 'Chưa xác định'}</code></p><p>Pull Request đang mở: <strong>{openPrs.length}</strong></p><p>Dữ liệu đang xem: <code>{prepared ?? 'Chưa đọc'}</code></p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</div></details>
       </div>
     </div>
     {(value.error || code) && <p className="repository-sync-note" role="status">{value.error || errors[code ?? ''] || 'Chưa kiểm tra được bản mới. Bạn vẫn mở được dữ liệu đã lưu.'}</p>}

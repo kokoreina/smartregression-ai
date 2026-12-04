@@ -61,6 +61,15 @@
   padding: 6px 12px;
   font-size: 13px;
 }
+.repository-sync-actions button.repository-sync-pr-btn {
+  background: var(--selected-surface);
+  color: var(--primary);
+  border-color: var(--accent-border);
+  font-weight: 600;
+}
+.repository-sync-actions button.repository-sync-pr-btn:hover {
+  border-color: var(--primary);
+}
 .repository-sync-details {
   position: relative;
 }

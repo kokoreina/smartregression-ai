@@ -5574,6 +5574,8 @@ export interface components {
             default_branch: string;
             /** Full Name */
             full_name: string;
+            /** Open Pull Requests */
+            open_pull_requests?: components["schemas"]["RepositoryPullRequest"][];
             /** Repository Url */
             repository_url: string;
             /**
@@ -5582,6 +5584,46 @@ export interface components {
              * @constant
              */
             schema_version?: "1.0.0";
+        };
+        /** RepositoryPullRequest */
+        RepositoryPullRequest: {
+            /**
+             * Author Avatar Url
+             * @default null
+             */
+            author_avatar_url?: string | null;
+            /**
+             * Author Login
+             * @default null
+             */
+            author_login?: string | null;
+            /** Base Ref */
+            base_ref: string;
+            /** Base Sha */
+            base_sha: string;
+            /**
+             * Draft
+             * @default false
+             */
+            draft?: boolean;
+            /** Head Ref */
+            head_ref: string;
+            /** Head Sha */
+            head_sha: string;
+            /**
+             * Html Url
+             * @default null
+             */
+            html_url?: string | null;
+            /** Number */
+            number: number;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at?: string;
         };
         /**
          * RepositoryReportExport
