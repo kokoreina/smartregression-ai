@@ -107,7 +107,7 @@ function Widget({ verified }: { verified: boolean }) {
       const items = new Map<string, Project>()
       for (const archived of [false, true]) {
         let cursor: string | null | undefined
-        do { const values = new URLSearchParams({ archived: String(archived) }); if (cursor) values.set('cursor', cursor); const page = await productRequest<components['schemas']['ProjectPage']>(`/projects?${values}`); for (const value of page.items) items.set(value.id, value); cursor = page.next_cursor } while (cursor && live)
+        do { const values = new URLSearchParams({ archived: String(archived) }); if (cursor) values.set('cursor', cursor); const page = await productRequest<components['schemas']['ProjectPage']>(`/projects?${values}`); for (const value of page.items) { if (value.access_role !== 'member') items.set(value.id, value) } cursor = page.next_cursor } while (cursor && live)
         if (!live) return
       }
       if (live) setProjects([...items.values()])

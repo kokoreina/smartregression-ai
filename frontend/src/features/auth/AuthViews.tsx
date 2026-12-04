@@ -172,8 +172,15 @@ export function AccountView({ user }: { user: CurrentUser }) {
         if (!active.current) return
         form.reset(); clear(); navigate('/login', { replace: true, state: { message: result.message } })
       } else {
-        const updated = await accountApi.profile({ display_name: String(data.get('display_name')) })
-        if (active.current) { accept(updated); setMessage('Đã cập nhật tên hiển thị.') }
+        const rawGithub = String(data.get('github_profile') ?? '').trim()
+        const updated = await accountApi.profile({
+          display_name: String(data.get('display_name')),
+          github_profile: rawGithub,
+        })
+        if (active.current) {
+          accept(updated)
+          setMessage(updated.github_login ? `Đã cập nhật hồ sơ và liên kết GitHub @${updated.github_login}.` : 'Đã cập nhật thông tin cá nhân.')
+        }
       }
     } catch (cause) { if (active.current) setError(cause instanceof Error ? cause.message : 'Chưa cập nhật được.') }
     finally { inFlight.current = false; if (active.current) setBusy(false) }
@@ -184,6 +191,15 @@ export function AccountView({ user }: { user: CurrentUser }) {
     {error && <FormNotice error>{error}</FormNotice>}{message && <FormNotice>{message}</FormNotice>}
     <form className="account-form auth-card" onSubmit={event => void submit(event)} aria-busy={busy}><h2>Thông tin cá nhân</h2>
       <div className="field"><label htmlFor="display_name">Tên hiển thị</label><input id="display_name" name="display_name" defaultValue={user.display_name} required maxLength={80} autoComplete="name" /></div>
+      <div className="field">
+        <label htmlFor="github_profile">Tài khoản GitHub (không bắt buộc)</label>
+        <input id="github_profile" name="github_profile" defaultValue={user.github_login ?? ''} maxLength={200} placeholder="https://github.com/username hoặc username" autoComplete="off" spellCheck={false} />
+        <p className="field-hint">
+          {user.github_login
+            ? <>Đang liên kết: <strong>@{user.github_login}</strong> (liên kết theo hồ sơ, chưa xác thực OAuth). Xóa trống rồi lưu để gỡ liên kết.</>
+            : 'Nhập link trang cá nhân hoặc username GitHub để đồng đội nhận diện commit của bạn trong dự án (liên kết theo hồ sơ, chưa xác thực OAuth).'}
+        </p>
+      </div>
       <button type="submit" className="primary-button" disabled={busy}>Lưu thông tin</button>
     </form>
     {user.verified && <form className="account-form auth-card" onSubmit={event => void submit(event, true)} aria-busy={busy}><h2>Đổi mật khẩu</h2>

@@ -43,6 +43,8 @@ class Project(WebValue):
     version: int
     created_at: AwareDatetime
     updated_at: AwareDatetime
+    access_role: Literal["owner", "member"] = "owner"
+    owner_display_name: str | None = None
 
 
 class ProjectPage(WebValue):

@@ -21,6 +21,7 @@ from sqlalchemy.engine import URL
 
 from smartregression.adapters.storage.config import DatabaseSettings
 from smartregression.adapters.storage.connection import database_engine
+from smartregression.adapters.storage.runtime_grants import apply_web_runtime_grants
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -118,24 +119,13 @@ def main():
         query={"sslmode": "disable"},
     )
     settings = DatabaseSettings(migration_url, allow_loopback_test=True)
-    with database_engine(settings) as engine, engine.connect() as conn:
-        cfg = Config(str(ROOT / "alembic.ini"))
-        cfg.attributes["connection"] = conn
-        command.upgrade(cfg, "head")
-    with psycopg.connect(
-        host="127.0.0.1",
-        port=port,
-        user="postgres",
-        password=password,
-        dbname="smartregression_auth_local",
-        autocommit=True,
-    ) as conn:
-        conn.execute("GRANT USAGE ON SCHEMA smartregression TO smartregression_web_runtime")
-        conn.execute(
-            "GRANT SELECT,INSERT,UPDATE ON smartregression.web_users, "
-            "smartregression.web_sessions, smartregression.web_account_tokens, "
-            "smartregression.web_rate_limits TO smartregression_web_runtime"
-        )
+    with database_engine(settings) as engine:
+        with engine.connect() as conn:
+            cfg = Config(str(ROOT / "alembic.ini"))
+            cfg.attributes["connection"] = conn
+            command.upgrade(cfg, "head")
+        with engine.begin() as conn:
+            apply_web_runtime_grants(conn, "smartregression_web_runtime")
     runtime_url = migration_url.set(
         username="smartregression_web_runtime", password=runtime_password
     )

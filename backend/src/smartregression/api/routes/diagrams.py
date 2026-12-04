@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Request
 
-from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.api.project_dependencies import product_csrf, project_access, verified_owner
 from smartregression.application.auth import AuthFailure, User
 from smartregression.application.diagrams import DiagramService
 from smartregression.contracts.diagrams import (
@@ -16,8 +16,10 @@ from smartregression.contracts.diagrams import (
     DiagramStateInput,
 )
 from smartregression.contracts.project_chat import DirectoryPage
+from smartregression.core.collaboration import ProjectAccess
 
 Owner = Annotated[User, Depends(verified_owner)]
+Access = Annotated[ProjectAccess, Depends(project_access)]
 Commit = Annotated[str, Path(pattern="^[0-9a-f]{40}$")]
 
 
@@ -39,7 +41,7 @@ def diagram_router() -> APIRouter:
         project_id: UUID,
         commit: Commit,
         request: Request,
-        user: Owner,
+        access: Access,
         diagrams: Service,
         path: str = "",
         search: str = "",
@@ -50,13 +52,17 @@ def diagram_router() -> APIRouter:
         from smartregression.contracts.repository import RepositoryTree
         from smartregression.core.directory import directory_page
 
-        diagrams.projects.get(user.id, str(project_id))
+        diagrams.projects.get(access.owner_id, str(project_id))
         if cursor < 0 or not 1 <= limit <= 100 or len(search) > 120:
             raise AuthFailure("invalid_request", 422)
         architecture = getattr(request.app.state, "system_architecture_service", None)
         record = (
             architecture.store.records(
-                user.id, str(project_id), commit, "web_architecture_sources", key=".system-manifest"
+                access.owner_id,
+                str(project_id),
+                commit,
+                "web_architecture_sources",
+                key=".system-manifest",
             ).get(".system-manifest")
             if architecture
             else None
@@ -64,7 +70,7 @@ def diagram_router() -> APIRouter:
         tree = (
             RepositoryTree.model_validate(record["tree"])
             if record
-            else diagrams.projects.tree(user.id, str(project_id), commit)
+            else diagrams.projects.tree(access.owner_id, str(project_id), commit)
         )
         try:
             return directory_page(
@@ -80,12 +86,16 @@ def diagram_router() -> APIRouter:
             raise AuthFailure("unknown_focus_path", 422) from None
 
     @router.post("/{commit}", response_model=DiagramDocument, dependencies=[Depends(product_csrf)])
-    def build(project_id: UUID, commit: Commit, body: DiagramQuery, user: Owner, diagrams: Service):
-        return diagrams.build(user.id, str(project_id), commit, body)
+    def build(
+        project_id: UUID, commit: Commit, body: DiagramQuery, access: Access, diagrams: Service
+    ):
+        return diagrams.build(access.owner_id, str(project_id), commit, body)
 
     @router.get("/{commit}/state/{mode}", response_model=DiagramState | None)
-    def state(project_id: UUID, commit: Commit, mode: DiagramMode, user: Owner, diagrams: Service):
-        return diagrams.state(user.id, str(project_id), commit, mode)
+    def state(
+        project_id: UUID, commit: Commit, mode: DiagramMode, access: Access, diagrams: Service
+    ):
+        return diagrams.state(access.owner_id, str(project_id), commit, mode)
 
     @router.put(
         "/{commit}/state/{mode}", response_model=DiagramState, dependencies=[Depends(product_csrf)]

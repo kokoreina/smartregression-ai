@@ -157,7 +157,9 @@ def auth_router() -> APIRouter:
         auth: Annotated[AuthService, Depends(service)],
         settings: Annotated[AuthSettings, Depends(configuration)],
     ):
-        return auth.profile(session(request, settings), body.display_name).public()
+        return auth.profile(
+            session(request, settings), body.display_name, body.github_profile
+        ).public()
 
     @router.post("/verify-email", response_model=AuthMessage, dependencies=[Depends(csrf)])
     def verify(body: TokenInput, auth: Annotated[AuthService, Depends(service)]):

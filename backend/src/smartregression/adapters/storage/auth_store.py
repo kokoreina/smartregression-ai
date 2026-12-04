@@ -35,6 +35,9 @@ class BoundAuthStore:
                 row.password_hash,
                 row.verified,
                 row.enabled,
+                getattr(row, "github_login", None),
+                getattr(row, "github_user_id", None),
+                getattr(row, "github_avatar_url", None),
             )
             if row
             else None
@@ -169,6 +172,17 @@ class BoundAuthStore:
         self.execute(
             "UPDATE smartregression.web_users SET display_name=:name WHERE id=:id",
             name=name,
+            id=user_id,
+        )
+
+    def set_github_profile(self, user_id, github_login, github_user_id, github_avatar_url):
+        self.execute(
+            "UPDATE smartregression.web_users "
+            "SET github_login=:login, github_user_id=:gid, github_avatar_url=:avatar "
+            "WHERE id=:id",
+            login=github_login,
+            gid=github_user_id,
+            avatar=github_avatar_url,
             id=user_id,
         )
 

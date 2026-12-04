@@ -222,6 +222,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Invite */
+        post: operations["accept_invite_api_v1_invites_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Invites */
+        get: operations["pending_invites_api_v1_invites_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications */
+        get: operations["list_notifications_api_v1_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark All Read */
+        post: operations["mark_all_read_api_v1_notifications_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unread Count */
+        get: operations["unread_count_api_v1_notifications_unread_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Read */
+        post: operations["mark_read_api_v1_notifications__notification_id__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects": {
         parameters: {
             query?: never;
@@ -981,6 +1083,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invites */
+        get: operations["list_invites_api_v1_projects__project_id__invites_get"];
+        put?: never;
+        /** Create Invite */
+        post: operations["create_invite_api_v1_projects__project_id__invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/invites/{invite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Invite */
+        delete: operations["revoke_invite_api_v1_projects__project_id__invites__invite_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Members */
+        get: operations["list_members_api_v1_projects__project_id__members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/me/watch-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Watch Paths */
+        put: operations["update_watch_paths_api_v1_projects__project_id__members_me_watch_paths_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Member */
+        delete: operations["remove_member_api_v1_projects__project_id__members__member_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Member Github */
+        patch: operations["update_member_github_api_v1_projects__project_id__members__member_id__patch"];
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/notes": {
         parameters: {
             query?: never;
@@ -1014,6 +1203,57 @@ export interface paths {
         head?: never;
         /** Update */
         patch: operations["update_api_v1_projects__project_id__notes__note_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/notifications/sync-latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Latest */
+        post: operations["sync_latest_api_v1_projects__project_id__notifications_sync_latest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/notifications/{notification_id}/ai-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ai Preview */
+        post: operations["ai_preview_api_v1_projects__project_id__notifications__notification_id__ai_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/notifications/{notification_id}/ai-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ai Summary */
+        post: operations["ai_summary_api_v1_projects__project_id__notifications__notification_id__ai_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/projects/{project_id}/recover": {
@@ -2537,6 +2777,61 @@ export interface components {
             /** Reference */
             reference: string;
         };
+        /** CommitAreaSummary */
+        CommitAreaSummary: {
+            /**
+             * Added
+             * @default 0
+             */
+            added?: number;
+            /** Area */
+            area: string;
+            /**
+             * Deleted
+             * @default 0
+             */
+            deleted?: number;
+            /** File Count */
+            file_count: number;
+            /**
+             * Modified
+             * @default 0
+             */
+            modified?: number;
+        };
+        /** CommitAuthorView */
+        CommitAuthorView: {
+            /**
+             * Attribution
+             * @enum {string}
+             */
+            attribution: "owner_mapped" | "profile_link" | "github_unlinked";
+            /** Avatar Url */
+            avatar_url?: string | null;
+            /** Committer Login */
+            committer_login?: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Github Login */
+            github_login?: string | null;
+            /** Role */
+            role?: ("owner" | "member") | null;
+            /** User Id */
+            user_id?: string | null;
+        };
+        /** CommitBatchEntry */
+        CommitBatchEntry: {
+            author: components["schemas"]["CommitAuthorView"];
+            /**
+             * Date
+             * @default
+             */
+            date?: string;
+            /** Message */
+            message: string;
+            /** Sha */
+            sha: string;
+        };
         /** CommitChange */
         CommitChange: {
             /** Added Lines */
@@ -2574,6 +2869,78 @@ export interface components {
             /** Removed Lines */
             removed_lines?: number | null;
         };
+        /** CommitDigestAiGenerate */
+        CommitDigestAiGenerate: {
+            /**
+             * Allow Excerpt Egress
+             * @default false
+             */
+            allow_excerpt_egress?: boolean;
+            /**
+             * Allow Metadata Egress
+             * @default false
+             */
+            allow_metadata_egress?: boolean;
+            /** Context Hash */
+            context_hash: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** CommitDigestAiPreview */
+        CommitDigestAiPreview: {
+            /** Bytes */
+            bytes: number;
+            /** Context Hash */
+            context_hash: string;
+            /** Files */
+            files?: string[];
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /**
+             * Notification Id
+             * Format: uuid
+             */
+            notification_id: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+        };
+        /** CommitDigestAiSummary */
+        CommitDigestAiSummary: {
+            /** Ai Request Id */
+            ai_request_id?: string | null;
+            /** Attention Areas */
+            attention_areas?: string[];
+            /** Created At */
+            created_at: string;
+            /** Evidence Paths */
+            evidence_paths?: string[];
+            /** Headline */
+            headline: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Suggested Checks */
+            suggested_checks?: string[];
+            /** What Changed */
+            what_changed: string[];
+        };
         /** CommitImpact */
         CommitImpact: {
             /** Base */
@@ -2605,6 +2972,118 @@ export interface components {
             /** Unresolved Clues */
             unresolved_clues?: components["schemas"]["UnresolvedClue"][];
         };
+        /** CommitNotificationItem */
+        CommitNotificationItem: {
+            ai_summary?: components["schemas"]["CommitDigestAiSummary"] | null;
+            /** Authors */
+            authors: components["schemas"]["CommitAuthorView"][];
+            /** Base Commit */
+            base_commit?: string | null;
+            /** Branch */
+            branch: string;
+            /** Commit Count */
+            commit_count: number;
+            /** Commits */
+            commits: components["schemas"]["CommitBatchEntry"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Matched Reason */
+            matched_reason?: ("direct_change" | "impact_propagation") | null;
+            /** Matched Watch Paths */
+            matched_watch_paths?: string[];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Title */
+            project_title: string;
+            /** Read At */
+            read_at?: string | null;
+            /** Repository Url */
+            repository_url: string;
+            summary: components["schemas"]["CommitNotificationSummary"];
+            /** Target Commit */
+            target_commit: string;
+            /**
+             * Touches My Scope
+             * @default false
+             */
+            touches_my_scope?: boolean;
+            /**
+             * Your Role
+             * @enum {string}
+             */
+            your_role: "owner" | "member";
+        };
+        /** CommitNotificationPage */
+        CommitNotificationPage: {
+            /** Items */
+            items: components["schemas"]["CommitNotificationItem"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+        };
+        /** CommitNotificationSummary */
+        CommitNotificationSummary: {
+            /** Areas */
+            areas?: components["schemas"]["CommitAreaSummary"][];
+            /**
+             * Changed File Count
+             * @default 0
+             */
+            changed_file_count?: number;
+            /** Changed Paths */
+            changed_paths?: string[];
+            /**
+             * Coverage Status
+             * @default metadata_only
+             * @enum {string}
+             */
+            coverage_status?: "complete" | "partial" | "metadata_only";
+            /**
+             * Direct Impact Count
+             * @default 0
+             */
+            direct_impact_count?: number;
+            /** Direct Impact Paths */
+            direct_impact_paths?: string[];
+            /**
+             * Indirect Impact Count
+             * @default 0
+             */
+            indirect_impact_count?: number;
+            /** Indirect Impact Paths */
+            indirect_impact_paths?: string[];
+            /** Limitations */
+            limitations?: string[];
+            /** Source Roots */
+            source_roots?: string[];
+            /** Top Symbols */
+            top_symbols?: components["schemas"]["CommitSymbolHighlight"][];
+            /** Total Added Lines */
+            total_added_lines?: number | null;
+            /** Total Removed Lines */
+            total_removed_lines?: number | null;
+            /**
+             * Unresolved Clue Count
+             * @default 0
+             */
+            unresolved_clue_count?: number;
+        };
         /** CommitPair */
         CommitPair: {
             /** Base */
@@ -2617,6 +3096,25 @@ export interface components {
             schema_version?: "1.0.0";
             /** Target */
             target: string;
+        };
+        /** CommitSymbolHighlight */
+        CommitSymbolHighlight: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "modified" | "deleted";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "function" | "class" | "method";
+            /** Line Start */
+            line_start?: number | null;
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
         };
         /** CoverageDiagnostics */
         CoverageDiagnostics: {
@@ -2655,6 +3153,12 @@ export interface components {
              * Format: email
              */
             email: string;
+            /** Github Avatar Url */
+            github_avatar_url?: string | null;
+            /** Github Login */
+            github_login?: string | null;
+            /** Github User Id */
+            github_user_id?: number | null;
             /** Id */
             id: string;
             /**
@@ -3588,6 +4092,38 @@ export interface components {
             /** Test Ids */
             test_ids: string[];
         };
+        /** InviteAcceptInput */
+        InviteAcceptInput: {
+            /** Github Profile */
+            github_profile?: string | null;
+            /** Invite Id */
+            invite_id?: string | null;
+            /** Token */
+            token?: string | null;
+        };
+        /** InviteAcceptResult */
+        InviteAcceptResult: {
+            /** Github Login */
+            github_login?: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Title */
+            project_title: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+        };
         /** Login */
         Login: {
             /**
@@ -3600,6 +4136,11 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /** MemberWatchPathsUpdate */
+        MemberWatchPathsUpdate: {
+            /** Paths */
+            paths?: string[];
         };
         /** MessageCreate */
         MessageCreate: {
@@ -3833,13 +4374,50 @@ export interface components {
              */
             token: string;
         };
+        /** PendingInviteView */
+        PendingInviteView: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Owner Display Name */
+            owner_display_name: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Title */
+            project_title: string;
+            /** Repository Url */
+            repository_url: string;
+        };
         /** ProfileUpdate */
         ProfileUpdate: {
             /** Display Name */
             display_name: string;
+            /** Github Profile */
+            github_profile?: string | null;
         };
         /** Project */
         Project: {
+            /**
+             * Access Role
+             * @default owner
+             * @enum {string}
+             */
+            access_role?: "owner" | "member";
             /** Archived */
             archived: boolean;
             /**
@@ -3859,6 +4437,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Owner Display Name */
+            owner_display_name?: string | null;
             /**
              * Repository Locked
              * @default false
@@ -3893,6 +4473,119 @@ export interface components {
             repository_url: string;
             /** Title */
             title: string;
+        };
+        /** ProjectInvite */
+        ProjectInvite: {
+            /** Accepted At */
+            accepted_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invited Email */
+            invited_email?: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "revoked" | "expired";
+        };
+        /** ProjectInviteCreate */
+        ProjectInviteCreate: {
+            /** Invited Email */
+            invited_email?: string | null;
+        };
+        /** ProjectInviteCreated */
+        ProjectInviteCreated: {
+            invite: components["schemas"]["ProjectInvite"];
+            /** Invite Path */
+            invite_path: string;
+            /** Invite Token */
+            invite_token: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+        };
+        /** ProjectMember */
+        ProjectMember: {
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email?: string | null;
+            /** Github Avatar Url */
+            github_avatar_url?: string | null;
+            /** Github Login */
+            github_login?: string | null;
+            /**
+             * Github Source
+             * @default unlinked
+             * @enum {string}
+             */
+            github_source?: "owner_mapped" | "profile_link" | "unlinked";
+            /** Github User Id */
+            github_user_id?: number | null;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "member";
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Watch Paths */
+            watch_paths?: string[];
+        };
+        /** ProjectMemberGithubUpdate */
+        ProjectMemberGithubUpdate: {
+            /** Github Profile */
+            github_profile: string;
+        };
+        /** ProjectMemberList */
+        ProjectMemberList: {
+            /** Items */
+            items: components["schemas"]["ProjectMember"][];
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /**
+             * Your Role
+             * @enum {string}
+             */
+            your_role: "owner" | "member";
         };
         /** ProjectPage */
         ProjectPage: {
@@ -4074,6 +4767,8 @@ export interface components {
              * Format: email
              */
             email: string;
+            /** Github Profile */
+            github_profile?: string | null;
             /**
              * Password
              * Format: password
@@ -4160,6 +4855,31 @@ export interface components {
         };
         /** RepositoryCommit */
         RepositoryCommit: {
+            /**
+             * Author Avatar Url
+             * @default null
+             */
+            author_avatar_url?: string | null;
+            /**
+             * Author Github Id
+             * @default null
+             */
+            author_github_id?: number | null;
+            /**
+             * Author Login
+             * @default null
+             */
+            author_login?: string | null;
+            /**
+             * Author Name
+             * @default null
+             */
+            author_name?: string | null;
+            /**
+             * Committer Login
+             * @default null
+             */
+            committer_login?: string | null;
             /** Date */
             date: string;
             /** Message */
@@ -5710,6 +6430,21 @@ export interface components {
              */
             token: string;
         };
+        /** UnreadCountView */
+        UnreadCountView: {
+            /** Pending Invites */
+            pending_invites: number;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Total Badge */
+            total_badge: number;
+            /** Unread Notifications */
+            unread_notifications: number;
+        };
         /** UnresolvedClue */
         UnresolvedClue: {
             /** Changed Path */
@@ -6859,6 +7594,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookReceipt"];
+                };
+            };
+        };
+    };
+    accept_invite_api_v1_invites_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteAcceptInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteAcceptResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_invites_api_v1_invites_pending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingInviteView"][];
+                };
+            };
+        };
+    };
+    list_notifications_api_v1_notifications_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                unread_only?: boolean;
+                focus_only?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitNotificationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_all_read_api_v1_notifications_read_all_post: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unread_count_api_v1_notifications_unread_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnreadCountView"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_notifications__notification_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8720,6 +9621,234 @@ export interface operations {
             };
         };
     };
+    list_invites_api_v1_projects__project_id__invites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectInvite"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invite_api_v1_projects__project_id__invites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectInviteCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectInviteCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_invite_api_v1_projects__project_id__invites__invite_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_members_api_v1_projects__project_id__members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_watch_paths_api_v1_projects__project_id__members_me_watch_paths_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberWatchPathsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberWatchPathsUpdate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_projects__project_id__members__member_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_member_github_api_v1_projects__project_id__members__member_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberGithubUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listing_api_v1_projects__project_id__notes_get: {
         parameters: {
             query?: {
@@ -8813,6 +9942,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_latest_api_v1_projects__project_id__notifications_sync_latest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitNotificationItem"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_preview_api_v1_projects__project_id__notifications__notification_id__ai_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitDigestAiPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_summary_api_v1_projects__project_id__notifications__notification_id__ai_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitDigestAiGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitDigestAiSummary"];
                 };
             };
             /** @description Validation Error */

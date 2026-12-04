@@ -23,6 +23,7 @@ class EmailInput(AuthValue):
 
 class ProfileUpdate(AuthValue):
     display_name: str = Field(min_length=1, max_length=80)
+    github_profile: str | None = Field(default=None, max_length=200)
 
     @field_validator("display_name", mode="before")
     @classmethod
@@ -61,6 +62,9 @@ class CurrentUser(AuthValue):
     email: EmailStr
     display_name: str
     verified: bool
+    github_login: str | None = None
+    github_user_id: int | None = None
+    github_avatar_url: str | None = None
 
 
 class AuthMessage(AuthValue):

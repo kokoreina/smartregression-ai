@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 
-from smartregression.api.project_dependencies import product_csrf, verified_owner
+from smartregression.api.project_dependencies import product_csrf, project_access, verified_owner
 from smartregression.application.auth import AuthFailure, User
 from smartregression.contracts.architecture_system import (
     SystemArchitectureView,
@@ -19,8 +19,10 @@ from smartregression.contracts.architecture_system import (
 )
 from smartregression.contracts.snapshots import SourceRange
 from smartregression.core.architecture_system import PROFILE
+from smartregression.core.collaboration import ProjectAccess
 
 Owner = Annotated[User, Depends(verified_owner)]
+Access = Annotated[ProjectAccess, Depends(project_access)]
 
 
 def validated_scope(commit, scope):
@@ -46,29 +48,29 @@ def architecture_system_router():
     def get(
         project_id: UUID,
         request: Request,
-        user: Owner,
+        access: Access,
         commit: str | None = Query(None, pattern=r"^[a-f0-9]{40}$"),
         scope: str = Query("", max_length=2048),
         revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
     ):
         scope = validated_scope(commit or "0" * 40, scope)
-        return owned(request, user.id, str(project_id)).view(
-            user.id, str(project_id), commit, scope, revision
+        return owned(request, access.owner_id, str(project_id)).view(
+            access.owner_id, str(project_id), commit, scope, revision
         )
 
     @router.get("/inventory", response_model=SystemInventory)
     def inventory(
         project_id: UUID,
         request: Request,
-        user: Owner,
+        access: Access,
         commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
         scope: str = Query("", max_length=2048),
         cursor: int = Query(0, ge=0),
         limit: int = Query(25, ge=1, le=100),
     ):
         scope = validated_scope(commit, scope)
-        return owned(request, user.id, str(project_id)).inventory(
-            user.id, str(project_id), commit, scope, cursor, limit
+        return owned(request, access.owner_id, str(project_id)).inventory(
+            access.owner_id, str(project_id), commit, scope, cursor, limit
         )
 
     @router.post(
@@ -88,9 +90,9 @@ def architecture_system_router():
         return job
 
     @router.get("/jobs/{identity}", response_model=SystemJob)
-    def job(project_id: UUID, identity: UUID, request: Request, user: Owner):
-        result = owned(request, user.id, str(project_id)).store.get(
-            user.id, str(project_id), str(identity)
+    def job(project_id: UUID, identity: UUID, request: Request, access: Access):
+        result = owned(request, access.owner_id, str(project_id)).store.get(
+            access.owner_id, str(project_id), str(identity)
         )
         if not result:
             raise AuthFailure("architecture_job_not_found", 404)
@@ -147,7 +149,7 @@ def architecture_system_router():
     def render(
         project_id: UUID,
         request: Request,
-        user: Owner,
+        access: Access,
         commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
         view: str = Query("overview", pattern=r"^[a-z0-9_-]{1,60}$"),
         group: str | None = Query(None, pattern=r"^[a-z0-9_-]{1,60}$"),
@@ -155,22 +157,22 @@ def architecture_system_router():
         revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
     ):
         scope = validated_scope(commit, scope)
-        return owned(request, user.id, str(project_id)).render(
-            user.id, str(project_id), commit, view, group, scope, revision
+        return owned(request, access.owner_id, str(project_id)).render(
+            access.owner_id, str(project_id), commit, view, group, scope, revision
         )
 
     @router.get("/source", response_model=SourceRange)
     def source(
         project_id: UUID,
         request: Request,
-        user: Owner,
+        access: Access,
         commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
         path: str = Query(max_length=2048),
         start: int = Query(1, ge=1),
         end: int = Query(100, ge=1),
     ):
-        return owned(request, user.id, str(project_id)).source(
-            user.id, str(project_id), commit, path, start, end
+        return owned(request, access.owner_id, str(project_id)).source(
+            access.owner_id, str(project_id), commit, path, start, end
         )
 
     return router

@@ -6,7 +6,14 @@ import signal
 from contextlib import ExitStack
 from threading import Event
 
-from smartregression.composition import account_service, product_repository_sync_service
+from smartregression.composition import (
+    account_service,
+    personal_project_service,
+    product_collaboration_service,
+    product_explorer_service,
+    product_repository_job_service,
+    product_repository_sync_service,
+)
 
 
 def main():
@@ -18,7 +25,13 @@ def main():
         signal.signal(name, lambda *_: stop.set())
     with ExitStack() as stack:
         auth, _ = account_service(stack, required=True)
-        sync = product_repository_sync_service(auth)
+        projects = personal_project_service(auth)
+        explorer = product_explorer_service(auth)
+        jobs = product_repository_job_service(auth, projects, explorer, ai=None, recover=False)
+        collaboration = product_collaboration_service(auth, projects, repository_jobs=jobs, ai=None)
+        sync = product_repository_sync_service(
+            auth, on_new_commits=collaboration.publish_commit_batch
+        )
         while not stop.is_set():
             try:
                 sync.gate.heartbeat()

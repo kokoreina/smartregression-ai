@@ -10,6 +10,9 @@ export function CommitPicker({ value, commits, onChange, label = '10 phiên bả
   return <div className="repo-version-picker"><label htmlFor={id}>{label}</label><select id={id} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
     {!value && <option value="">Chọn phiên bản…</option>}
     {value && !commits.some(item => item.sha === value) && <option value={value}>{value.slice(0, 10)} · Phiên bản đang xem</option>}
-    {commits.slice(0, 10).map(item => <option key={item.sha} value={item.sha}>{item.message || 'Không có mô tả'} · {item.date && !Number.isNaN(Date.parse(item.date)) ? new Date(item.date).toLocaleDateString('vi-VN') : 'Chưa rõ ngày'} · {item.sha.slice(0, 8)}</option>)}
+    {commits.slice(0, 10).map(item => {
+      const who = item.author_login ? `@${item.author_login}` : item.author_name || ''
+      return <option key={item.sha} value={item.sha}>{item.message || 'Không có mô tả'}{who ? ` · ${who}` : ''} · {item.date && !Number.isNaN(Date.parse(item.date)) ? new Date(item.date).toLocaleDateString('vi-VN') : 'Chưa rõ ngày'} · {item.sha.slice(0, 8)}</option>
+    })}
   </select><details><summary>Nhập mã phiên bản khác</summary><div className="repo-custom-commit"><label htmlFor={`${id}-custom`}>Mã commit đầy đủ</label><input id={`${id}-custom`} value={custom} onChange={e => setCustom(e.target.value)} maxLength={40} spellCheck={false} aria-invalid={custom.length > 0 && !/^[0-9a-f]{40}$/.test(custom)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (/^[0-9a-f]{40}$/.test(custom)) onChange(custom) } }} /><button type="button" disabled={disabled || !/^[0-9a-f]{40}$/.test(custom)} onClick={() => onChange(custom)}>Mở phiên bản</button></div></details></div>
 }

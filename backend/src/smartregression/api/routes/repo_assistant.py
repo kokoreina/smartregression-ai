@@ -131,18 +131,37 @@ def github_webhook_router():
     router = APIRouter(tags=["GitHub integration"])
 
     @router.post("/api/v1/github/webhook", response_model=WebhookReceipt)
-    async def webhook(request: Request, assistant: Service):
+    async def webhook(request: Request, assistant: Service, tasks: BackgroundTasks):
+        import json
+
         from starlette.concurrency import run_in_threadpool
 
         from smartregression.adapters.github_webhooks import receive_delivery
         from smartregression.auth_config import web_environment
 
-        return await run_in_threadpool(
+        raw = await request.body()
+        receipt = await run_in_threadpool(
             receive_delivery,
             assistant.store,
-            await request.body(),
+            raw,
             request.headers,
             web_environment().get("SMARTREGRESSION_GITHUB_WEBHOOK_SECRET", ""),
         )
+        if receipt.accepted and not receipt.duplicate:
+            event = request.headers.get("x-github-event", "")
+            if event in {"push", "pull_request"}:
+                projects = getattr(request.app.state, "project_service", None)
+                sync = getattr(projects, "repository_sync", None)
+                if sync is not None:
+                    try:
+                        repo = json.loads(raw).get("repository", {}).get("full_name", "")
+                        if repo:
+                            job, _ = sync.store.enqueue(
+                                f"https://github.com/{repo}", automatic=False
+                            )
+                            tasks.add_task(sync.process_once, str(job["id"]))
+                    except Exception:
+                        pass
+        return receipt
 
     return router
