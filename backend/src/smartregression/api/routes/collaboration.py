@@ -123,6 +123,23 @@ def collaboration_router() -> APIRouter:
         saved = collab.update_my_watch_paths(user.id, str(project_id), body.paths)
         return MemberWatchPathsUpdate(paths=saved)
 
+    @router.put(
+        "/projects/{project_id}/members/{member_id}/watch-paths",
+        response_model=MemberWatchPathsUpdate,
+        dependencies=[Depends(product_csrf)],
+    )
+    def update_member_watch_paths(
+        project_id: UUID,
+        member_id: UUID,
+        body: MemberWatchPathsUpdate,
+        user: VerifiedUser,
+        collab: Service,
+    ):
+        saved = collab.update_member_watch_paths(
+            user.id, str(project_id), str(member_id), body.paths
+        )
+        return MemberWatchPathsUpdate(paths=saved)
+
     @router.get("/invites/pending", response_model=list[PendingInviteView])
     def pending_invites(user: VerifiedUser, collab: Service):
         return collab.list_pending_invites(user.email)

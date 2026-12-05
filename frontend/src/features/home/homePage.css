@@ -621,6 +621,56 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.sr-mini-body-arch {
+  padding: 10px 12px 10px;
+  gap: 8px;
+}
+
+.sr-arch-preview-svg {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: block;
+}
+
+.sr-arch-legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--win-muted);
+}
+
+.sr-arch-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sr-arch-legend-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+  border: 1.5px solid transparent;
+}
+
+.sr-arch-legend-item i.is-backend {
+  background: #0d2326;
+  border-color: #2dd4bf;
+}
+
+.sr-arch-legend-item i.is-db {
+  background: #1a1b38;
+  border-color: #818cf8;
+}
+
+.sr-arch-legend-item i.is-gateway {
+  background: #261d0f;
+  border-color: #f59e0b;
+}
+
 /* Panel 02 / 04 / 05 cards */
 .sr-win-stack {
   display: grid;
@@ -1235,6 +1285,133 @@
   .sr-home-main {
     padding: 20px 14px 40px;
   }
+}
+
+/* Panel 05: Mini History Timeline */
+.sr-hist-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.sr-hist-date {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--win-muted);
+  padding: 0 2px;
+}
+
+.sr-hist-card {
+  background: var(--win-card);
+  border: 1px solid var(--win-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.sr-hist-row {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--win-border);
+}
+
+.sr-hist-row:last-child {
+  border-bottom: 0;
+}
+
+.sr-hist-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sr-hist-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--win-border);
+  background: rgb(148 163 184 / 10%);
+  color: var(--win-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.sr-hist-ico.is-impact {
+  background: rgb(16 185 129 / 12%);
+  border-color: rgb(52 211 153 / 30%);
+  color: #34d399;
+}
+
+.sr-hist-text {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.sr-hist-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sr-hist-title-line strong {
+  font-size: 12.5px;
+  color: var(--win-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-hist-proj {
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--win-border);
+  background: rgb(148 163 184 / 10%);
+  color: var(--win-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sr-hist-text > span {
+  font-size: 11px;
+  color: var(--win-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-hist-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sr-hist-sha {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--win-border);
+  background: rgb(2 6 23 / 40%);
+  color: var(--win-text);
+  white-space: nowrap;
+}
+
+.sr-hist-time {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--win-muted);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

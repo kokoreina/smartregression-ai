@@ -8,7 +8,9 @@
 .system-version-card p {margin:0;overflow-wrap:anywhere}
 .system-version-sha {font-size:.76rem;opacity:.75}
 .system-introduction {padding:20px;border:1px solid var(--sys-border);border-radius:12px;background:var(--sys-panel);line-height:1.7}
-.system-diagram,.system-ai,.system-coverage,.system-progress {border:1px solid var(--sys-border);border-radius:14px;margin:24px 0;overflow:hidden;min-width:0}
+.system-diagram {border:1px solid var(--sys-border);border-radius:12px;margin:12px 0 20px;overflow:visible;min-width:0}
+.system-ai,.system-coverage,.system-progress {border:1px solid var(--sys-border);border-radius:14px;margin:16px 0;overflow:hidden;min-width:0}
+.system-layout {border-radius:0 0 11px 11px;overflow:hidden}
 .system-toolbar {display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding:16px;background:var(--sys-panel)}
 .system-toolbar label {display:grid;gap:6px;min-width:160px;flex:1;font-size:.875rem;font-weight:600}.system-toolbar select {width:100%;max-width:100%;min-height:44px;background:var(--sys-panel);color:var(--sys-ink);border:1px solid var(--sys-border);border-radius:8px;padding:8px}
 .system-architecture button {min-height:44px;white-space:normal;overflow-wrap:anywhere;background:var(--sys-panel);color:var(--sys-ink);border:1px solid var(--sys-border)}.system-architecture button.primary-button {background:#2563eb;color:#fff}.system-architecture button:focus-visible,.system-architecture select:focus-visible {outline:3px solid #2563eb;outline-offset:3px}
@@ -106,4 +108,556 @@
   .system-print {display:block;margin:0;break-inside:avoid}
   .system-print-image {display:block;width:100%;height:auto;max-height:140mm;object-fit:contain}
   .system-print figcaption {margin-top:4mm;color:#0f172a;font-size:9pt;line-height:1.35;overflow-wrap:anywhere}
+}
+
+/* =========================================================================
+   COMPACT ARCHITECTURE TOOLBAR & ANIMATED DROPDOWNS (52px)
+   ========================================================================= */
+
+.sr-arch-toolbar {
+  --arch-page: var(--canvas, #f8fafc);
+  --arch-surface: var(--surface, #ffffff);
+  --arch-popover: var(--surface-overlay, #ffffff);
+  --arch-border: var(--border, rgb(15 23 42 / 10%));
+  --arch-border-strong: var(--border-strong, rgb(15 23 42 / 18%));
+  --arch-ink: var(--foreground, #0f172a);
+  --arch-muted: var(--muted, #64748b);
+  --arch-emerald: #10b981;
+  --arch-emerald-text: #059669;
+  --arch-amber: #d97706;
+  position: relative;
+  z-index: 30;
+  min-height: 50px;
+  padding: 8px 14px;
+  background: var(--arch-surface);
+  border-bottom: 1px solid var(--arch-border);
+  border-radius: 11px 11px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+[data-theme='dark'] .sr-arch-toolbar {
+  --arch-page: #090b10;
+  --arch-surface: #0f131a;
+  --arch-popover: #141923;
+  --arch-border: rgb(255 255 255 / 8%);
+  --arch-border-strong: rgb(255 255 255 / 15%);
+  --arch-ink: #f4f4f5;
+  --arch-muted: #94a3b8;
+  --arch-emerald-text: #6ee7b7;
+  --arch-amber: #fbbf24;
+}
+
+.sr-arch-tb-left,
+.sr-arch-tb-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sr-arch-tb-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--arch-border);
+  margin-right: 2px;
+}
+
+.sr-arch-dd-wrap {
+  position: relative;
+}
+
+/* Override .system-architecture button 44px floor for crisp 32px toolbar pills */
+.system-architecture .sr-arch-toolbar button.sr-arch-trigger,
+.system-architecture .sr-arch-toolbar button.sr-arch-pill-btn,
+.system-architecture .sr-arch-toolbar button.sr-arch-reset-btn,
+.system-architecture .sr-arch-toolbar button.sr-arch-update-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--arch-border);
+  background: var(--arch-page);
+  color: var(--arch-ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  margin: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-trigger:hover,
+.system-architecture .sr-arch-toolbar button.sr-arch-pill-btn:hover,
+.system-architecture .sr-arch-toolbar button.sr-arch-trigger.is-open,
+.system-architecture .sr-arch-toolbar button.sr-arch-pill-btn.is-open {
+  background: var(--arch-popover);
+  border-color: var(--arch-border-strong);
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-trigger.is-filtered {
+  background: rgb(16 185 129 / 10%);
+  border-color: rgb(16 185 129 / 36%);
+}
+
+.sr-arch-trig-ico {
+  color: var(--arch-muted);
+  flex-shrink: 0;
+}
+
+.sr-arch-trig-lbl {
+  color: var(--arch-muted);
+  font-weight: 450;
+}
+
+.sr-arch-trig-val {
+  color: var(--arch-ink);
+  font-weight: 550;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-arch-trig-val.is-wide {
+  max-width: 172px;
+}
+
+.sr-arch-trigger.is-filtered .sr-arch-trig-val {
+  color: var(--arch-emerald-text);
+}
+
+.sr-arch-active-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--arch-emerald);
+  flex-shrink: 0;
+}
+
+.sr-arch-chevron {
+  color: var(--arch-muted);
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sr-arch-trigger.is-open .sr-arch-chevron {
+  transform: rotate(180deg);
+}
+
+/* Smooth Reset Button Reveal */
+.sr-arch-reset-wrap {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sr-arch-reset-wrap.is-visible {
+  max-width: 110px;
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-reset-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--arch-muted);
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-reset-btn:hover {
+  background: rgb(255 255 255 / 6%);
+  color: var(--arch-ink);
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-update-btn {
+  background: var(--arch-emerald);
+  border-color: var(--arch-emerald);
+  color: #04140e;
+  font-weight: 650;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-help-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid var(--arch-border);
+  background: var(--arch-page);
+  color: var(--arch-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-help-btn:hover,
+.system-architecture .sr-arch-toolbar button.sr-arch-help-btn.is-open {
+  background: var(--arch-popover);
+  border-color: var(--arch-border-strong);
+  color: var(--arch-ink);
+}
+
+.sr-arch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sr-arch-dot.is-emerald { background: var(--arch-emerald); }
+.sr-arch-dot.is-amber { background: #f59e0b; }
+
+.sr-arch-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+/* Custom Animated Popovers */
+.sr-arch-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  width: 316px;
+  border-radius: 10px;
+  background: var(--arch-popover);
+  border: 1px solid var(--arch-border-strong);
+  box-shadow: 0 20px 44px rgb(2 6 23 / 46%);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.sr-arch-popover.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.sr-arch-popover.is-wide {
+  width: 356px;
+}
+
+.sr-arch-popover.is-right {
+  left: auto;
+  right: 0;
+  width: 320px;
+}
+
+.sr-arch-popover.is-info {
+  padding: 13px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.sr-arch-pop-head {
+  padding: 8px 12px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--arch-muted);
+}
+
+.sr-arch-pop-search {
+  position: relative;
+  padding: 8px;
+  border-bottom: 1px solid var(--arch-border);
+  display: flex;
+  align-items: center;
+}
+
+.sr-arch-pop-search-ico {
+  position: absolute;
+  left: 17px;
+  color: var(--arch-muted);
+  pointer-events: none;
+}
+
+.system-architecture .sr-arch-pop-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 30px;
+  border-radius: 6px;
+  border: 1px solid var(--arch-border);
+  background: var(--arch-page);
+  color: var(--arch-ink);
+  font-size: 12px;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.system-architecture .sr-arch-pop-search input:focus {
+  outline: none;
+  border-color: var(--arch-border-strong);
+  box-shadow: none;
+}
+
+.sr-arch-pop-list {
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+}
+
+.sr-arch-pop-list.is-scroll {
+  max-height: 268px;
+  overflow-y: auto;
+}
+
+.sr-arch-pop-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--arch-muted);
+}
+
+/* Spotlight Dropdown Options */
+.system-architecture .sr-arch-toolbar button.sr-arch-opt {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 8px 10px;
+  margin: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--arch-ink);
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-opt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 6%), transparent 70%);
+  transition: opacity 160ms ease;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-opt:hover {
+  background: rgb(255 255 255 / 4%);
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-opt:hover::before {
+  opacity: 1;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-opt.is-active {
+  background: rgb(16 185 129 / 11%);
+  color: var(--arch-emerald-text);
+}
+
+.sr-arch-opt-text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+
+.sr-arch-opt-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.sr-arch-opt-title-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-arch-opt-badge {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(148 163 184 / 14%);
+  border: 1px solid var(--arch-border);
+  color: var(--arch-muted);
+  flex-shrink: 0;
+}
+
+.sr-arch-opt-text small {
+  font-size: 11px;
+  color: var(--arch-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr-arch-opt-check {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--arch-emerald);
+}
+
+.sr-arch-check {
+  animation: srArchCheckPop 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes srArchCheckPop {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Info Popovers (Relations, Version, Help) */
+.sr-arch-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.sr-arch-info-head strong {
+  color: var(--arch-ink);
+}
+
+.sr-arch-info-head strong.is-amber { color: var(--arch-amber); }
+.sr-arch-info-head strong.is-emerald { color: var(--arch-emerald-text); }
+
+.sr-arch-info-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 5px;
+}
+
+.sr-arch-info-badge.is-amber {
+  background: rgb(245 158 11 / 12%);
+  border: 1px solid rgb(245 158 11 / 28%);
+  color: var(--arch-amber);
+}
+
+.sr-arch-info-badge.is-emerald {
+  background: rgb(16 185 129 / 12%);
+  border: 1px solid rgb(16 185 129 / 28%);
+  color: var(--arch-emerald-text);
+}
+
+.sr-arch-info-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--arch-muted);
+}
+
+.sr-arch-info-desc strong {
+  color: var(--arch-ink);
+}
+
+.sr-arch-ver-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.sr-arch-ver-lbl {
+  color: var(--arch-muted);
+}
+
+.sr-arch-ver-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--arch-ink);
+}
+
+.sr-arch-ver-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--arch-ink);
+}
+
+.sr-arch-ver-note {
+  font-size: 11.5px;
+  color: var(--arch-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sr-arch-ver-sep {
+  height: 1px;
+  background: var(--arch-border);
+}
+
+.sr-arch-origin-pill {
+  font-size: 11px;
+  font-weight: 550;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(16 185 129 / 12%);
+  border: 1px solid rgb(16 185 129 / 28%);
+  color: var(--arch-emerald-text);
+}
+
+.sr-arch-origin-pill.is-ai {
+  background: rgb(59 130 246 / 14%);
+  border-color: rgb(96 165 250 / 35%);
+  color: #60a5fa;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-copy-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1px solid var(--arch-border);
+  background: var(--arch-page);
+  color: var(--arch-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.system-architecture .sr-arch-toolbar button.sr-arch-copy-sha.is-copied {
+  border-color: rgb(16 185 129 / 45%);
+  color: var(--arch-emerald-text);
+}
+
+@media (max-width: 768px) {
+  .sr-arch-tb-sep { display: none; }
+  .sr-arch-popover,
+  .sr-arch-popover.is-wide,
+  .sr-arch-popover.is-right {
+    width: min(320px, calc(100vw - 32px));
+  }
 }

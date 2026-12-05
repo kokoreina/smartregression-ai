@@ -1375,6 +1375,23 @@ export interface paths {
         patch: operations["update_member_github_api_v1_projects__project_id__members__member_id__patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/members/{member_id}/watch-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Member Watch Paths */
+        put: operations["update_member_watch_paths_api_v1_projects__project_id__members__member_id__watch_paths_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/notes": {
         parameters: {
             query?: never;
@@ -11244,6 +11261,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMemberList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_member_watch_paths_api_v1_projects__project_id__members__member_id__watch_paths_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                member_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberWatchPathsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberWatchPathsUpdate"];
                 };
             };
             /** @description Validation Error */
