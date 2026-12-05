@@ -19192,6 +19192,69 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/members/{member_id}/watch-paths": {
+      "put": {
+        "operationId": "update_member_watch_paths_api_v1_projects__project_id__members__member_id__watch_paths_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Member Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberWatchPathsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberWatchPathsUpdate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Member Watch Paths",
+        "tags": [
+          "collaboration"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/notes": {
       "get": {
         "operationId": "listing_api_v1_projects__project_id__notes_get",

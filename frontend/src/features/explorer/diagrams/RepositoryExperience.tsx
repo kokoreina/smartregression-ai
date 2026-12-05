@@ -9,6 +9,7 @@ import { productRequest } from '../../auth/authClient'
 import { FormNotice } from '../../auth/AuthViews'
 import { LegacyDiagramWorkspace } from './DiagramWorkspace'
 import { CommitPicker } from './CommitPicker'
+import { ChangeCompareBar } from './ChangeCompareBar'
 import { DiagramCanvas, type DiagramFlow } from './DiagramCanvas'
 import { readDiagram } from './types'
 import { exportDiagram, diagramSvg } from './exportDiagram'
@@ -305,7 +306,27 @@ function CompactEvidenceTable({ project, commit, facts }: { project: string; com
   )
 }
 
-function ChangePanel({ project, commit, commits, activePr = null, archived, role }: { project: string; commit: string; commits: Overview['commits']; activePr?: PullRequest | null; archived: boolean; role: 'owner' | 'member' }) {
+function ChangePanel({
+  project,
+  commit,
+  commits,
+  pullRequests = [],
+  activePr = null,
+  archived,
+  role,
+  onSelectCommit,
+  onSelectPair,
+}: {
+  project: string
+  commit: string
+  commits: Overview['commits']
+  pullRequests?: PullRequest[]
+  activePr?: PullRequest | null
+  archived: boolean
+  role: 'owner' | 'member'
+  onSelectCommit: (sha: string) => void
+  onSelectPair: (nextBase: string, nextTarget: string) => void
+}) {
   const [params, setParams] = useSearchParams()
   const [base, setBase] = useState(params.get('base') ?? ''), [advanced, setAdvanced] = useState(params.has('base'))
   const effectiveBase = advanced ? base : (activePr?.base_sha ?? '')
@@ -897,22 +918,41 @@ function ChangePanel({ project, commit, commits, activePr = null, archived, role
     )
   }
 
-  return <div className="repo-changes"><div className="repo-section-intro"><div><p className="repo-eyebrow">KIỂM TRA THAY ĐỔI</p><h2>Thay đổi & ảnh hưởng</h2><p>Chọn một commit hoặc Pull Request đang mở (chưa merge) để biết file nào đã đổi, nội dung thay đổi bên trong và những phần nào nên kiểm tra hoặc chạy test lại trước.</p></div></div><section className="repo-comparison">{!advanced && activePr ? (
-    <div className="repo-pr-banner" role="region" aria-label={`Thông tin Pull Request #${activePr.number}`}>
-      <div className="repo-pr-banner-head">
-        <span className="repo-pr-badge">⎇ PR #{activePr.number} · {activePr.draft ? 'Bản nháp · Chưa merge' : 'Đang mở · Chưa merge'}</span>
-        {activePr.html_url?.startsWith('https://github.com/') && (
-          <a className="repo-pr-ext-link" href={activePr.html_url} target="_blank" rel="noopener noreferrer">Mở PR trên GitHub ↗</a>
-        )}
-      </div>
-      <strong className="repo-pr-banner-title">{activePr.title}</strong>
-      <p className="repo-pr-banner-meta">
-        So sánh toàn bộ thay đổi của nhánh <code>{activePr.head_ref}</code> vào <code>{activePr.base_ref}</code> (<code>{activePr.base_sha.slice(0, 8)}</code> → <code>{activePr.head_sha.slice(0, 8)}</code>) trước khi merge{activePr.author_login ? ` · bởi @${activePr.author_login}` : ''}.
-      </p>
-    </div>
-  ) : (
-    <p>So sánh với phiên bản ngay trước commit này (mặc định tự động lấy commit cha gần nhất).</p>
-  )}<details open={advanced} onToggle={e => { if (e.currentTarget.open !== advanced) { const open = e.currentTarget.open; inputRevision.current += 1; acceptedJob.current = ''; setAdvanced(open); setJob(null); setResult(null); setSelected(''); setInspectedImpact(null); if (!open) setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); next.delete('base'); return next }, { replace: true }) } }}><summary>Chọn mốc so sánh khác</summary><CommitPicker label="Phiên bản trước" value={base} commits={commits} disabled={busy} onChange={value => { inputRevision.current += 1; acceptedJob.current = ''; setBase(value); setResult(null); setJob(null); setSelected(''); setInspectedImpact(null); setParams(previous => { const next = new URLSearchParams(previous); next.delete('job'); return next }, { replace: true }) }} /></details><button type="button" className="primary-button" disabled={!commit || busy || archived || (advanced && (!base || base === commit))} onClick={() => void submit()}>{busy ? 'Đang tiếp nhận…' : activePr && !advanced ? `Kiểm tra ảnh hưởng PR #${activePr.number}` : 'Xem thay đổi và ảnh hưởng'}</button></section>
+  function handleSelectBase(nextBase: string) {
+    inputRevision.current += 1
+    acceptedJob.current = ''
+    setAdvanced(Boolean(nextBase))
+    setBase(nextBase)
+    setJob(null)
+    setResult(null)
+    setError('')
+    setSelected('')
+    setInspectedImpact(null)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('job')
+      if (nextBase) next.set('base', nextBase)
+      else next.delete('base')
+      return next
+    }, { replace: true })
+  }
+
+  return <div className="repo-changes">
+    <ChangeCompareBar
+      commit={commit}
+      commits={commits}
+      pullRequests={pullRequests}
+      activePr={activePr}
+      base={base}
+      advanced={advanced}
+      busy={busy}
+      running={Boolean(job && !terminal(job))}
+      archived={archived}
+      onSelectBase={handleSelectBase}
+      onSelectTarget={onSelectCommit}
+      onSwapPair={onSelectPair}
+      onAnalyze={() => void submit()}
+    />
     {error && <FormNotice error>{error}</FormNotice>}{job && <JobProgress key={job.id} project={project} value={job} onFinish={value => void complete(value)} />}
     {result && <><div className="repo-pair-bar"><p className="repo-pair">{result.base ? result.base.slice(0, 10) : 'Trước commit đầu tiên'} → {result.target.slice(0, 10)}{result.merge_commit && result.first_parent ? ' · So với phiên bản cha chính của commit gộp nhánh' : ''}{result.source_roots?.length ? ` · Gốc mã nguồn: ${result.source_roots.join(', ')}` : ''}</p>{loadedFromCache && <span className="repo-cache-pill">⚡ Đã tải từ dữ liệu đã lưu</span>}</div><div className="repo-impact-stats"><div><strong>{result.changes.length}</strong><span>file thay đổi</span></div><div><strong>{result.impact.direct.length}</strong><span>có thể ảnh hưởng trực tiếp</span></div><div><strong>{result.impact.indirect.length}</strong><span>có thể ảnh hưởng qua nhiều bước</span></div></div>
       {(myWatchPaths.length > 0 || affectedMembers.length > 0) && (
@@ -1338,6 +1378,18 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
   function selectCommit(nextSha: string) {
     setParams(previous => { const next = new URLSearchParams(previous); next.set('commit', nextSha); next.delete('job'); next.delete('base'); next.delete('path'); next.delete('scope'); return next })
   }
+  function selectPair(nextBase: string, nextTarget: string) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('commit', nextTarget)
+      if (nextBase) next.set('base', nextBase)
+      else next.delete('base')
+      next.delete('job')
+      next.delete('path')
+      next.delete('scope')
+      return next
+    })
+  }
   function changeMode(nextMode: string) {
     if (commit) remembered.current[mode] = commit
     setParams(previous => { const next = new URLSearchParams(previous); next.set('mode', nextMode); next.delete('scope'); next.delete('path'); next.delete('job'); next.delete('base'); next.delete('legacy'); if (nextMode === 'architecture') next.delete('commit'); else { const value = remembered.current[nextMode] || overview?.commits[0]?.sha; if (value) next.set('commit', value) }; return next })
@@ -1347,7 +1399,20 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
     {!embedded && <nav className="repo-mode-tabs" aria-label="Khám phá dự án">{sections.map(item => <button type="button" key={item.id} aria-current={mode === item.id ? 'page' : undefined} onClick={() => changeMode(item.id)}><strong>{item.title}</strong><span>{item.help}</span></button>)}</nav>}
     {!embedded && <RepositorySyncBanner />}
     {mode === 'architecture' ? <><SystemArchitecture key={`${projectId}:${params.get("artifact_commit") ?? "current"}`} project={projectId} archived={archived} legacy={<ArchitecturePanel key={projectId} project={projectId} archived={archived} />} />{commit && <details><summary>Liên kết sơ đồ cũ</summary><p>Kiến trúc hiện tại dùng nhánh mặc định, độc lập với mã commit trong liên kết cũ.</p><button type="button" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); next.set('legacy', 'module'); return next })}>Mở sơ đồ module đã ghim</button></details>}</>
-      : <><div className="repo-version-row"><strong>{overview?.full_name ?? 'Dự án đã chọn'}</strong><CommitPicker key={commit} label={overview ? '10 phiên bản gần nhất' : 'Phiên bản đang xem (danh sách mới chưa sẵn sàng)'} value={commit} commits={overview?.commits ?? []} pullRequests={openPullRequests} onChange={selectCommit} /></div>{openPullRequests.length > 0 && (
+      : mode === 'dependencies' ? (
+        <ChangePanel
+          key={`${projectId}:${commit}:${params.get('base') ?? (activePr?.base_sha ?? 'parent')}`}
+          project={projectId}
+          commit={/^[0-9a-f]{40}$/.test(commit) ? commit : ''}
+          commits={overview?.commits ?? []}
+          pullRequests={openPullRequests}
+          activePr={activePr}
+          archived={archived}
+          role={role}
+          onSelectCommit={selectCommit}
+          onSelectPair={selectPair}
+        />
+      ) : <><div className="repo-version-row"><strong>{overview?.full_name ?? 'Dự án đã chọn'}</strong><CommitPicker key={commit} label={overview ? '10 phiên bản gần nhất' : 'Phiên bản đang xem (danh sách mới chưa sẵn sàng)'} value={commit} commits={overview?.commits ?? []} pullRequests={openPullRequests} onChange={selectCommit} /></div>{openPullRequests.length > 0 && (
         <div className="repo-open-prs" role="region" aria-label="Pull Requests đang mở chưa merge">
           <span className="repo-open-prs-label">⎇ Pull Request đang mở (chưa merge):</span>
           <div className="repo-open-prs-list">
@@ -1366,6 +1431,6 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
             ))}
           </div>
         </div>
-      )}{/^[0-9a-f]{40}$/.test(commit) ? mode === 'structure' ? <DirectoryBrowser key={`${projectId}:${commit}:structure`} project={projectId} commit={commit} /> : <ChangePanel key={`${projectId}:${commit}:${params.get('base') ?? (activePr?.base_sha ?? 'parent')}`} project={projectId} commit={commit} commits={overview?.commits ?? []} activePr={activePr} archived={archived} role={role} /> : <p>Chọn một phiên bản để bắt đầu.</p>}</>}
+      )}{/^[0-9a-f]{40}$/.test(commit) ? <DirectoryBrowser key={`${projectId}:${commit}:structure`} project={projectId} commit={commit} /> : <p>Chọn một phiên bản để bắt đầu.</p>}</>}
   </section>
 }

@@ -428,7 +428,7 @@ def test_full_collaboration_invite_rbac_notifications_and_autosaved_ai_flow():
     replay = client.post("/api/v1/invites/accept", json={"token": created_invite["invite_token"]})
     assert replay.status_code == 410
 
-    # 6. RBAC: Member can read members & set watch paths, but CANNOT invite or override others
+    # 6. RBAC: Member can read members, but CANNOT invite, override GitHub, or edit watch paths
     assert client.get(f"/api/v1/projects/{project_id}/members").status_code == 200
     assert client.post(f"/api/v1/projects/{project_id}/invites", json={}).status_code == 403
     assert (
@@ -438,12 +438,22 @@ def test_full_collaboration_invite_rbac_notifications_and_autosaved_ai_flow():
         ).status_code
         == 403
     )
+    assert (
+        client.put(
+            f"/api/v1/projects/{project_id}/members/me/watch-paths",
+            json={"paths": ["backend/src"]},
+        ).status_code
+        == 403
+    )
 
+    # Owner assigns watch paths to member
+    actor["user"] = owner
     wp = client.put(
-        f"/api/v1/projects/{project_id}/members/me/watch-paths",
+        f"/api/v1/projects/{project_id}/members/{member.id}/watch-paths",
         json={"paths": ["backend/src"]},
     )
     assert wp.status_code == 200 and wp.json()["paths"] == ["backend/src"]
+    actor["user"] = member
 
     # 7. Publish commit batch (with static summary touching backend/src/auth.py)
     store.save_commit_notification(
@@ -661,3 +671,51 @@ def test_auth_profile_github_link_update_and_clear():
 
     with pytest.raises(AuthFailure, match="invalid_github_username"):
         svc.profile("session-token", "New Name", github_profile="https://evil.com/KaiTrann")
+
+
+def test_owner_can_assign_member_watch_paths_and_member_cannot_assign_others():
+    client, _store, _service, actor, owner, member, _outsider, project_id, _ai_calls = _setup()
+
+    # Owner invites and member joins
+    created = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": member.email},
+    )
+    assert created.status_code == 201
+    token = created.json()["invite_token"]
+    actor["user"] = member
+    assert client.post("/api/v1/invites/accept", json={"token": token}).status_code == 200
+
+    # Owner assigns watch paths to member
+    actor["user"] = owner
+    res = client.put(
+        f"/api/v1/projects/{project_id}/members/{member.id}/watch-paths",
+        json={"paths": ["backend/src/smartregression/api"]},
+    )
+    assert res.status_code == 200
+    assert res.json()["paths"] == ["backend/src/smartregression/api"]
+
+    members_res = client.get(f"/api/v1/projects/{project_id}/members")
+    assert members_res.status_code == 200
+    member_entry = next(m for m in members_res.json()["items"] if m["user_id"] == member.id)
+    assert member_entry["watch_paths"] == ["backend/src/smartregression/api"]
+
+    # Member cannot edit watch paths (neither owner's nor their own)
+    actor["user"] = member
+    forbidden_owner = client.put(
+        f"/api/v1/projects/{project_id}/members/{owner.id}/watch-paths",
+        json={"paths": ["frontend/src"]},
+    )
+    assert forbidden_owner.status_code == 403
+
+    forbidden_self = client.put(
+        f"/api/v1/projects/{project_id}/members/{member.id}/watch-paths",
+        json={"paths": ["frontend/src"]},
+    )
+    assert forbidden_self.status_code == 403
+
+    forbidden_me = client.put(
+        f"/api/v1/projects/{project_id}/members/me/watch-paths",
+        json={"paths": ["frontend/src"]},
+    )
+    assert forbidden_me.status_code == 403

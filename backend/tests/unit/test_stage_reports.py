@@ -470,6 +470,7 @@ def test_public_stage_models_export_with_explicit_repository_routes() -> None:
         "/api/v1/projects/{project_id}/members",
         "/api/v1/projects/{project_id}/members/{member_id}",
         "/api/v1/projects/{project_id}/members/me/watch-paths",
+        "/api/v1/projects/{project_id}/members/{member_id}/watch-paths",
         "/api/v1/projects/{project_id}/members/watch-options",
         "/api/v1/projects/{project_id}/commits/{commit}/impact-status",
         "/api/v1/projects/{project_id}/commits/{commit}/impact-ack",

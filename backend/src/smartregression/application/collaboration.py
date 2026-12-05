@@ -244,13 +244,19 @@ class CollaborationService:
     # --- Phase 3A: Personal Watch Paths ---
 
     def update_my_watch_paths(self, actor_id: str, project_id: str, paths: list[str]) -> list[str]:
-        access = self.resolve_access(actor_id, project_id)
+        return self.update_member_watch_paths(actor_id, project_id, actor_id, paths)
+
+    def update_member_watch_paths(
+        self, actor_id: str, project_id: str, member_id: str, paths: list[str]
+    ) -> list[str]:
+        access = self._require_owner(actor_id, project_id)
         try:
             validated = validate_watch_paths(paths)
         except ValueError as error:
             raise AuthFailure(str(error), 422) from None
+        target_role = "owner" if member_id == access.owner_id else "member"
         return self.store.update_watch_paths(
-            access.owner_id, access.project_id, actor_id, access.role, validated
+            access.owner_id, access.project_id, member_id, target_role, validated
         )
 
     def list_watch_scope_options(

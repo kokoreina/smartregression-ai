@@ -43,14 +43,12 @@ const STEPS = [
   {
     index: 4,
     num: '05',
-    title: 'Kiểm thử',
-    sub: 'chọn đúng regression test cần chạy',
-    caption: '05 · Kiểm thử hồi quy ưu tiên',
-    dropdownDesc: 'Chọn lọc tập file test liên quan trực tiếp để chạy lại nhanh hơn',
+    title: 'Lịch sử',
+    sub: 'truy vết mọi lần phân tích theo từng commit',
+    caption: '05 · Lịch sử phân tích theo commit',
+    dropdownDesc: 'Gom nhóm theo ngày, xem lại từng phiên bản đã phân tích và mở lại báo cáo tức thì',
   },
 ] as const
-
-const SAMPLE_PYTEST_CMD = 'pytest backend/tests/unit/test_architecture_system.py backend/tests/unit/test_architecture_v2.py'
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -64,11 +62,10 @@ export function HomePage() {
   const projectsHref = signedIn ? '/app/projects' : '/login'
   const membersHref = signedIn ? '/app/members' : '/login'
 
-  const [activeIndex, setActiveIndex] = useState(2)
+  const [activeIndex, setActiveIndex] = useState(0)
   const [autoPlay, setAutoPlay] = useState(() => !prefersReducedMotion())
   const [cycle, setCycle] = useState(0)
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [copiedCmd, setCopiedCmd] = useState(false)
 
   const dropdownRef = useRef<HTMLDivElement | null>(null)
   const showcaseRef = useRef<HTMLElement | null>(null)
@@ -109,15 +106,7 @@ export function HomePage() {
     }
   }
 
-  function copySampleCommand() {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(SAMPLE_PYTEST_CMD).catch(() => {})
-    }
-    setCopiedCmd(true)
-    window.setTimeout(() => setCopiedCmd(false), 1800)
-  }
-
-  const currentStep = STEPS[activeIndex] ?? STEPS[2]
+  const currentStep = STEPS[activeIndex] ?? STEPS[0]
 
   return (
     <div className="sr-home">
@@ -205,9 +194,6 @@ export function HomePage() {
             </span>
             <h1>Hiểu rõ tác động từng commit trước khi regression xảy ra</h1>
           </div>
-          <p className="sr-home-hero-note">
-            Bấm vào từng cột <strong>01 → 05</strong> (minh họa luồng hoạt động) để xem cách SmartRegression truy vết bằng chứng code, báo đúng người phụ trách và chọn bộ test ưu tiên.
-          </p>
         </section>
 
         <section ref={showcaseRef} aria-label="Trình diễn 5 bước hoạt động của SmartRegression AI">
@@ -239,45 +225,146 @@ export function HomePage() {
                       <span className="sr-win-pill is-emerald">Cây dịch vụ · AST</span>
                       <strong>Kiến trúc tổng thể dự án</strong>
                     </div>
-                    <code>kokoreina/smartregression-ai</code>
+                    <code>spring-petclinic/spring-petclinic-microservices</code>
                   </div>
-                  <div className="sr-mini-body">
+                  <div className="sr-mini-body sr-mini-body-arch">
                     <div className="sr-anim-scan" aria-hidden="true" />
-                    <svg viewBox="0 0 540 264" width="100%" height="100%" aria-label="Minh họa sơ đồ tầng kiến trúc SmartRegression">
-                      {/* Animated emerald connectors */}
-                      <path d="M134 62 L210 62" stroke="#34d399" strokeWidth="2" fill="none" className="sr-anim-dash" />
-                      <path d="M330 62 L404 62" stroke="#34d399" strokeWidth="2" fill="none" className="sr-anim-dash" />
-                      <path d="M270 94 L270 154" stroke="#10b981" strokeWidth="2" fill="none" className="sr-anim-dash" />
-                      <path d="M134 186 L210 186" stroke="#64748b" strokeWidth="1.6" fill="none" className="sr-anim-dash" />
-                      <path d="M330 186 L404 186" stroke="#fbbf24" strokeWidth="1.8" fill="none" className="sr-anim-dash" />
+                    <svg
+                      viewBox="0 0 640 314"
+                      width="100%"
+                      height="100%"
+                      className="sr-arch-preview-svg"
+                      aria-label="Sơ đồ kiến trúc microservice của spring-petclinic/spring-petclinic-microservices"
+                    >
+                      <defs>
+                        <pattern id="srHomeArchDots" width="16" height="16" patternUnits="userSpaceOnUse">
+                          <circle cx="2" cy="2" r="0.9" fill="#334155" opacity="0.45" />
+                        </pattern>
+                        <marker id="srArrowAmber" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+                          <path d="M1 1.5 L6.5 4 L1 6.5" fill="none" stroke="#f59e0b" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        </marker>
+                        <marker id="srArrowTeal" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+                          <path d="M1 1.5 L6.5 4 L1 6.5" fill="none" stroke="#34d399" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        </marker>
+                        <marker id="srArrowIndigo" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+                          <path d="M1 1.5 L6.5 4 L1 6.5" fill="none" stroke="#818cf8" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        </marker>
+                      </defs>
 
-                      <rect x="16" y="30" width="118" height="64" rx="10" fill="#12212c" stroke="#294558" />
-                      <text x="28" y="56" fill="#f8fafc" fontSize="12" fontWeight="700">Frontend UI</text>
-                      <text x="28" y="75" fill="#94a3b8" fontSize="10" fontFamily="monospace">React · Vite</text>
+                      {/* Archify subtle dot-grid backdrop */}
+                      <rect x="0" y="0" width="640" height="314" rx="8" fill="url(#srHomeArchDots)" />
 
-                      <rect x="210" y="30" width="120" height="64" rx="10" fill="#0d2621" stroke="#34d399" strokeWidth="1.6" />
-                      <text x="223" y="56" fill="#f8fafc" fontSize="12" fontWeight="700">API · FastAPI</text>
-                      <text x="223" y="75" fill="#6ee7b7" fontSize="10" fontFamily="monospace">api/routes/*</text>
+                      {/* 1. HTTP Proxy routes: api-gateway -> 4 domain services */}
+                      <path d="M240 48 L240 65 L86 65 L86 80" stroke="#f59e0b" strokeWidth="1.5" fill="none" className="sr-anim-dash" markerEnd="url(#srArrowAmber)" />
+                      <path d="M240 48 L240 80" stroke="#f59e0b" strokeWidth="1.5" fill="none" className="sr-anim-dash" markerEnd="url(#srArrowAmber)" />
+                      <path d="M240 65 L392 65 L392 80" stroke="#f59e0b" strokeWidth="1.5" fill="none" className="sr-anim-dash" markerEnd="url(#srArrowAmber)" />
+                      <path d="M392 65 L550 65 L550 80" stroke="#f59e0b" strokeWidth="1.5" fill="none" className="sr-anim-dash" markerEnd="url(#srArrowAmber)" />
 
-                      <rect x="404" y="30" width="118" height="64" rx="10" fill="#12212c" stroke="#294558" />
-                      <text x="416" y="56" fill="#f8fafc" fontSize="12" fontWeight="700">AST Core</text>
-                      <text x="416" y="75" fill="#94a3b8" fontSize="10" fontFamily="monospace">core/explorer</text>
+                      {/* 2. Service discovery (HTTP/REST) -> discovery-server */}
+                      <path d="M116 118 L116 136 L320 136 L320 150" stroke="#34d399" strokeWidth="1.35" fill="none" opacity="0.88" className="sr-anim-dash" markerEnd="url(#srArrowTeal)" />
+                      <path d="M240 118 L240 136" stroke="#34d399" strokeWidth="1.35" fill="none" opacity="0.88" />
+                      <path d="M392 118 L392 136" stroke="#34d399" strokeWidth="1.35" fill="none" opacity="0.88" />
+                      <path d="M520 118 L520 136 L320 136" stroke="#34d399" strokeWidth="1.35" fill="none" opacity="0.88" />
+                      <path d="M446 48 L468 48 L468 136" stroke="#64748b" strokeWidth="1.2" fill="none" opacity="0.85" />
 
-                      <rect x="16" y="154" width="118" height="64" rx="10" fill="#12212c" stroke="#294558" />
-                      <text x="28" y="180" fill="#f8fafc" fontSize="12" fontWeight="700">GitHub Repo</text>
-                      <text x="28" y="199" fill="#94a3b8" fontSize="10" fontFamily="monospace">Commits · Tree</text>
+                      {/* 3. Centralized config (HTTP/REST) -> config-server */}
+                      <path d="M320 188 L320 208" stroke="#34d399" strokeWidth="1.35" fill="none" markerEnd="url(#srArrowTeal)" />
+                      <path d="M86 118 L86 228 L244 228" stroke="#64748b" strokeWidth="1.2" fill="none" opacity="0.82" markerEnd="url(#srArrowTeal)" />
+                      <path d="M210 118 L210 228" stroke="#64748b" strokeWidth="1.2" fill="none" opacity="0.72" />
+                      <path d="M550 118 L550 228 L396 228" stroke="#64748b" strokeWidth="1.2" fill="none" opacity="0.82" markerEnd="url(#srArrowTeal)" />
+                      <path d="M468 136 L468 228" stroke="#64748b" strokeWidth="1.2" fill="none" opacity="0.72" />
 
-                      <rect x="210" y="154" width="120" height="64" rx="10" fill="#0f231e" stroke="#10b981" strokeWidth="1.5" />
-                      <text x="223" y="180" fill="#f8fafc" fontSize="12" fontWeight="700">PostgreSQL 17</text>
-                      <text x="223" y="199" fill="#34d399" fontSize="10" fontFamily="monospace">Cache · Acks</text>
+                      {/* 4. Database persistence (DB · mysql) -> mysql */}
+                      <path d="M54 118 L54 288 L250 288" stroke="#818cf8" strokeWidth="1.4" fill="none" opacity="0.92" className="sr-anim-dash" markerEnd="url(#srArrowIndigo)" />
+                      <path d="M424 118 L424 288" stroke="#818cf8" strokeWidth="1.35" fill="none" opacity="0.85" />
+                      <path d="M582 118 L582 288 L390 288" stroke="#818cf8" strokeWidth="1.4" fill="none" opacity="0.92" className="sr-anim-dash" markerEnd="url(#srArrowIndigo)" />
 
-                      <rect x="404" y="154" width="118" height="64" rx="10" fill="#1d1a12" stroke="#d97706" />
-                      <text x="416" y="180" fill="#f8fafc" fontSize="12" fontWeight="700">AI Opt-In</text>
-                      <text x="416" y="199" fill="#fbbf24" fontSize="10" fontFamily="monospace">NVIDIA NIM</text>
+                      {/* Subtle edge labels with pill backdrop */}
+                      <rect x="130" y="57" width="66" height="15" rx="4" fill="#0b1322" stroke="#1e293b" strokeWidth="0.8" />
+                      <text x="163" y="67.5" fill="#fbbf24" fontSize="8.5" fontFamily="monospace" textAnchor="middle">HTTP Proxy</text>
+
+                      <rect x="285" y="128" width="70" height="15" rx="4" fill="#0b1322" stroke="#1e293b" strokeWidth="0.8" />
+                      <text x="320" y="138.5" fill="#6ee7b7" fontSize="8.5" fontFamily="monospace" textAnchor="middle">HTTP/REST</text>
+
+                      <rect x="132" y="220" width="60" height="15" rx="4" fill="#0b1322" stroke="#1e293b" strokeWidth="0.8" />
+                      <text x="162" y="230.5" fill="#94a3b8" fontSize="8.5" fontFamily="monospace" textAnchor="middle">Config API</text>
+
+                      <rect x="122" y="280" width="66" height="15" rx="4" fill="#0b1322" stroke="#1e293b" strokeWidth="0.8" />
+                      <text x="155" y="290.5" fill="#a5b4fc" fontSize="8.5" fontFamily="monospace" textAnchor="middle">DB · mysql</text>
+
+                      <rect x="454" y="280" width="66" height="15" rx="4" fill="#0b1322" stroke="#1e293b" strokeWidth="0.8" />
+                      <text x="487" y="290.5" fill="#a5b4fc" fontSize="8.5" fontFamily="monospace" textAnchor="middle">DB · mysql</text>
+
+                      {/* LAYER 1: Entry Gateway & Admin */}
+                      <g>
+                        <rect x="172" y="12" width="136" height="36" rx="8" fill="#261d0f" stroke="#d97706" strokeWidth="1.5" />
+                        <circle cx="184" cy="24" r="3" fill="#f59e0b" />
+                        <text x="240" y="27" fill="#f8fafc" fontSize="11" fontWeight="700" textAnchor="middle">api-gateway</text>
+                        <text x="240" y="40" fill="#fbbf24" fontSize="8.8" fontFamily="monospace" textAnchor="middle">API Gateway</text>
+                      </g>
+                      <g>
+                        <rect x="336" y="12" width="132" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="348" cy="24" r="3" fill="#2dd4bf" />
+                        <text x="402" y="27" fill="#f8fafc" fontSize="11" fontWeight="700" textAnchor="middle">admin-server</text>
+                        <text x="402" y="40" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+
+                      {/* LAYER 2: 4 Domain Microservices */}
+                      <g>
+                        <rect x="16" y="82" width="140" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="28" cy="94" r="2.8" fill="#2dd4bf" />
+                        <text x="86" y="97" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">customers-service</text>
+                        <text x="86" y="110" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+                      <g>
+                        <rect x="172" y="82" width="136" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="184" cy="94" r="2.8" fill="#2dd4bf" />
+                        <text x="240" y="97" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">genai-service</text>
+                        <text x="240" y="110" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+                      <g>
+                        <rect x="324" y="82" width="136" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="336" cy="94" r="2.8" fill="#2dd4bf" />
+                        <text x="392" y="97" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">vets-service</text>
+                        <text x="392" y="110" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+                      <g>
+                        <rect x="476" y="82" width="148" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="488" cy="94" r="2.8" fill="#2dd4bf" />
+                        <text x="550" y="97" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">visits-service</text>
+                        <text x="550" y="110" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+
+                      {/* LAYER 3: Service Discovery */}
+                      <g>
+                        <rect x="246" y="152" width="148" height="36" rx="8" fill="#0d2621" stroke="#34d399" strokeWidth="1.4" />
+                        <circle cx="258" cy="164" r="2.8" fill="#34d399" />
+                        <text x="320" y="167" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">discovery-server</text>
+                        <text x="320" y="180" fill="#6ee7b7" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java · Eureka</text>
+                      </g>
+
+                      {/* LAYER 4: Centralized Config */}
+                      <g>
+                        <rect x="246" y="210" width="148" height="36" rx="8" fill="#0d2326" stroke="#25706a" strokeWidth="1.35" />
+                        <circle cx="258" cy="222" r="2.8" fill="#2dd4bf" />
+                        <text x="320" y="225" fill="#f8fafc" fontSize="10.5" fontWeight="700" textAnchor="middle">config-server</text>
+                        <text x="320" y="238" fill="#94a3b8" fontSize="8.8" fontFamily="monospace" textAnchor="middle">Java</text>
+                      </g>
+
+                      {/* LAYER 5: Database */}
+                      <g>
+                        <rect x="252" y="270" width="136" height="36" rx="8" fill="#1a1b38" stroke="#6366f1" strokeWidth="1.5" />
+                        <circle cx="264" cy="282" r="3" fill="#818cf8" />
+                        <text x="320" y="285" fill="#f8fafc" fontSize="11" fontWeight="700" textAnchor="middle">mysql</text>
+                        <text x="320" y="298" fill="#a5b4fc" fontSize="8.8" fontFamily="monospace" textAnchor="middle">MySQL</text>
+                      </g>
                     </svg>
                     <div className="sr-mini-footer">
-                      <span>Mọi khối &amp; kết nối gắn bằng chứng file thực tế</span>
-                      <code>Chạy 100% không cần AI</code>
+                      <span className="sr-arch-legend">
+                        <span className="sr-arch-legend-item"><i className="is-backend" />Backend 7</span>
+                        <span className="sr-arch-legend-item"><i className="is-db" />Database 1</span>
+                        <span className="sr-arch-legend-item"><i className="is-gateway" />Gateway 1</span>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -506,7 +593,7 @@ export function HomePage() {
               </div>
             </article>
 
-            {/* PANEL 05: KIỂM THỬ HỒI QUY */}
+            {/* PANEL 05: LỊCH SỬ PHÂN TÍCH */}
             <article className={`sr-acc-panel${activeIndex === 4 ? ' is-active' : ''}`}>
               <div className="sr-acc-progress">
                 {activeIndex === 4 && (
@@ -523,47 +610,83 @@ export function HomePage() {
                 onClick={() => selectPanel(4)}
               >
                 <span className="sr-acc-num">05</span>
-                <span className="sr-acc-title">Kiểm thử</span>
-                <span className="sr-acc-sub">chọn đúng regression test cần chạy</span>
+                <span className="sr-acc-title">Lịch sử</span>
+                <span className="sr-acc-sub">truy vết mọi lần phân tích theo từng commit</span>
               </button>
               <div className="sr-acc-stage">
                 <div className="sr-mini-win">
                   <div className="sr-mini-bar">
                     <div className="sr-mini-bar-left">
-                      <strong>Bộ kiểm thử hồi quy được chọn lọc</strong>
+                      <strong>Lịch sử phân tích theo phiên bản</strong>
                     </div>
-                    <span className="sr-win-pill is-emerald">Ưu tiên chạy trước</span>
+                    <span className="sr-win-pill is-emerald">Gom theo ngày</span>
                   </div>
                   <div className="sr-mini-body">
-                    <div className="sr-win-stack">
-                      <div className="sr-test-row">
-                        <span>✓ test_architecture_system.py</span>
-                        <span style={{ color: '#34d399' }}>Trực tiếp</span>
+                    <div className="sr-hist-wrap">
+                      <div className="sr-hist-date">Hôm nay · 5/12/2026 (2)</div>
+                      <div className="sr-hist-card">
+                        <div className="sr-hist-row">
+                          <div className="sr-hist-left">
+                            <span className="sr-hist-ico is-impact" aria-hidden="true">⇄</span>
+                            <div className="sr-hist-text">
+                              <div className="sr-hist-title-line">
+                                <strong>Thay đổi &amp; ảnh hưởng</strong>
+                                <span className="sr-hist-proj">SmartRegression</span>
+                              </div>
+                              <span>11 file đổi · d511aac → 09b43b2</span>
+                            </div>
+                          </div>
+                          <div className="sr-hist-right">
+                            <code className="sr-hist-sha"># 09b43b2</code>
+                            <span className="sr-win-pill is-emerald">● Hoàn tất</span>
+                            <span className="sr-hist-time">05:11:54</span>
+                          </div>
+                        </div>
+
+                        <div className="sr-hist-row">
+                          <div className="sr-hist-left">
+                            <span className="sr-hist-ico" aria-hidden="true">⛁</span>
+                            <div className="sr-hist-text">
+                              <div className="sr-hist-title-line">
+                                <strong>Đọc dữ liệu dự án</strong>
+                                <span className="sr-hist-proj">SmartRegression</span>
+                              </div>
+                              <span>Đã đọc 489/489 tệp · AST sẵn sàng</span>
+                            </div>
+                          </div>
+                          <div className="sr-hist-right">
+                            <code className="sr-hist-sha"># 09b43b2</code>
+                            <span className="sr-win-pill is-emerald">● Hoàn tất</span>
+                            <span className="sr-hist-time">04:39:58</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="sr-test-row">
-                        <span>✓ test_architecture_v2.py</span>
-                        <span style={{ color: '#34d399' }}>Trực tiếp</span>
-                      </div>
-                      <div className="sr-test-row is-next">
-                        <span>▶ test_architecture_services.py</span>
-                        <span style={{ color: '#fbbf24' }}>Liên quan 2 bước</span>
+
+                      <div className="sr-hist-date">Hôm qua · 4/12/2026 (1)</div>
+                      <div className="sr-hist-card">
+                        <div className="sr-hist-row">
+                          <div className="sr-hist-left">
+                            <span className="sr-hist-ico is-impact" aria-hidden="true">⇄</span>
+                            <div className="sr-hist-text">
+                              <div className="sr-hist-title-line">
+                                <strong>Thay đổi &amp; ảnh hưởng</strong>
+                                <span className="sr-hist-proj">SmartRegression</span>
+                              </div>
+                              <span>68 file đổi · 70bc4cf → e8114b6</span>
+                            </div>
+                          </div>
+                          <div className="sr-hist-right">
+                            <code className="sr-hist-sha"># e8114b6</code>
+                            <span className="sr-win-pill is-warn">● Một phần</span>
+                            <span className="sr-hist-time">11:54:42</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="sr-win-stack">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#94a3b8' }}>
-                        <span>Thu hẹp phạm vi test cần kiểm tra trước khi merge</span>
-                        <strong style={{ color: '#34d399' }}>Giữ nguyên test hiện có</strong>
-                      </div>
-                      <div className="sr-test-progress-track">
-                        <div className="sr-test-progress-bar sr-anim-test-fill" />
-                      </div>
-                      <div className="sr-cmd-box">
-                        <span>$ {SAMPLE_PYTEST_CMD}</span>
-                        <button type="button" className="sr-cmd-copy" onClick={copySampleCommand}>
-                          {copiedCmd ? 'Đã chép ✓' : 'Sao chép'}
-                        </button>
-                      </div>
+                    <div className="sr-mini-footer">
+                      <span>Lưu trọn lịch sử commit, tiến trình AST &amp; mở lại báo cáo tức thì</span>
+                      <code>Lọc theo loại &amp; mã SHA</code>
                     </div>
                   </div>
                 </div>
@@ -618,7 +741,7 @@ export function HomePage() {
             <span className="sr-home-pillar-num">02 · PHỐI HỢP THEO MODULE</span>
             <h2>Báo đúng người, xác nhận 2 chiều</h2>
             <p>
-              Mỗi thành viên chọn thư mục phụ trách qua menu chọn nhanh; chỉ khi commit chạm mức Cao hoặc Trung bình hệ thống mới cảnh báo.
+              Chủ dự án phân công thư mục phụ trách cho từng thành viên qua menu chọn nhanh; chỉ khi commit chạm mức Cao hoặc Trung bình hệ thống mới cảnh báo.
             </p>
           </article>
           <article className="sr-home-pillar">
@@ -631,7 +754,7 @@ export function HomePage() {
         </section>
 
         <footer className="sr-home-footer">
-          <span>SmartRegression AI — Phân tích ảnh hưởng có bằng chứng &amp; chọn kiểm thử hồi quy</span>
+          <span>SmartRegression AI — Phân tích kiến trúc &amp; ảnh hưởng commit có bằng chứng</span>
           <div className="sr-home-footer-links">
             <Link to="/reports">Mở báo cáo JSON offline</Link>
             <Link to={workspaceHref}>{signedIn ? 'Không gian cá nhân' : 'Đăng nhập tài khoản'}</Link>

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import type { components } from '../../../types/generated'
 import { AccountError, productRequest } from '../../auth/authClient'
 import { useRepositorySync } from '../../projects/repositorySyncContext'
+import { ArchitectureToolbar, type ArchitectureVersionInfo } from './ArchitectureToolbar'
 import './systemArchitecture.css'
 
 type View = components['schemas']['SystemArchitectureView']
@@ -144,9 +145,19 @@ export function SystemArchitecture({ project, archived, legacy }: { project: str
         : latest && doc.commit !== latest
           ? `Phiên bản cũ hơn HEAD (${latest.slice(0, 7)}) trên nhánh ${branchName}`
           : `Thuộc nhánh ${branchName}`
+  const versionInfo: ArchitectureVersionInfo | undefined = doc
+    ? {
+        originBadge,
+        isAiOrigin: doc.origin !== 'static',
+        branchName,
+        commitSha: doc.commit,
+        commitMessage: matchedCommit?.message,
+        statusText: versionSummaryStatus,
+        commitTimeText: commitTimeText || undefined,
+        createdTimeText: createdTimeText || undefined,
+      }
+    : undefined
   return <div className="system-architecture">
-    <header className="system-heading"><div><div className="system-heading-meta"><span className="repo-eyebrow">HIỂU HỆ THỐNG</span>{originBadge && <span className={`system-origin-badge${doc?.origin !== 'static' ? ' is-ai' : ''}`}>{originBadge}</span>}</div><h2>Kiến trúc tổng thể dự án</h2><p>Các phần chính phối hợp thế nào? Chọn nhóm hoặc đường đi để xem bằng chứng.</p></div>
-      {doc && <details className="system-version-details"><summary>Thông tin phiên bản · {branchName} · <code>{doc.commit.slice(0, 7)}</code></summary><div className="system-version-card"><p><strong>Nhánh:</strong> {branchName}</p><p><strong>Trạng thái:</strong> {versionSummaryStatus}</p><p><strong>Commit:</strong> <code title={doc.commit}>{doc.commit.slice(0, 10)}</code>{matchedCommit?.message ? ` — ${matchedCommit.message}` : ''}</p>{commitTimeText && <p><strong>Ngày giờ commit:</strong> {commitTimeText}</p>}{createdTimeText && <p><strong>Cập nhật sơ đồ lúc:</strong> {createdTimeText}</p>}<p className="system-version-sha">Mã SHA đầy đủ: <code>{doc.commit}</code></p></div></details>}</header>
     {(error || refreshError) && <p className="system-notice is-error" role="alert">{error || refreshError}</p>}
     {historical && <p className="system-notice">Đang xem phiên bản đã lưu. <button onClick={() => setParams(old => { const next=new URLSearchParams(old);next.delete('artifact_commit');return next })}>Về tổng quan hiện tại</button></p>}
     {value?.update_available && !historical && <p className="system-notice">Có bản cập nhật cho sơ đồ. Sơ đồ đang xem vẫn giữ nguyên.<button disabled={busy || active || archived} onClick={() => void prepare((value.current_commit ?? value.document?.commit)!)}>Đọc và cập nhật kiến trúc</button></p>}
@@ -154,7 +165,7 @@ export function SystemArchitecture({ project, archived, legacy }: { project: str
       {!active && <><p>Dữ liệu đã xử lý và sơ đồ trước đó vẫn còn.</p><button disabled={busy || archived} onClick={() => void resume()}>Tiếp tục từ dữ liệu đã lưu</button><details><summary>Chi tiết lỗi</summary><code>{value.job.error_code}</code></details></>}</section>}
     {!doc && !active && <p role="status">{archived ? 'Chưa có kiến trúc đã lưu cho dự án này.' : 'Đang xác định phiên bản và đọc dự án…'}</p>}
     {scope && <p className="system-notice">Đang xem sâu: <code>{scope}</code> <button onClick={()=>chooseScope('')}>Về tổng quan dự án</button></p>}
-    {doc && <>{doc.readiness==='inventory' ? <p role="status">Bản đồ đã sẵn sàng; đang đọc mã và cấu hình để dựng sơ đồ có bằng chứng.</p> : <NativeSystemDiagram key={`${doc.commit}:${doc.revision}:${doc.scope}:${doc.context_hash}:${doc.origin}`} doc={doc} project={project} updateTrigger={value?.update_available && !historical ? { disabled: busy || active || archived, onUpdate: () => void prepare((value.current_commit ?? value.document?.commit)!) } : undefined} />}<ScopeBrowser project={project} commit={doc.commit} scope={scope} disabled={busy || active || archived} onChoose={chooseScope}/></>}
+    {doc && <>{doc.readiness==='inventory' ? <p role="status">Bản đồ đã sẵn sàng; đang đọc mã và cấu hình để dựng sơ đồ có bằng chứng.</p> : <NativeSystemDiagram key={`${doc.commit}:${doc.revision}:${doc.scope}:${doc.context_hash}:${doc.origin}`} doc={doc} project={project} versionInfo={versionInfo!} updateTrigger={value?.update_available && !historical ? { disabled: busy || active || archived, onUpdate: () => void prepare((value.current_commit ?? value.document?.commit)!) } : undefined} />}<ScopeBrowser project={project} commit={doc.commit} scope={scope} disabled={busy || active || archived} onChoose={chooseScope}/></>}
   </div>
 }
 
@@ -169,7 +180,7 @@ function ScopeBrowser({project,commit,scope,disabled,onChoose}:{project:string;c
   return <details className="system-scope-browser"><summary>Khám phá theo thư mục</summary><p>Mở sâu một phần nếu repo lớn hoặc chưa được nhận diện. Đọc nguồn không tự gọi AI.</p>{error && <p role="status">{error}</p>}<ul>{dirs.map(e=><li key={String(e.path)}><code>{String(e.path)}</code><button disabled={disabled} onClick={()=>onChoose(String(e.path))}>Đọc sâu thư mục này</button></li>)}</ul>{data?.next_cursor && <button onClick={()=>void more()}>Xem trang thư mục tiếp theo</button>}{data && !data.complete && <p>Danh sách trong giới hạn thông tin dự án hiện tại; chưa duyệt hết repo.</p>}</details>
 }
 
-function NativeSystemDiagram({ doc, project, updateTrigger }: { doc: Document; project: string; updateTrigger?: { disabled: boolean; onUpdate: () => void } }) {
+function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc: Document; project: string; versionInfo: ArchitectureVersionInfo; updateTrigger?: { disabled: boolean; onUpdate: () => void } }) {
   const [params,setParams] = useSearchParams(), [loaded,setLoaded] = useState<{key:string;value:Render} | null>(null), [error,setError] = useState('')
   const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [activeProofId,setActiveProofId] = useState(''), [expanded,setExpanded] = useState(false)
   const sourceFlight = useRef(0)
@@ -296,12 +307,72 @@ function NativeSystemDiagram({ doc, project, updateTrigger }: { doc: Document; p
     const linked = new Set(viewRels.flatMap(e => [e.source, e.target]))
     return doc.components.filter(c => view.component_ids.includes(c.id) && !linked.has(c.id))
   })()
-  return <section className="system-diagram" aria-label="Kiến trúc hệ thống có bằng chứng"><div className="system-toolbar">
-    <label>Góc nhìn<select aria-label="Góc nhìn" value={view?.id ?? 'overview'} onChange={e=>select('architecture_view',e.target.value)}>{views.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}</select></label>
-    <label>Nhóm thành phần<select aria-label="Nhóm thành phần" value={group ?? ''} onChange={e=>select('architecture_group',e.target.value)}><option value="">Tất cả nhóm trong góc nhìn</option>{doc.groups.filter(g=>g.component_ids.some(id=>view?.component_ids.includes(id))).map(g=><option key={g.id} value={g.id}>{g.label}</option>)}</select></label>
-    {doc.flows.length>0 && <label>Luồng cần tìm hiểu<select aria-label="Luồng cần tìm hiểu" value={flow?.id ?? ''} onChange={e=>select('architecture_flow',e.target.value)}><option value="">Xem tất cả quan hệ</option>{doc.flows.map(f=><option key={f.id} value={f.id}>{flowOptionLabel(f)}</option>)}</select></label>}
-    {updateTrigger && <button type="button" className="primary-button" disabled={updateTrigger.disabled} onClick={updateTrigger.onUpdate}>Cập nhật sơ đồ mới</button>}
-  </div><p className="system-caption">{view?.description} · Hiển thị đầy đủ Gateway / Nginx / ALB, Service, Cache, Database và Event Bus. Bấm vào từng ô hoặc chọn <strong>Luồng cần tìm hiểu</strong> để làm nổi bật đường đi End-to-End và xem bằng chứng.</p>
+  const defaultViewId = (views.find(v => v.component_ids.length) ?? views[0])?.id ?? 'overview'
+  const viewGroups = doc.groups.filter(g => g.component_ids.some(id => view?.component_ids.includes(id)))
+  const activeGroupObj = group ? viewGroups.find(g => g.id === group) : undefined
+  const totalViewRels = view?.relationship_ids.length ?? 0
+  const groupRelCount = activeGroupObj
+    ? doc.relationships.filter(
+        e =>
+          (!view || view.relationship_ids.includes(e.id)) &&
+          (activeGroupObj.component_ids.includes(e.source) || activeGroupObj.component_ids.includes(e.target)),
+      ).length
+    : totalViewRels
+  const isOverviewTruncated = view?.id === 'overview' && !group && !flow && totalViewRels > 30
+  const relationInfo = {
+    isTruncated: isOverviewTruncated,
+    shownCount: isOverviewTruncated ? 30 : groupRelCount,
+    totalCount: groupRelCount,
+    isFlowFiltered: Boolean(flow),
+    flowLabel: flow ? flowOptionLabel(flow) : undefined,
+    flowStepCount: activeFlowSteps.length,
+    groupLabel: activeGroupObj?.label,
+  }
+  function resetFilters() {
+    sourceFlight.current++
+    setSource(null)
+    setActiveProofId('')
+    setSelected('')
+    setParams(old => {
+      const next = new URLSearchParams(old)
+      next.delete('architecture_view')
+      next.delete('architecture_group')
+      next.delete('architecture_flow')
+      return next
+    })
+  }
+  return <section className="system-diagram" aria-label="Kiến trúc hệ thống có bằng chứng">
+    <ArchitectureToolbar
+      views={views.map((v, idx) => ({
+        id: v.id,
+        label: v.label,
+        description: v.description,
+        badge: idx === 0 ? 'Mặc định' : undefined,
+      }))}
+      activeViewId={view?.id ?? defaultViewId}
+      defaultViewId={defaultViewId}
+      groups={viewGroups.map(g => ({
+        id: g.id,
+        label: g.label,
+        description: `${g.component_ids.length} thành phần`,
+      }))}
+      activeGroupId={group ?? ''}
+      flows={doc.flows.map(f => ({
+        id: f.id,
+        label: flowOptionLabel(f),
+        shortLabel: f.label,
+        description: f.description || `${f.relationship_ids.length} bước kết nối`,
+      }))}
+      activeFlowId={flow?.id ?? ''}
+      relationInfo={relationInfo}
+      versionInfo={versionInfo}
+      viewDescription={view?.description ?? ''}
+      updateTrigger={updateTrigger}
+      onSelectView={id => select('architecture_view', id)}
+      onSelectGroup={id => select('architecture_group', id)}
+      onSelectFlow={id => select('architecture_flow', id)}
+      onResetAll={resetFilters}
+    />
     {flow && <div className="system-flow-banner">
       <div className="system-flow-banner-body">
         <strong>Đang lọc luồng: {flowOptionLabel(flow)}</strong>
@@ -319,7 +390,6 @@ function NativeSystemDiagram({ doc, project, updateTrigger }: { doc: Document; p
       <button type="button" onClick={()=>select('architecture_flow','')}>Xem lại toàn bộ sơ đồ</button>
     </div>}
     {error && <p role="alert" className="system-notice is-error">{error}<button onClick={()=>setRetry(n=>n+1)}>Thử hiển thị lại</button></p>}
-    {view?.id === 'overview' && !group && view.relationship_ids.length > 30 && <p className="system-notice">Tổng quan đang hiển thị 30/{view.relationship_ids.length} quan hệ chính (ưu tiên phủ đủ các thành phần) để sơ đồ dễ đọc. Chọn <strong>Nhóm thành phần</strong> hoặc bấm trực tiếp vào từng ô để xem toàn bộ đường nối.</p>}
     {render?.truncated && <p className="system-notice">Đang hiển thị tối đa 150 thành phần. Chọn nhóm để xem phần còn lại.</p>}
     <div className={`system-layout${selected ? ' has-inspector':''}`}><div className="system-native">{!expanded && frame}</div>
     {selected && <aside className="system-inspector"><button onClick={()=>{sourceFlight.current++;setSelected('');setSource(null);setActiveProofId('')}}>Đóng chi tiết</button><h3>{node?.label ?? edge?.label}</h3><p>{node?.role ?? edge?.condition}</p>{node && <p>{node.technology} · {node.basis==='source'?'Tìm thấy trong mã':node.basis==='configuration'?'Được khai báo trong cấu hình':'Mô tả trong tài liệu'}</p>}{edge?.protocol && <p><strong>Giao thức giao tiếp: {edge.protocol}</strong></p>}{edge && <div className="system-edge-endpoints"><button onClick={()=>{openSelection(edge.source);focusInDiagram({nodeId:edge.source})}}>Từ: {doc.components.find(c=>c.id===edge.source)?.label}</button><button onClick={()=>{openSelection(edge.target);focusInDiagram({nodeId:edge.target})}}>Đến: {doc.components.find(c=>c.id===edge.target)?.label}</button></div>}
