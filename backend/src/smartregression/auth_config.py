@@ -31,6 +31,8 @@ class AuthSettings:
     local_http: bool = False
     github_oauth_client_id: str | None = None
     github_oauth_client_secret: bytes | None = field(default=None, repr=False)
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: bytes | None = field(default=None, repr=False)
 
     def __post_init__(self):
         url = urlsplit(self.frontend_origin)
@@ -70,8 +72,20 @@ class AuthSettings:
         return "sr_dev_gh_state" if self.local_http else "__Host-sr_gh_state"
 
     @property
+    def github_login_state_cookie(self):
+        return "sr_dev_gh_login_state" if self.local_http else "__Host-sr_gh_login_state"
+
+    @property
+    def google_state_cookie(self):
+        return "sr_dev_google_state" if self.local_http else "__Host-sr_google_state"
+
+    @property
     def github_oauth_configured(self) -> bool:
         return bool(self.github_oauth_client_id and self.github_oauth_client_secret)
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return bool(self.google_oauth_client_id and self.google_oauth_client_secret)
 
     @classmethod
     def load(cls, env):
@@ -82,12 +96,19 @@ class AuthSettings:
             gh_id = (env.get("SMARTREGRESSION_GITHUB_OAUTH_CLIENT_ID") or "").strip() or None
             gh_secret_raw = (env.get("SMARTREGRESSION_GITHUB_OAUTH_CLIENT_SECRET") or "").strip()
             gh_secret = gh_secret_raw.encode() if gh_secret_raw else None
+            google_id = (env.get("SMARTREGRESSION_GOOGLE_OAUTH_CLIENT_ID") or "").strip() or None
+            google_secret_raw = (
+                env.get("SMARTREGRESSION_GOOGLE_OAUTH_CLIENT_SECRET") or ""
+            ).strip()
+            google_secret = google_secret_raw.encode() if google_secret_raw else None
             return cls(
                 env["SMARTREGRESSION_FRONTEND_ORIGIN"],
                 env["SMARTREGRESSION_CSRF_SECRET"].encode(),
                 local == "1",
                 github_oauth_client_id=gh_id,
                 github_oauth_client_secret=gh_secret,
+                google_oauth_client_id=google_id,
+                google_oauth_client_secret=google_secret,
             )
         except KeyError, ValueError:
             raise ValueError("web_configuration_required") from None

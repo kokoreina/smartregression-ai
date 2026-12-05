@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,7 +35,7 @@ PALETTE = {
     "other": "#94a3b8",
 }
 _RENDER_SLOTS = BoundedSemaphore(2)
-MAX_OVERVIEW_CONNECTIONS = 22
+MAX_OVERVIEW_CONNECTIONS = 30
 _EDGE_PRIORITY = {
     "request": 0,
     "authorization": 1,
@@ -44,6 +45,145 @@ _EDGE_PRIORITY = {
     "configuration": 5,
     "deployment": 6,
 }
+
+
+_GENERIC_DOCKER_DUPLICATE_NAMES = frozenset(
+    {"frontend", "web", "ui", "client", "backend", "api", "server", "app"}
+)
+
+
+def _collapse_to_c4_containers(nodes, links):
+    """Collapse internal Logical modules/services and generic duplicate Docker entries.
+
+    Preserves real microservices and databases/queues (e.g. mongodb, mysql, redis,
+    rabbitmq, shipping, dispatch) as distinct containers while folding internal
+    source modules or generic `frontend`/`backend` compose duplicates into their
+    parent runtime container on the Overview diagram.
+    """
+    sub_techs = {"Logical module", "Logical service"}
+    real_containers = [
+        n for n in nodes if n.technology not in sub_techs and n.technology != "Docker service"
+    ]
+    if len(real_containers) < 2:
+        return nodes, links, {}
+
+    real_cats = {n.category for n in real_containers}
+
+    def is_docker_dup(node) -> bool:
+        if node.technology != "Docker service" or node.category not in real_cats:
+            return False
+        name = node.label.strip().lower()
+        return name in _GENERIC_DOCKER_DUPLICATE_NAMES
+
+    docker_dups = [n for n in nodes if is_docker_dup(n)]
+    sub_nodes = [n for n in nodes if n.technology in sub_techs]
+    if not sub_nodes and not docker_dups:
+        return nodes, links, {}
+
+    kept = [n for n in nodes if n.technology not in sub_techs and not is_docker_dup(n)]
+    kept_ids = {n.id for n in kept}
+    by_cat: dict[str, list] = {}
+    for c in kept:
+        by_cat.setdefault(c.category, []).append(c)
+
+    # Map each folded node to its parent container.
+    parent_of: dict[str, str] = {}
+    child_counts: dict[str, int] = {}
+
+    def find_parent(node):
+        label_low = node.label.lower()
+        if label_low.startswith("frontend") and "frontend" in by_cat:
+            return by_cat["frontend"][0].id
+        if node.category in by_cat:
+            return by_cat[node.category][0].id
+        # Try direct neighbor that is a kept container.
+        for edge in links:
+            if edge.source == node.id and edge.target in kept_ids:
+                return edge.target
+            if edge.target == node.id and edge.source in kept_ids:
+                return edge.source
+        return by_cat.get("backend", kept)[0].id
+
+    for sub in sub_nodes:
+        pid = find_parent(sub)
+        parent_of[sub.id] = pid
+        child_counts[pid] = child_counts.get(pid, 0) + 1
+    for dup in docker_dups:
+        pid = find_parent(dup)
+        parent_of[dup.id] = pid
+
+    # Reroute edges to parent containers and deduplicate parallel edges between same (src, tgt).
+    rerouted = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for edge in sorted(
+        links,
+        key=lambda e: (_EDGE_PRIORITY.get(e.kind, 9), e.source, e.target, e.id),
+    ):
+        src = parent_of.get(edge.source, edge.source)
+        tgt = parent_of.get(edge.target, edge.target)
+        if src == tgt or src not in kept_ids or tgt not in kept_ids:
+            continue
+        key = (src, tgt)
+        if key in seen_pairs:
+            continue
+        seen_pairs.add(key)
+        if src != edge.source or tgt != edge.target:
+            rerouted.append(edge.model_copy(update={"source": src, "target": tgt}))
+        else:
+            rerouted.append(edge)
+
+    return kept, rerouted, child_counts
+
+
+def _select_overview_links(links, categories, limit):
+    """Select up to `limit` overview edges, covering distinct connected nodes first."""
+    ordered = sorted(
+        links,
+        key=lambda e: (_EDGE_PRIORITY.get(e.kind, 9), e.source, e.target, e.id),
+    )
+    selected = []
+    chosen_ids = set()
+    covered = set()
+
+    def pick(edge):
+        selected.append(edge)
+        chosen_ids.add(edge.id)
+        covered.add(edge.source)
+        covered.add(edge.target)
+
+    # Pass 1a: ensure cross-category / external / database / worker / frontend nodes connect first.
+    for edge in ordered:
+        if len(selected) >= limit:
+            break
+        src_cat = categories.get(edge.source)
+        dst_cat = categories.get(edge.target)
+        touches_key_cat = src_cat != dst_cat or dst_cat in {
+            "database",
+            "external",
+            "worker",
+            "messaging",
+            "frontend",
+        }
+        if touches_key_cat and (edge.source not in covered or edge.target not in covered):
+            pick(edge)
+
+    # Pass 1b: cover any remaining uncovered nodes with at least one representative edge.
+    for edge in ordered:
+        if len(selected) >= limit:
+            break
+        if edge.id in chosen_ids:
+            continue
+        if edge.source not in covered or edge.target not in covered:
+            pick(edge)
+
+    # Pass 2: fill remaining budget with highest-priority edges.
+    for edge in ordered:
+        if len(selected) >= limit:
+            break
+        if edge.id not in chosen_ids:
+            pick(edge)
+
+    return selected
 
 
 def _short_edge_label(edge):
@@ -200,6 +340,123 @@ def _pipeline_layout(components, connections, node_categories):
                 member["label"] = member["label"][:35] + "…"
 
 
+_SUBLABEL_EXT_LANG = {
+    ".ts": "TS",
+    ".tsx": "TS",
+    ".js": "JS",
+    ".mjs": "JS",
+    ".cjs": "JS",
+    ".jsx": "JS",
+    ".py": "Python",
+    ".go": "Go",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".kts": "Kotlin",
+    ".php": "PHP",
+    ".rs": "Rust",
+    ".cs": "C#",
+    ".rb": "Ruby",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".c": "C",
+    ".swift": "Swift",
+    ".dart": "Dart",
+    ".ex": "Elixir",
+    ".exs": "Elixir",
+}
+_FRAMEWORK_LANG = {
+    "express": "JS",
+    "fastify": "JS",
+    "koa": "JS",
+    "hapi": "JS",
+    "node.js": "JS",
+    "nestjs": "TS",
+    "react": "JS",
+    "next.js": "JS",
+    "vue": "JS",
+    "nuxt": "JS",
+    "angular": "TS",
+    "svelte": "JS",
+    "astro": "TS",
+    "flask": "Python",
+    "fastapi": "Python",
+    "django": "Python",
+    "tornado": "Python",
+    "starlette": "Python",
+    "celery": "Python",
+    "spring boot": "Java",
+    "quarkus": "Java",
+    "micronaut": "Java",
+    "gin": "Go",
+    "echo": "Go",
+    "fiber": "Go",
+    "laravel": "PHP",
+    "symfony": "PHP",
+    "rails": "Ruby",
+    "sinatra": "Ruby",
+    "asp.net": "C#",
+    ".net": "C#",
+    "actix": "Rust",
+    "axum": "Rust",
+}
+_LANG_SHORT = {
+    "javascript": "JS",
+    "typescript": "TS",
+    "python": "Python",
+    "go": "Go",
+    "golang": "Go",
+    "java": "Java",
+    "kotlin": "Kotlin",
+    "php": "PHP",
+    "rust": "Rust",
+    "c#": "C#",
+    "ruby": "Ruby",
+    "c++": "C++",
+    "c": "C",
+    "swift": "Swift",
+    "dart": "Dart",
+    "elixir": "Elixir",
+}
+_APP_SERVICE_CATEGORIES = frozenset({"backend", "frontend", "worker", "mobile", "cli", "pipeline"})
+
+
+def _format_service_sublabel(node, proofs: dict, child_count: int) -> str:
+    """Format Archify card sublabel so every app service explicitly displays its language."""
+    tech = (node.technology or "").strip()
+    base = tech
+    if (
+        node.category in _APP_SERVICE_CATEGORIES
+        or (node.category == "infrastructure" and tech.casefold() in _FRAMEWORK_LANG)
+    ) and tech not in {
+        "Logical module",
+        "Logical service",
+    }:
+        low = tech.casefold()
+        # 1. Normalize standalone language names (e.g. JavaScript -> JS, TypeScript -> TS).
+        if low in _LANG_SHORT:
+            base = _LANG_SHORT[low]
+        elif " · " in tech:
+            base = tech
+        else:
+            # 2. Infer language from the component's evidence file extensions first.
+            ev_lang = None
+            for eid in node.evidence_ids:
+                ev = proofs.get(eid)
+                if not ev or not ev.path:
+                    continue
+                ext = Path(ev.path).suffix.casefold()
+                if ext in _SUBLABEL_EXT_LANG:
+                    ev_lang = _SUBLABEL_EXT_LANG[ext]
+                    break
+            lang = ev_lang or _FRAMEWORK_LANG.get(low)
+            if lang:
+                if tech in {"Docker service", ""}:
+                    base = lang
+                elif lang.casefold() not in low:
+                    base = f"{lang} · {tech}"
+    return f"{base} · {child_count} module con" if child_count else base
+
+
 def native_candidate(document, view="overview", group=None):
     selected = next((v for v in document.views if v.id == view), None)
     if selected is None:
@@ -218,17 +475,27 @@ def native_candidate(document, view="overview", group=None):
         }
         allowed |= adjacent
     nodes = [n for n in document.components if n.id in allowed][:150]
+    truncated = len(allowed) > len(nodes)
     shown = {n.id for n in nodes}
     links = [
         e
         for e in document.relationships
         if e.id in selected.relationship_ids and {e.source, e.target} <= shown
     ]
+    child_counts: dict[str, int] = {}
+    if view == "overview" and not group and len(links) >= 2:
+        nodes, links, child_counts = _collapse_to_c4_containers(nodes, links)
+        shown = {n.id for n in nodes}
     if view == "overview" and not group and len(links) > MAX_OVERVIEW_CONNECTIONS:
-        links = sorted(
-            links,
-            key=lambda e: (_EDGE_PRIORITY.get(e.kind, 9), e.source, e.target, e.id),
-        )[:MAX_OVERVIEW_CONNECTIONS]
+        links = _select_overview_links(
+            links, {n.id: n.category for n in nodes}, MAX_OVERVIEW_CONNECTIONS
+        )
+    if view == "overview" and not group and len(links) >= 2:
+        connected_ids = {e.source for e in links} | {e.target for e in links}
+        connected_nodes = [n for n in nodes if n.id in connected_ids]
+        if connected_nodes:
+            nodes = connected_nodes
+            shown = {n.id for n in nodes}
     proofs = {p.id: p for p in document.evidence}
     candidate = {
         "schema_version": 1,
@@ -247,7 +514,7 @@ def native_candidate(document, view="overview", group=None):
                 "id": n.id,
                 "label": n.label,
                 "explanation": n.role,
-                "sublabel": n.technology,
+                "sublabel": _format_service_sublabel(n, proofs, child_counts.get(n.id, 0)),
                 "tag": "AI suy luận"
                 if n.assessment == "inferred"
                 else "Tài liệu mô tả"
@@ -351,7 +618,7 @@ def native_candidate(document, view="overview", group=None):
                     member["label"] = member["label"][:35] + "…"
             row_height = max(row_height, ((len(members) + columns - 1) // columns) * 155)
             x += columns * 340 + 170
-    return candidate, len(allowed) > len(shown)
+    return candidate, truncated
 
 
 def render_native(document, view="overview", group=None):
@@ -390,7 +657,7 @@ def _render_native(serialized, view, group):
             if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}
         }
         env["ARCHIFY_DIAGNOSTIC_FORMAT"] = "json"
-        css = []
+        css = ["[data-node-id],[data-edge-from]{transition:opacity .25s ease}"]
         for index, boundary in enumerate(candidate["boundaries"]):
             category = next(g.category for g in document.groups if g.label == boundary["label"])
             color = PALETTE[category]
@@ -402,7 +669,7 @@ def _render_native(serialized, view, group):
             )
         env["SMARTREGRESSION_NATIVE_STYLE"] = "".join(css)
 
-        def run_renderer(cand):
+        def run_renderer(cand, timeout: float = 45):
             source.write_text(json.dumps(cand, ensure_ascii=False), "utf-8")
             return bounded_command(
                 [
@@ -413,33 +680,54 @@ def _render_native(serialized, view, group):
                     str(output),
                     "--html-stdout",
                 ],
-                45,
+                timeout,
                 2_000_000,
                 env=env,
             )
 
-        try:
-            raw = run_renderer(candidate)
-        except CommandFailure:
-            relaxed = json.loads(json.dumps(candidate))
+        def _try_variants(base_cand):
+            variants: list[tuple[dict, float]] = [(base_cand, 45)]
+            relaxed = json.loads(json.dumps(base_cand))
             relaxed["meta"]["quality_profile"] = "standard"
-            try:
-                raw = run_renderer(relaxed)
-            except CommandFailure:
-                compact = json.loads(json.dumps(relaxed))
-                for conn in compact["connections"]:
-                    conn["label"] = ""
+            variants.append((relaxed, 25))
+
+            compact = json.loads(json.dumps(relaxed))
+            for conn in compact["connections"]:
+                conn["label"] = ""
+            variants.append((compact, 20))
+
+            hierarchical = json.loads(json.dumps(compact))
+            hierarchical["boundaries"] = []
+            _hierarchical_layout(
+                hierarchical["components"],
+                hierarchical["connections"],
+                {n.id: n.category for n in document.components},
+            )
+            variants.append((hierarchical, 20))
+
+            auto_spread = json.loads(json.dumps(compact))
+            auto_spread["boundaries"] = []
+            for comp in auto_spread["components"]:
+                comp.pop("pos", None)
+                comp.pop("size", None)
+            variants.append((auto_spread, 15))
+
+            for cap in (MAX_OVERVIEW_CONNECTIONS, 12, 8):
+                if len(auto_spread["connections"]) > cap:
+                    trimmed = json.loads(json.dumps(auto_spread))
+                    trimmed["connections"] = trimmed["connections"][:cap]
+                    variants.append((trimmed, 15))
+
+            last_err = None
+            for attempt, timeout in variants:
                 try:
-                    raw = run_renderer(compact)
-                except CommandFailure:
-                    hierarchical = json.loads(json.dumps(compact))
-                    hierarchical["boundaries"] = []
-                    _hierarchical_layout(
-                        hierarchical["components"],
-                        hierarchical["connections"],
-                        {n.id: n.category for n in document.components},
-                    )
-                    raw = run_renderer(hierarchical)
+                    return run_renderer(attempt, timeout=timeout)
+                except (CommandFailure, subprocess.TimeoutExpired) as exc:
+                    last_err = exc
+            assert last_err is not None
+            raise last_err
+
+        raw = _try_variants(candidate)
         html = raw.decode("utf-8").replace("\r\n", "\n")
     html = localize_controls(html)
     # Only pinned viewer programs may receive CSP permission. Never hash arbitrary
@@ -471,7 +759,7 @@ def _render_native(serialized, view, group):
     trusted[1] = patched
     # Patch only structural frame attributes/styles. Upstream card/routing/viewer
     # remain native and pinned; canonical groups retain their true semantic type.
-    css = []
+    css = ["[data-node-id],[data-edge-from]{transition:opacity .25s ease}"]
     for index, boundary in enumerate(candidate["boundaries"]):
         category = next(g.category for g in document.groups if g.label == boundary["label"])
         color = PALETTE[category]
@@ -485,11 +773,28 @@ def _render_native(serialized, view, group):
         'data-composition-frame-kind="region"', 'data-composition-frame-kind="subsystem"'
     )
     nonce = secrets.token_hex(16)
-    bridge = """(()=>{'use strict';const nonce=NONCE;let silent=false;
+    bridge = """(()=>{'use strict';const nonce=NONCE;let silent=false;let manualTheme=false;
+ const applyTheme=(theme)=>{
+  if(!['light','dark'].includes(theme))return;
+  document.documentElement.dataset.theme=theme;
+  delete document.body.dataset.theme;
+  const btn=document.getElementById('btn-theme');
+  if(btn)btn.setAttribute('aria-pressed',theme==='light'?'true':'false');
+  const lbl=document.getElementById('theme-label');
+  if(lbl)lbl.textContent=theme==='dark'?'Chế độ tối':'Chế độ sáng';
+ };
  const byAttr=(sel,attr,val)=>Array.from(
   document.querySelectorAll(sel)).find(el=>el.getAttribute(attr)===val)||null;
  document.addEventListener('click',e=>{
   if(silent)return;
+  const present=e.target.closest('#btn-present');
+  if(present){e.preventDefault();e.stopImmediatePropagation();
+   parent.postMessage({type:'architecture-fullscreen',nonce},'*');return;}
+  const themeBtn=e.target.closest('#btn-theme');
+  if(themeBtn){e.preventDefault();e.stopImmediatePropagation();
+   manualTheme=true;
+   const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+   applyTheme(next);return;}
   const row=e.target.closest('.relationship-lens-row');
   if(row){parent.postMessage({type:'architecture-edge',nonce,
    id:row.getAttribute('data-relationship-id')||'',
@@ -509,15 +814,33 @@ def _render_native(serialized, view, group):
   if(e.key==='Escape')parent.postMessage({type:'architecture-close',nonce},'*')});
  addEventListener('message',e=>{if(e.source!==parent||e.data?.nonce!==nonce)return;
   if(e.data.type==='architecture-theme'&&['light','dark'].includes(e.data.theme)){
-  document.documentElement.dataset.theme=e.data.theme;
-  document.body.dataset.theme=e.data.theme;
-  if(window.__smartRegressionPrintSvg){try{
-  parent.postMessage({type:'architecture-print',nonce,
-   svg:window.__smartRegressionPrintSvg()},'*');
-  }catch{}}}
+   if(!manualTheme||e.data.force){applyTheme(e.data.theme);}
+   if(window.__smartRegressionPrintSvg){try{
+    parent.postMessage({type:'architecture-print',nonce,
+     svg:window.__smartRegressionPrintSvg()},'*');
+   }catch{}}}
   if(e.data.type==='architecture-focus'&&Array.isArray(e.data.ids)){
-  document.querySelectorAll('[data-node-id]').forEach(n=>n.style.opacity=
-  e.data.ids.length&&!e.data.ids.includes(n.getAttribute('data-node-id'))?'.25':'1');}
+  const focusSet=new Set(e.data.ids);
+  document.querySelectorAll('[data-node-id]').forEach(n=>{
+   if(n.dataset.srLeafHidden==='1')return;
+   n.style.opacity=focusSet.size&&!focusSet.has(n.getAttribute('data-node-id'))?'.22':'1';});
+  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
+   if(ed.dataset.srLeafHidden==='1')return;
+   const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
+   const hit=!focusSet.size||(focusSet.has(f)&&focusSet.has(t));
+   ed.style.opacity=hit?'1':'.14';});}
+  if(e.data.type==='architecture-leaves'&&Array.isArray(e.data.hiddenIds)){
+  const hide=new Set(e.data.hiddenIds);
+  document.querySelectorAll('[data-node-id]').forEach(n=>{
+   const off=hide.has(n.getAttribute('data-node-id'));
+   n.dataset.srLeafHidden=off?'1':'0';
+   n.style.opacity=off?'0':'1';
+   n.style.pointerEvents=off?'none':'';});
+  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
+   const off=hide.has(ed.getAttribute('data-edge-from'))||hide.has(ed.getAttribute('data-edge-to'));
+   ed.dataset.srLeafHidden=off?'1':'0';
+   ed.style.opacity=off?'0':'1';
+   ed.style.pointerEvents=off?'none':'';});}
   if(e.data.type==='architecture-select'){
    const fire=(el,ev)=>{silent=true;try{el.dispatchEvent(ev);}finally{silent=false;}};
    const pickNode=id=>{

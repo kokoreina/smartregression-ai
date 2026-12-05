@@ -256,6 +256,76 @@ class AuthService:
             assert result is not None
             return result
 
+    def oauth_login(
+        self,
+        *,
+        email: str,
+        display_name: str,
+        ip: str,
+        previous: str = "",
+        github_login: str | None = None,
+        github_user_id: int | None = None,
+        github_avatar_url: str | None = None,
+    ) -> tuple[User, str]:
+        """Sign in or provision a verified user from a trusted OAuth identity provider."""
+        self._limits("login", ip, email)
+        normalized_email = email.strip().lower()
+        clean_name = (
+            "".join(
+                ch for ch in (display_name or "").strip() if ord(ch) >= 32 and ord(ch) != 127
+            ).strip()[:80]
+            or normalized_email.split("@", 1)[0][:80]
+        )
+        if previous:
+            self.logout(previous)
+        session = secrets.token_urlsafe(32)
+        with self.store.transaction() as tx:
+            candidate: User | None = None
+            if github_user_id is not None and hasattr(tx, "user_by_github_id"):
+                candidate = tx.user_by_github_id(github_user_id)
+            if candidate is None:
+                candidate = tx.user_by_email(normalized_email)
+            if candidate is not None:
+                user = tx.user_by_id(candidate.id)
+                if not user or not user.enabled:
+                    raise AuthFailure("invalid_credentials", 401)
+                if not user.verified:
+                    tx.set_verified(user.id)
+                if (
+                    github_login is not None
+                    and github_user_id is not None
+                    and hasattr(tx, "set_github_profile")
+                ):
+                    tx.set_github_profile(
+                        user.id, github_login, github_user_id, github_avatar_url, True
+                    )
+            else:
+                new_user = User(
+                    str(uuid4()),
+                    normalized_email,
+                    clean_name,
+                    self.hasher.hash(secrets.token_urlsafe(48)),
+                    verified=True,
+                )
+                inserted = tx.insert_user(new_user)
+                user = tx.user_by_email(normalized_email) if not inserted else new_user
+                if not user or not user.enabled:
+                    raise AuthFailure("invalid_credentials", 401)
+                tx.set_verified(user.id)
+                if (
+                    github_login is not None
+                    and github_user_id is not None
+                    and hasattr(tx, "set_github_profile")
+                ):
+                    tx.set_github_profile(
+                        user.id, github_login, github_user_id, github_avatar_url, True
+                    )
+            fresh = tx.user_by_id(user.id)
+            if not fresh or not fresh.enabled:
+                raise AuthFailure("invalid_credentials", 401)
+            tx.create_session(self.digest(session), fresh.id, self.clock() + timedelta(days=7))
+        return fresh, session
+
     def request_token(self, email: str, purpose: str, ip: str) -> None:
         self._limits("resend" if purpose == "verify" else "forgot", ip, email)
         with self.store.transaction() as tx:

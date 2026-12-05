@@ -28,6 +28,7 @@ def add_project_tables(metadata):
         sa.Column("repository_url", sa.Text, nullable=False),
         sa.Column("archived", sa.Boolean, nullable=False, server_default=sa.text("FALSE")),
         sa.Column("deleted", sa.Boolean, nullable=False, server_default=sa.text("FALSE")),
+        sa.Column("purged", sa.Boolean, nullable=False, server_default=sa.text("FALSE")),
         sa.Column("version", sa.Integer, nullable=False, server_default=sa.text("1")),
         created(),
         created("updated_at"),

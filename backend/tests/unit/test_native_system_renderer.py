@@ -29,3 +29,7 @@ def test_native_viewer_escapes_hostile_labels_without_granting_new_scripts():
     assert "Xuất sơ đồ" in html
     svg = html[html.index("<svg") : html.index("</svg>")]
     assert "#10b981" in svg and "data-composition-frame" in svg
+    assert "architecture-fullscreen" in html
+    assert "#btn-present" in html
+    assert "#btn-theme" in html
+    assert "document.body.dataset.theme=" not in html

@@ -67,8 +67,8 @@ def _engine_context(settings: DatabaseSettings) -> Iterator[Engine]:
                     f"-c lock_timeout={settings.lock_timeout_ms}"
                 ),
             },
-            pool_size=2,
-            max_overflow=0,
+            pool_size=settings.pool_size,
+            max_overflow=settings.max_overflow,
             pool_timeout=5,
             pool_pre_ping=True,
             hide_parameters=True,

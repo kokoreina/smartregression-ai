@@ -207,19 +207,41 @@ def discover_parts(clean, syntax, node, connect, evidence, components, edges, pr
                 )
                 kinds.append("library")
         if ecosystem in {"Java", "Java/Kotlin"}:
-            spring = (
-                "org.springframework.boot" in clean[manifest] or "spring-boot" in clean[manifest]
-            )
             mains = [
                 p
                 for p in owned
-                if p.endswith(".java")
-                and "SpringBootApplication" in syntax.get(p, {}).get("annotations", [])
+                if p.endswith((".java", ".kt"))
+                and "/test/" not in p
+                and (
+                    "SpringBootApplication" in syntax.get(p, {}).get("annotations", [])
+                    or "@SpringBootApplication" in clean.get(p, "")
+                )
             ]
-            if spring and mains:
+            if mains:
+                main_src = "\n".join(clean.get(p, "") for p in mains)
+                low_label = label.casefold()
+                app_cat = (
+                    "infrastructure"
+                    if (
+                        "@EnableEurekaServer" in main_src
+                        or "@EnableConfigServer" in main_src
+                        or "@EnableAdminServer" in main_src
+                        or any(
+                            k in low_label
+                            for k in (
+                                "gateway",
+                                "discovery",
+                                "eureka",
+                                "config-server",
+                                "admin-server",
+                            )
+                        )
+                    )
+                    else "backend"
+                )
                 app = node(
                     root + ":spring",
-                    "backend",
+                    app_cat,
                     "Dịch vụ " + label[:75],
                     "Spring Boot",
                     mains[0],
@@ -227,7 +249,7 @@ def discover_parts(clean, syntax, node, connect, evidence, components, edges, pr
                 )
                 node(
                     root + ":spring",
-                    "backend",
+                    app_cat,
                     "Dịch vụ " + label[:75],
                     "Spring Boot",
                     manifest,

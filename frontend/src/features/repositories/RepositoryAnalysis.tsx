@@ -165,7 +165,7 @@ export function RepositoryAnalysis() {
 
 
 export function RepositoryResult({ result, headingRef, onDownload, saved = false, exportedAt = null }: {
-  result: Result; headingRef?: RefObject<HTMLHeadingElement | null>; onDownload: () => void; saved?: boolean; exportedAt?: string | null
+  result: Result; headingRef?: RefObject<HTMLHeadingElement | null>; onDownload?: () => void; saved?: boolean; exportedAt?: string | null
 }) {
   const [focusPath, setFocusPath] = useState('')
   const changes = result.report.stages.changes.data?.components ?? []
@@ -179,7 +179,7 @@ export function RepositoryResult({ result, headingRef, onDownload, saved = false
   }
   return <>
       <section className="card" aria-labelledby="analysis-result-title">
-        <div className="section-heading"><h2 id="analysis-result-title" tabIndex={-1} ref={headingRef}>Kết quả: {result.repository.full_name}</h2><button type="button" onClick={onDownload}>Tải báo cáo JSON đầy đủ</button></div>
+        <div className="section-heading"><h2 id="analysis-result-title" tabIndex={-1} ref={headingRef}>Kết quả: {result.repository.full_name}</h2>{onDownload && <button type="button" onClick={onDownload}>Tải báo cáo JSON đầy đủ</button>}</div>
         {saved && <p className="notice"><strong>Báo cáo đã lưu</strong> · {exportedAt ? `Thời điểm xuất: ${exportedAt}` : 'Không có thông tin thời điểm'}. Mở lại không chạy phân tích hoặc gọi trợ lý; thời điểm xuất không phải thời điểm phân tích.</p>}
         <p><strong>{result.report.data_kind === 'real' ? 'Dữ liệu phân tích repo' : 'DEMO — dữ liệu minh họa'}</strong> · {result.files.length} file tại target · {result.report.stages.changes.data ? changedPaths.length : 'chưa đo'} file thay đổi · {result.report.stages.impact.data?.candidates.length ?? 'chưa đo'} ứng viên ảnh hưởng</p>
         <div className="report-identity"><p>Repo: <code>{result.repository.repository_url}</code></p><p>Base: <code>{result.report.identity.base.commit}</code></p><p>Target: <code>{result.report.identity.target.commit}</code></p></div>

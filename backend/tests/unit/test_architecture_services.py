@@ -347,7 +347,7 @@ def test_overview_with_flows_uses_top_down_hierarchical_tree_layout():
     by_label = {c["label"]: c for c in candidate["components"]}
     assert by_label["gateway"]["pos"][1] < by_label["orders"]["pos"][1]
     assert by_label["gateway"]["pos"][1] < by_label["payments"]["pos"][1]
-    mongo_ys = [c["pos"][1] for c in candidate["components"] if c["label"] == "MongoDB"]
+    mongo_ys = [c["pos"][1] for c in candidate["components"] if c["label"].startswith("MongoDB")]
     assert all(y > by_label["orders"]["pos"][1] for y in mongo_ys)
     rendered = render_native(doc, "overview")
     assert rendered["components"] == len(candidate["components"])
@@ -397,7 +397,7 @@ def test_overview_caps_connections_to_22_and_truncates_long_edge_labels():
         }
     )
     candidate, _ = native_candidate(doc, "overview")
-    assert len(candidate["connections"]) == MAX_OVERVIEW_CONNECTIONS == 22
+    assert len(candidate["connections"]) == MAX_OVERVIEW_CONNECTIONS == 30
     assert all(len(c["label"]) <= 22 for c in candidate["connections"])
     rendered = render_native(doc, "overview")
     assert "<svg" in rendered["html"]

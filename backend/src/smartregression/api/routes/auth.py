@@ -11,9 +11,18 @@ from smartregression.adapters.github_oauth import (
     STATE_TTL_SECONDS,
     GithubOAuthError,
     build_authorize_url,
+    build_login_authorize_url,
+    exchange_code_for_login,
     exchange_code_for_profile,
+    issue_login_state,
     issue_oauth_state,
+    verify_login_state,
     verify_oauth_state,
+)
+from smartregression.adapters.google_oauth import (
+    GoogleOAuthError,
+    build_google_authorize_url,
+    exchange_google_code,
 )
 from smartregression.application.auth import AuthFailure, AuthService
 from smartregression.auth_config import AuthSettings
@@ -203,6 +212,108 @@ def auth_router() -> APIRouter:
             authorize_url=build_authorize_url(settings.github_oauth_client_id, redirect_uri, state)
         )
 
+    @router.post(
+        "/oauth/github/login",
+        response_model=GithubOAuthStart,
+        dependencies=[Depends(csrf)],
+    )
+    def start_github_login(
+        response: Response,
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        if not settings.github_oauth_configured or not settings.github_oauth_client_id:
+            raise AuthFailure("github_oauth_not_configured", 503)
+        state, signed_cookie = issue_login_state(settings.csrf_secret, "github")
+        cookie(
+            response, settings.github_login_state_cookie, signed_cookie, STATE_TTL_SECONDS, settings
+        )
+        redirect_uri = f"{settings.frontend_origin}/api/v1/auth/github/oauth/callback"
+        return GithubOAuthStart(
+            authorize_url=build_login_authorize_url(
+                settings.github_oauth_client_id, redirect_uri, state
+            )
+        )
+
+    @router.post(
+        "/oauth/google/login",
+        response_model=GithubOAuthStart,
+        dependencies=[Depends(csrf)],
+    )
+    def start_google_login(
+        response: Response,
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        if not settings.google_oauth_configured or not settings.google_oauth_client_id:
+            raise AuthFailure("google_oauth_not_configured", 503)
+        state, signed_cookie = issue_login_state(settings.csrf_secret, "google")
+        cookie(response, settings.google_state_cookie, signed_cookie, STATE_TTL_SECONDS, settings)
+        redirect_uri = f"{settings.frontend_origin}/api/v1/auth/google/oauth/callback"
+        return GithubOAuthStart(
+            authorize_url=build_google_authorize_url(
+                settings.google_oauth_client_id, redirect_uri, state
+            )
+        )
+
+    @router.get("/google/oauth/callback")
+    def finish_google_oauth(
+        request: Request,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+        code: str = "",
+        state: str = "",
+        error: str = "",
+    ):
+        def login_redirect(status: str = "") -> RedirectResponse:
+            dest = (
+                f"{settings.frontend_origin}/login?oauth_error={status}"
+                if status
+                else f"{settings.frontend_origin}/app"
+            )
+            resp = RedirectResponse(url=dest, status_code=303)
+            resp.delete_cookie(
+                settings.google_state_cookie,
+                path="/",
+                httponly=True,
+                secure=not settings.local_http,
+                samesite="lax",
+            )
+            return resp
+
+        if error:
+            return login_redirect("google_cancelled")
+        if (
+            not settings.google_oauth_configured
+            or not settings.google_oauth_client_id
+            or not settings.google_oauth_client_secret
+        ):
+            return login_redirect("google_not_configured")
+        cookie_state = request.cookies.get(settings.google_state_cookie, "")
+        if not code or not verify_login_state(settings.csrf_secret, state, cookie_state, "google"):
+            return login_redirect("invalid_state")
+        redirect_uri = f"{settings.frontend_origin}/api/v1/auth/google/oauth/callback"
+        exchanger = getattr(request.app.state, "google_oauth_exchange", exchange_google_code)
+        try:
+            email, display_name = exchanger(
+                settings.google_oauth_client_id,
+                settings.google_oauth_client_secret,
+                code,
+                redirect_uri,
+            )
+            _user, raw = auth.oauth_login(
+                email=email,
+                display_name=display_name,
+                ip=ip(request),
+                previous=session(request, settings),
+            )
+        except GoogleOAuthError as exc:
+            return login_redirect(exc.code)
+        except AuthFailure:
+            return login_redirect("google_failed")
+        resp = login_redirect()
+        cookie(resp, settings.session_cookie, raw, 7 * 86400, settings)
+        rotate(resp, settings, raw)
+        return resp
+
     @router.get("/github/oauth/callback")
     def finish_github_oauth(
         request: Request,
@@ -212,6 +323,66 @@ def auth_router() -> APIRouter:
         state: str = "",
         error: str = "",
     ):
+        login_cookie_state = request.cookies.get(settings.github_login_state_cookie, "")
+        if login_cookie_state:
+
+            def login_redirect(status: str = "") -> RedirectResponse:
+                dest = (
+                    f"{settings.frontend_origin}/login?oauth_error={status}"
+                    if status
+                    else f"{settings.frontend_origin}/app"
+                )
+                resp = RedirectResponse(url=dest, status_code=303)
+                resp.delete_cookie(
+                    settings.github_login_state_cookie,
+                    path="/",
+                    httponly=True,
+                    secure=not settings.local_http,
+                    samesite="lax",
+                )
+                return resp
+
+            if error:
+                return login_redirect("github_cancelled")
+            if (
+                not settings.github_oauth_configured
+                or not settings.github_oauth_client_id
+                or not settings.github_oauth_client_secret
+            ):
+                return login_redirect("github_not_configured")
+            if not code or not verify_login_state(
+                settings.csrf_secret, state, login_cookie_state, "github"
+            ):
+                return login_redirect("invalid_state")
+            redirect_uri = f"{settings.frontend_origin}/api/v1/auth/github/oauth/callback"
+            exchanger = getattr(
+                request.app.state, "github_oauth_login_exchange", exchange_code_for_login
+            )
+            try:
+                login_name, gid, avatar_url, email, display_name = exchanger(
+                    settings.github_oauth_client_id,
+                    settings.github_oauth_client_secret,
+                    code,
+                    redirect_uri,
+                )
+                _user, raw = auth.oauth_login(
+                    email=email,
+                    display_name=display_name,
+                    ip=ip(request),
+                    previous=session(request, settings),
+                    github_login=login_name,
+                    github_user_id=gid,
+                    github_avatar_url=avatar_url,
+                )
+            except GithubOAuthError as exc:
+                return login_redirect(exc.code)
+            except AuthFailure:
+                return login_redirect("github_failed")
+            resp = login_redirect()
+            cookie(resp, settings.session_cookie, raw, 7 * 86400, settings)
+            rotate(resp, settings, raw)
+            return resp
+
         def redirect(status: str) -> RedirectResponse:
             dest = f"{settings.frontend_origin}/app/account?github_oauth={status}"
             resp = RedirectResponse(url=dest, status_code=303)

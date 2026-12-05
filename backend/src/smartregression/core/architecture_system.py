@@ -27,15 +27,17 @@ from smartregression.core.architecture_discovery import (
 )
 from smartregression.core.architecture_services import (
     discover_domain_services,
+    discover_inter_service_calls,
     discover_package_modules,
     normalize_build_context,
     promote_compose_services,
+    reconcile_overview_components,
 )
 from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader3-detectors7-python2-ts5.9.3-java0.23.5-context4"
+ANALYZER_VERSION = "reader3-detectors12-python2-ts5.9.3-java0.23.5-context4"
 CATEGORIES = {
     "frontend": "Giao diện · Frontend",
     "backend": "Xử lý yêu cầu · Backend",
@@ -1008,6 +1010,11 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         if key in components:
             components[key].assessment = "inferred"
             components[key].unit_kind = "logical"
+    merged_components = reconcile_overview_components(components, edges, proofs)
+    for subsystem in subsystems:
+        remapped = [merged_components.get(i, i) for i in subsystem.component_ids]
+        subsystem.component_ids = list(dict.fromkeys(i for i in remapped if i in components))
+    discover_inter_service_calls(clean, components, edges, proofs, node, connect)
     # CI-only results must not suppress the application/documentation fallback.
     if not any(c.environment == "application" for c in components.values()) and clean:
         readme = next((p for p in clean if PurePosixPath(p).name.lower() == "readme.md"), None)
@@ -1085,22 +1092,102 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             )
         )
     flows = []
-    for edge in edges.values():
-        if edge.kind == "request":
-            chain = [edge.id] + [
-                e.id
-                for e in edges.values()
-                if e.source == edge.target and e.kind in {"storage", "authorization"}
-            ]
-            flows.append(
-                SystemFlow(
-                    id="flow-" + edge.id,
-                    label="Luồng yêu cầu API",
-                    description="Các nhánh kiểm quyền/dữ liệu quan sát được; chưa"
-                    " phải runtime trace.",
-                    relationship_ids=chain[:20],
+    comp_by_id = {c.id: c for c in components.values()}
+    overview_edges = [
+        e
+        for e in edges.values()
+        if comp_by_id.get(e.source)
+        and comp_by_id.get(e.target)
+        and comp_by_id[e.source].environment == "application"
+        and comp_by_id[e.target].environment == "application"
+    ]
+    seen_flow_keys: set[tuple[str, ...]] = set()
+    for edge in overview_edges:
+        if edge.kind != "request":
+            continue
+        src_comp = comp_by_id[edge.source]
+        tgt_comp = comp_by_id[edge.target]
+        downstream_edges = [
+            e
+            for e in overview_edges
+            if e.source == edge.target
+            and e.kind in {"storage", "message", "authorization", "request"}
+            and e.target != edge.source
+        ]
+        chain = [edge.id, *(e.id for e in downstream_edges)]
+        # Extend 1 hop beyond any Event Bus / Message Broker to include consumers/workers.
+        broker_ids = {
+            e.target
+            for e in downstream_edges
+            if comp_by_id.get(e.target) and comp_by_id[e.target].category == "messaging"
+        }
+        worker_labels: list[str] = []
+        for broker_id in sorted(broker_ids):
+            for peer_edge in overview_edges:
+                if peer_edge.id in chain:
+                    continue
+                other = (
+                    peer_edge.target
+                    if peer_edge.source == broker_id
+                    else peer_edge.source
+                    if peer_edge.target == broker_id
+                    else None
                 )
+                if other and other not in {edge.source, edge.target}:
+                    peer_comp = comp_by_id.get(other)
+                    if peer_comp and peer_comp.category not in {"database", "messaging"}:
+                        chain.append(peer_edge.id)
+                        if peer_comp.label not in worker_labels:
+                            worker_labels.append(peer_comp.label)
+        flow_key = tuple(chain[:20])
+        if flow_key in seen_flow_keys:
+            continue
+        seen_flow_keys.add(flow_key)
+
+        entry_tag = (
+            src_comp.technology
+            if src_comp.technology not in {"Docker service", "Logical service", "Logical module"}
+            else src_comp.label
+        )
+        stages = [f"{src_comp.label} ({entry_tag})", tgt_comp.label]
+        downstream_notes: list[str] = []
+        for de in downstream_edges:
+            dc = comp_by_id.get(de.target)
+            if not dc:
+                continue
+            low_tech = dc.technology.casefold()
+            if dc.category == "database" and any(
+                k in low_tech for k in ("cache", "redis", "memcached", "valkey")
+            ):
+                downstream_notes.append(f"Cache {dc.label}")
+            elif dc.category == "database":
+                downstream_notes.append(f"DB {dc.label}")
+            elif dc.category == "messaging":
+                downstream_notes.append(f"Event Bus {dc.label}")
+            else:
+                downstream_notes.append(dc.label)
+        if downstream_notes:
+            stages.append(" / ".join(downstream_notes[:3]))
+        if worker_labels:
+            stages.append("Worker " + ", ".join(worker_labels[:2]))
+        flow_label = " → ".join(stages)[:100]
+        flows.append(
+            SystemFlow(
+                id="flow-" + edge.id,
+                label=flow_label,
+                description=(
+                    f"Luồng End-to-End từ {src_comp.label} ({entry_tag}) qua {tgt_comp.label}"
+                    + (f" tới {', '.join(downstream_notes[:4])}" if downstream_notes else "")
+                    + (
+                        f" và xử lý tiếp bởi {', '.join(worker_labels[:2])}"
+                        if worker_labels
+                        else ""
+                    )
+                    + "; quan sát từ mã/cấu hình, chưa phải runtime trace."
+                ),
+                relationship_ids=chain[:20],
             )
+        )
     if not syntax:
         limitations.append(
             "Quan hệ mã được dò từ mẫu cú pháp có giới hạn; chưa có capture AST cho lượt này."

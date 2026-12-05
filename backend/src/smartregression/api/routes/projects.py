@@ -60,8 +60,17 @@ def project_router() -> APIRouter:
         return projects.update(user.id, str(project_id), body)
 
     @router.delete("/{project_id}", status_code=204, dependencies=[Depends(product_csrf)])
-    def delete(project_id: UUID, body: ProjectVersion, user: Owner, projects: Service):
-        projects.delete(user.id, str(project_id), body.version)
+    def delete(
+        project_id: UUID,
+        body: ProjectVersion,
+        user: Owner,
+        projects: Service,
+        permanent: bool = False,
+    ):
+        if permanent:
+            projects.purge(user.id, str(project_id), body.version)
+        else:
+            projects.delete(user.id, str(project_id), body.version)
         return Response(status_code=204)
 
     @router.post(

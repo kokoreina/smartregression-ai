@@ -21,6 +21,8 @@ class DatabaseSettings:
     connect_timeout_seconds: int = 5
     statement_timeout_ms: int = 10000
     lock_timeout_ms: int = 3000
+    pool_size: int = 2
+    max_overflow: int = 0
     allow_loopback_test: bool = False
 
     def __post_init__(self) -> None:
@@ -58,6 +60,8 @@ class DatabaseSettings:
                 (self.connect_timeout_seconds, 1, 30),
                 (self.statement_timeout_ms, 100, 60000),
                 (self.lock_timeout_ms, 1, self.statement_timeout_ms),
+                (self.pool_size, 1, 32),
+                (self.max_overflow, 0, 32),
             )
         ):
             raise DatabaseConfigurationError()
@@ -92,6 +96,8 @@ def load_database_settings(
             connect_timeout_seconds=int(env.get(_PREFIX + "DB_CONNECT_TIMEOUT_SECONDS", "5")),
             statement_timeout_ms=int(env.get(_PREFIX + "DB_STATEMENT_TIMEOUT_MS", "10000")),
             lock_timeout_ms=int(env.get(_PREFIX + "DB_LOCK_TIMEOUT_MS", "3000")),
+            pool_size=int(env.get(_PREFIX + "DB_POOL_SIZE", "2")),
+            max_overflow=int(env.get(_PREFIX + "DB_MAX_OVERFLOW", "0")),
             allow_loopback_test=allow_loopback_test,
         )
     except KeyError, ValueError, TypeError, ArgumentError:

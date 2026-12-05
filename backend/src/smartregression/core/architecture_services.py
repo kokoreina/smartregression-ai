@@ -34,18 +34,295 @@ def normalize_build_context(compose_path, service):
     return "" if joined in {"", "."} else joined.rstrip("/") + "/"
 
 
-def _compose_category(name, ctx_prefix, clean):
+_CACHE_PATTERNS = (
+    (r"(?:^|[-_./])redis(?:$|[0-9:_.-])", "Redis Cache"),
+    (r"(?:^|[-_./])valkey(?:$|[0-9:_.-])", "Valkey Cache"),
+    (r"(?:^|[-_./])memcached(?:$|[0-9:_.-])", "Memcached Cache"),
+    (r"(?:^|[-_./])dragonfly(?:$|[0-9:_.-])", "Dragonfly Cache"),
+    (r"(?:^|[-_./])keydb(?:$|[0-9:_.-])", "KeyDB Cache"),
+    (r"(?:^|[-_./])elasticache(?:$|[0-9:_.-])", "ElastiCache"),
+)
+_DB_PATTERNS = (
+    (r"(?:^|[-_./])mongo(?:db)?(?:$|[0-9:_.-])", "MongoDB"),
+    (r"(?:^|[-_./])postgres(?:ql)?(?:$|[0-9:_.-])", "PostgreSQL"),
+    (r"(?:^|[-_./])mysql(?:$|[0-9:_.-])", "MySQL"),
+    (r"(?:^|[-_./])mariadb(?:$|[0-9:_.-])", "MariaDB"),
+    (r"(?:^|[-_./])elastic(?:search)?(?:$|[0-9:_.-])", "Elasticsearch"),
+    (r"(?:^|[-_./])opensearch(?:$|[0-9:_.-])", "OpenSearch"),
+    (r"(?:^|[-_./])cassandra(?:$|[0-9:_.-])", "Cassandra"),
+    (r"(?:^|[-_./])dynamodb(?:$|[0-9:_.-])", "DynamoDB"),
+    (r"(?:^|[-_./])clickhouse(?:$|[0-9:_.-])", "ClickHouse"),
+    (r"(?:^|[-_./])cockroach(?:db)?(?:$|[0-9:_.-])", "CockroachDB"),
+)
+_MQ_PATTERNS = (
+    (r"(?:^|[-_./])rabbit(?:mq)?(?:$|[0-9:_.-])", "RabbitMQ"),
+    (r"(?:^|[-_./])kafka(?:$|[0-9:_.-])", "Kafka"),
+    (r"(?:^|[-_./])redpanda(?:$|[0-9:_.-])", "Redpanda"),
+    (r"(?:^|[-_./])nats(?:$|[0-9:_.-])", "NATS"),
+    (r"(?:^|[-_./])activemq(?:$|[0-9:_.-])", "ActiveMQ"),
+    (r"(?:^|[-_./])pulsar(?:$|[0-9:_.-])", "Pulsar"),
+)
+_GATEWAY_PATTERNS = (
+    (r"(?:^|[-_./])nginx(?:$|[0-9:_.-])", "Nginx"),
+    (r"(?:^|[-_./])haproxy(?:$|[0-9:_.-])", "HAProxy"),
+    (r"(?:^|[-_./])envoy(?:$|[0-9:_.-])", "Envoy"),
+    (r"(?:^|[-_./])traefik(?:$|[0-9:_.-])", "Traefik"),
+    (r"(?:^|[-_./])kong(?:$|[0-9:_.-])", "Kong Gateway"),
+    (r"(?:^|[-_./])caddy(?:$|[0-9:_.-])", "Caddy"),
+    (r"(?:^|[-_./])(?:alb|nlb|elb|load[-_]?balancer)(?:$|[0-9:_.-])", "ALB / Load Balancer"),
+    (r"(?:^|[-_./])(?:api[-_]?gateway|ingress|reverse[-_]?proxy)(?:$|[0-9:_.-])", "API Gateway"),
+)
+
+
+def _is_cache_tech(technology: str) -> bool:
+    low = technology.casefold()
+    return any(k in low for k in ("cache", "redis", "memcached", "valkey", "dragonfly", "keydb"))
+
+
+def _infer_infra_store_or_broker(name: str, image: str = "") -> tuple[str, str] | None:
+    """Detect cache, database, message broker, or gateway/ALB from Compose name or image."""
+    image_base = image.split("/")[-1].casefold() if image else ""
+    name_low = name.casefold()
+    for target in (image_base, name_low):
+        if not target:
+            continue
+        for pattern, tech in _CACHE_PATTERNS:
+            if re.search(pattern, target):
+                return "database", tech
+        for pattern, tech in _DB_PATTERNS:
+            if re.search(pattern, target):
+                return "database", tech
+        for pattern, tech in _MQ_PATTERNS:
+            if re.search(pattern, target):
+                return "messaging", tech
+        for pattern, tech in _GATEWAY_PATTERNS:
+            if re.search(pattern, target):
+                return "infrastructure", tech
+    return None
+
+
+def _detect_proxy_tech_from_context(ctx_prefix: str, clean: dict) -> str | None:
+    """Inspect build context files to recognize Nginx, HAProxy, Envoy, Traefik, or Caddy."""
+    if not ctx_prefix:
+        return None
+    for path, content in clean.items():
+        if not path.startswith(ctx_prefix):
+            continue
+        low_name = PurePosixPath(path).name.casefold()
+        if "nginx" in low_name or low_name.endswith(".conf.template") and "proxy_pass" in content:
+            return "Nginx"
+        if low_name == "dockerfile":
+            if re.search(r"^\s*FROM\s+\S*nginx", content, flags=re.I | re.M):
+                return "Nginx"
+            if re.search(r"^\s*FROM\s+\S*haproxy", content, flags=re.I | re.M):
+                return "HAProxy"
+            if re.search(r"^\s*FROM\s+\S*envoy", content, flags=re.I | re.M):
+                return "Envoy"
+            if re.search(r"^\s*FROM\s+\S*traefik", content, flags=re.I | re.M):
+                return "Traefik"
+            if re.search(r"^\s*FROM\s+\S*caddy", content, flags=re.I | re.M):
+                return "Caddy"
+        if "haproxy" in low_name:
+            return "HAProxy"
+        if "envoy" in low_name:
+            return "Envoy"
+        if "traefik" in low_name:
+            return "Traefik"
+    return None
+
+
+def _extract_nginx_proxy_targets(
+    ctx_prefix: str, clean: dict, candidate_names: set[str], own_name: str
+) -> list[tuple[str, str]]:
+    """Extract (target_service, config_path) pairs from nginx proxy_pass directives."""
+    if not ctx_prefix:
+        return []
+    found: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for path, content in sorted(clean.items()):
+        if not path.startswith(ctx_prefix) or "proxy_pass" not in content:
+            continue
+        for match in re.finditer(
+            r"proxy_pass\s+https?://(?:[^/\s:@]+@)?(?:\$\{?([A-Za-z0-9_]+)\}?|([a-zA-Z0-9_.-]+))",
+            content,
+            flags=re.I,
+        ):
+            raw_host = (match.group(1) or match.group(2) or "").strip().casefold()
+            host = re.sub(r"_(?:host|url|addr|service|upstream)$", "", raw_host)
+            for cand in candidate_names:
+                if cand != own_name and cand.casefold() in {raw_host, host} and cand not in seen:
+                    seen.add(cand)
+                    found.append((cand, path))
+    return found
+
+
+_EXT_TO_LANGUAGE = {
+    ".go": "Go",
+    ".rs": "Rust",
+    ".py": "Python",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
+    ".jsx": "JavaScript",
+    ".java": "Java",
+    ".kt": "Kotlin",
+    ".kts": "Kotlin",
+    ".php": "PHP",
+    ".cs": "C#",
+    ".rb": "Ruby",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".c": "C",
+    ".swift": "Swift",
+    ".dart": "Dart",
+    ".ex": "Elixir",
+    ".exs": "Elixir",
+}
+_DOCKERFILE_LANG_RE = (
+    (r"^\s*FROM\s+\S*(?:golang|\bgo):", "Go"),
+    (r"^\s*FROM\s+\S*python", "Python"),
+    (r"^\s*FROM\s+\S*(?:node|bun|deno)", "JavaScript"),
+    (r"^\s*FROM\s+\S*(?:openjdk|eclipse-temurin|amazoncorretto|maven|gradle|java)", "Java"),
+    (r"^\s*FROM\s+\S*php", "PHP"),
+    (r"^\s*FROM\s+\S*rust", "Rust"),
+    (r"^\s*FROM\s+\S*dotnet", "C#"),
+    (r"^\s*FROM\s+\S*ruby", "Ruby"),
+)
+
+
+def _detect_language_from_context(ctx_prefix: str, clean: dict) -> str | None:
+    """Detect dominant programming language from source files or Dockerfile in a build context."""
+    if not ctx_prefix:
+        return None
+    counts: dict[str, int] = {}
+    dockerfile_lang: str | None = None
+    for path, content in clean.items():
+        if not path.startswith(ctx_prefix):
+            continue
+        rel = path[len(ctx_prefix) :]
+        parts = PurePosixPath(rel).parts
+        if any(
+            p.casefold() in {"node_modules", "vendor", "dist", "build", "target"} for p in parts
+        ):
+            continue
+        low_name = PurePosixPath(path).name.casefold()
+        if low_name == "dockerfile" and dockerfile_lang is None:
+            for pattern, lang in _DOCKERFILE_LANG_RE:
+                if re.search(pattern, content, flags=re.I | re.M):
+                    dockerfile_lang = lang
+                    break
+        if low_name == "go.mod":
+            counts["Go"] = counts.get("Go", 0) + 5
+        elif low_name == "cargo.toml":
+            counts["Rust"] = counts.get("Rust", 0) + 5
+        elif low_name in {"pom.xml", "build.gradle", "build.gradle.kts"}:
+            counts["Java"] = counts.get("Java", 0) + 5
+        elif low_name == "composer.json":
+            counts["PHP"] = counts.get("PHP", 0) + 5
+        elif low_name in {"requirements.txt", "pyproject.toml"}:
+            counts["Python"] = counts.get("Python", 0) + 3
+        elif low_name == "gemfile":
+            counts["Ruby"] = counts.get("Ruby", 0) + 5
+        elif low_name.endswith(".csproj"):
+            counts["C#"] = counts.get("C#", 0) + 5
+        else:
+            ext = PurePosixPath(path).suffix.casefold()
+            lang = _EXT_TO_LANGUAGE.get(ext)
+            if lang:
+                # Ignore static frontend JS bundles when backend files exist in same service.
+                weight = (
+                    1
+                    if lang == "JavaScript"
+                    and any(p.casefold() in {"static", "public", "assets"} for p in parts)
+                    else 2
+                )
+                counts[lang] = counts.get(lang, 0) + weight
+    if counts:
+        # Prefer TypeScript over plain JavaScript when TS files exist.
+        if counts.get("TypeScript", 0) >= 2 and counts.get("TypeScript", 0) >= counts.get(
+            "JavaScript", 0
+        ):
+            return "TypeScript"
+        return max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0]
+    return dockerfile_lang
+
+
+def _compose_category(name, ctx_prefix, clean, image=""):
+    inferred = _infer_infra_store_or_broker(name, image)
+    if inferred is not None:
+        return inferred
+    proxy_tech = _detect_proxy_tech_from_context(ctx_prefix, clean)
+    lang_tech = _detect_language_from_context(ctx_prefix, clean)
     lower = name.casefold()
     if re.search(r"(?:front|web|ui|client|portal)", lower):
-        return "frontend"
-    if re.search(r"(?:worker|job|sync|consumer|cron|scheduler)", lower):
-        return "worker"
-    if re.search(r"(?:gateway|proxy|ingress|nginx|caddy|traefik)", lower):
-        return "infrastructure"
+        if proxy_tech and lang_tech == "JavaScript":
+            return "frontend", f"{proxy_tech} · JS"
+        if proxy_tech and lang_tech == "TypeScript":
+            return "frontend", f"{proxy_tech} · TS"
+        return "frontend", proxy_tech or lang_tech or "Docker service"
+    if proxy_tech is not None:
+        return "infrastructure", proxy_tech
+    if re.search(r"(?:worker|job|sync|consumer|cron|scheduler|dispatch|processor)", lower):
+        return "worker", lang_tech or "Docker service"
+    if re.search(r"(?:gateway|proxy|ingress|nginx|caddy|traefik|alb|balancer)", lower):
+        return "infrastructure", "API Gateway"
     pkg = ctx_prefix + "package.json"
     if pkg in clean and any(k in clean[pkg] for k in ('"react"', '"next"', '"vue"')):
-        return "frontend"
-    return "backend"
+        return "frontend", lang_tech or "JavaScript"
+    return "backend", lang_tech or "Docker service"
+
+
+def _extract_compose_env_refs(service: dict, candidate_names: set[str], own_name: str) -> list[str]:
+    """Find other Compose service names referenced in a service's environment variables."""
+    env = service.get("environment")
+    values: list[str] = []
+    if isinstance(env, dict):
+        for k, v in env.items():
+            values.append(f"{k}={v}" if v is not None else str(k))
+    elif isinstance(env, list):
+        for item in env:
+            if isinstance(item, str):
+                values.append(item)
+    if not values:
+        return []
+    blob = "\n".join(values)
+    found: list[str] = []
+    for target in sorted(candidate_names):
+        if target == own_name or len(target) < 2:
+            continue
+        # Match host/URL/token references like http://catalogue:8080, REDIS_HOST=redis, mongodb://mongodb
+        pattern = (
+            rf"(?:://|=|@|\bhost\b\s*[:=]\s*|\burl\b\s*[:=]\s*){re.escape(target)}(?:[:/,\s\"']|$)"
+        )
+        if re.search(pattern, blob, flags=re.I):
+            found.append(target)
+    return found
+
+
+def _infer_context_from_name_or_image(name: str, image: str, clean: dict) -> str | None:
+    """Match an image-only Compose service to its matching top-level source directory in repo."""
+    top_dirs = {p.split("/", 1)[0] for p in clean if "/" in p}
+    if not top_dirs:
+        return None
+    candidates = [name.strip().casefold()]
+    if image:
+        img_tail = image.split("/")[-1].split(":", 1)[0].strip().casefold()
+        if img_tail:
+            candidates.append(img_tail)
+    for cand in candidates:
+        for d in sorted(top_dirs):
+            if d.casefold() == cand:
+                return d + "/"
+    for cand in candidates:
+        if len(cand) < 4:
+            continue
+        suffix = "-" + cand
+        matches = [d for d in sorted(top_dirs) if d.casefold().endswith(suffix)]
+        if len(matches) == 1:
+            return matches[0] + "/"
+    return None
 
 
 def promote_compose_services(
@@ -58,15 +335,24 @@ def promote_compose_services(
     connect,
     evidence,
 ):
-    """Promote compose services with `build:` into named application services in overview."""
+    """Promote compose deployables and their referenced DBs/brokers into overview services."""
     compose_apps = {}
+    compose_ctx: dict[str, str] = {}
+    image_infra: dict[str, tuple[str, str]] = {}
     for raw_name, service in services.items():
         if not isinstance(service, dict):
             continue
         name = str(raw_name)
+        image = str(service.get("image", "") or "")
         ctx_prefix = normalize_build_context(path, service)
         if ctx_prefix is None:
-            continue
+            ctx_prefix = _infer_context_from_name_or_image(name, image, clean)
+            if ctx_prefix is None:
+                inferred = _infer_infra_store_or_broker(name, image)
+                if inferred is not None:
+                    image_infra[name] = inferred
+                continue
+        compose_ctx[name] = ctx_prefix
         matched = None
         for cat in ("backend", "frontend", "worker"):
             if (ctx_prefix, cat) in scopes:
@@ -96,40 +382,187 @@ def promote_compose_services(
         )
         if not has_context_files:
             continue
-        category = _compose_category(name, ctx_prefix, clean)
+        category, tech = _compose_category(name, ctx_prefix, clean, image=image)
+        existing_app = next(
+            (
+                key
+                for key, comp in components.items()
+                if comp.environment == "application" and comp.label.casefold() == name.casefold()
+            ),
+            None,
+        )
+        if existing_app is not None:
+            proof = evidence(path, re.escape(name))
+            if (
+                proof not in components[existing_app].evidence_ids
+                and len(components[existing_app].evidence_ids) < 12
+            ):
+                components[existing_app].evidence_ids.append(proof)
+            if components[existing_app].technology == "Docker service" and tech != "Docker service":
+                components[existing_app].technology = tech
+                components[existing_app].category = category
+            compose_apps[name] = existing_app
+            continue
         app_key = node(
-            "compose-app:" + path + ":" + name,
+            "compose-app:" + name.casefold(),
             category,
             name[:100],
-            "Docker service",
+            tech,
             path,
             re.escape(name),
             basis="configuration",
-            role=(f"Service triển khai khai báo qua build trong {path}; chưa xác minh đang chạy."),
+            role=(
+                f"Cơ sở dữ liệu {tech} khai báo trong {path}; chưa xác minh đang chạy."
+                if category == "database"
+                else f"Hàng đợi thông điệp {tech} khai báo trong {path}; chưa xác minh đang chạy."
+                if category == "messaging"
+                else f"Service triển khai khai báo qua build trong {path}; chưa xác minh đang chạy."
+            ),
         )
         components[app_key].unit_kind = "application"
         compose_apps[name] = app_key
+
+    # Promote image-only Cache / DB / Message Broker / Gateway services connected to app services.
+    all_names = set(compose_apps) | set(image_infra)
+    referenced_infra: set[str] = set()
+    for raw_name, service in services.items():
+        name = str(raw_name)
+        if not isinstance(service, dict):
+            continue
+        deps = service.get("depends_on", [])
+        dep_list = [str(d) for d in deps] if isinstance(deps, (list, dict)) else []
+        if name in compose_apps:
+            for dep in dep_list:
+                if dep in image_infra:
+                    referenced_infra.add(dep)
+            for env_dep in _extract_compose_env_refs(service, set(image_infra), name):
+                referenced_infra.add(env_dep)
+        elif name in image_infra:
+            cat, _tech = image_infra[name]
+            if cat == "infrastructure" and (
+                any(d in compose_apps for d in dep_list)
+                or bool(_extract_compose_env_refs(service, set(compose_apps), name))
+            ):
+                referenced_infra.add(name)
+
+    for infra_name in sorted(referenced_infra):
+        category, tech = image_infra[infra_name]
+        # Reuse existing application-level store of same technology if uniquely present.
+        existing = next(
+            (
+                key
+                for key, comp in components.items()
+                if comp.environment == "application"
+                and comp.category == category
+                and comp.technology.casefold() == tech.casefold()
+                and comp.label.casefold() in {infra_name.casefold(), tech.casefold()}
+            ),
+            None,
+        )
+        if existing is not None:
+            compose_apps[infra_name] = existing
+            continue
+        infra_role = (
+            f"Bộ nhớ đệm (Cache) {tech} dùng bởi các service trong {path}."
+            if category == "database" and _is_cache_tech(tech)
+            else f"Cơ sở dữ liệu {tech} dùng bởi các service trong {path}."
+            if category == "database"
+            else f"Message Broker {tech} trung gian sự kiện trong {path}."
+            if category == "messaging"
+            else f"Cổng điều phối / Reverse Proxy {tech} trong {path}."
+        )
+        infra_key = node(
+            "compose-infra:" + infra_name.casefold(),
+            category,
+            infra_name[:100],
+            tech,
+            path,
+            re.escape(infra_name),
+            basis="configuration",
+            role=infra_role,
+        )
+        components[infra_key].unit_kind = "application"
+        compose_apps[infra_name] = infra_key
+
+    def _edge_meta(src_name: str, dep_name: str, source_reason: str) -> tuple[str, str]:
+        src_comp = components.get(compose_apps[src_name])
+        dep_comp = components.get(compose_apps[dep_name])
+        if dep_comp and dep_comp.category == "database":
+            if _is_cache_tech(dep_comp.technology):
+                return f"Cache · {dep_name}"[:100], "storage"
+            return f"DB · {dep_name}"[:100], "storage"
+        if dep_comp and dep_comp.category == "messaging":
+            return f"Event Bus · {dep_name}"[:100], "message"
+        if source_reason == "proxy" or (
+            src_comp
+            and (
+                src_comp.category == "infrastructure"
+                or src_comp.technology in {"Nginx", "HAProxy", "Envoy", "Traefik", "Caddy"}
+            )
+        ):
+            return f"HTTP Proxy → {dep_name}"[:100], "request"
+        if src_comp and src_comp.category == "frontend":
+            return f"HTTP/REST → {dep_name}"[:100], "request"
+        if source_reason == "env":
+            return f"HTTP/REST → {dep_name}"[:100], "request"
+        if dep_comp and dep_comp.category in {"backend", "worker"}:
+            return f"HTTP/REST → {dep_name}"[:100], "request"
+        return f"Phụ thuộc {dep_name}"[:100], "configuration"
 
     for raw_name, service in services.items():
         name = str(raw_name)
         if name not in compose_apps or not isinstance(service, dict):
             continue
+        seen_deps: set[str] = set()
         dependencies = service.get("depends_on", [])
         if isinstance(dependencies, (list, dict)):
             for raw_dep in dependencies:
                 dep = str(raw_dep)
-                if dep in compose_apps:
+                if dep in compose_apps and dep != name and dep not in seen_deps:
+                    seen_deps.add(dep)
+                    label, kind = _edge_meta(name, dep, "depends_on")
                     connect(
                         compose_apps[name],
                         compose_apps[dep],
-                        f"Phụ thuộc dịch vụ {dep}"[:100],
-                        "configuration",
+                        label,
+                        kind,
                         path,
                         re.escape(dep),
                         condition=(
                             "Theo depends_on trong Compose; chưa xác minh luồng mạng runtime."
                         ),
                     )
+        for dep in _extract_compose_env_refs(service, all_names, name):
+            if dep in compose_apps and dep != name and dep not in seen_deps:
+                seen_deps.add(dep)
+                label, kind = _edge_meta(name, dep, "env")
+                connect(
+                    compose_apps[name],
+                    compose_apps[dep],
+                    label,
+                    kind,
+                    path,
+                    re.escape(dep),
+                    condition=(
+                        "Theo biến môi trường trong Compose; chưa xác minh luồng mạng runtime."
+                    ),
+                )
+        ctx_prefix = compose_ctx.get(name, "")
+        for dep, cfg_path in _extract_nginx_proxy_targets(ctx_prefix, clean, all_names, name):
+            if dep in compose_apps and dep != name and dep not in seen_deps:
+                seen_deps.add(dep)
+                label, kind = _edge_meta(name, dep, "proxy")
+                connect(
+                    compose_apps[name],
+                    compose_apps[dep],
+                    label,
+                    kind,
+                    cfg_path,
+                    re.escape(dep),
+                    condition=(
+                        "Theo cấu hình proxy_pass trong Nginx; chưa xác minh luồng mạng runtime."
+                    ),
+                )
     return compose_apps
 
 
@@ -680,3 +1113,666 @@ def discover_package_modules(
                             pattern,
                             condition="Liên kết từ module tới kết nối dữ liệu/dịch vụ.",
                         )
+
+
+def _store_tech_family(technology: str) -> str | None:
+    low = technology.casefold()
+    for family, keywords in (
+        ("redis", ("redis", "valkey", "elasticache", "dragonfly", "keydb")),
+        ("memcached", ("memcached",)),
+        ("mongodb", ("mongo",)),
+        ("postgresql", ("postgres",)),
+        ("mysql", ("mysql", "mariadb")),
+        ("elasticsearch", ("elastic", "opensearch")),
+        ("rabbitmq", ("rabbit",)),
+        ("kafka", ("kafka", "redpanda")),
+        ("nats", ("nats",)),
+    ):
+        if any(k in low for k in keywords):
+            return family
+    return None
+
+
+def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -> dict[str, str]:
+    """Deduplicate Compose/language/shared-store duplicates and disambiguate identical labels.
+
+    Returns a mapping of dropped_id -> kept_id for any merged components.
+    """
+    merged_into: dict[str, str] = {}
+
+    def _resolve(cid: str) -> str:
+        seen: set[str] = set()
+        while cid in merged_into and cid not in seen:
+            seen.add(cid)
+            cid = merged_into[cid]
+        return cid
+
+    def _merge(keep_id: str, drop_id: str, *, upgrade_tech: bool = False) -> None:
+        keep_id = _resolve(keep_id)
+        drop_id = _resolve(drop_id)
+        if keep_id == drop_id or keep_id not in components or drop_id not in components:
+            return
+        keep = components[keep_id]
+        drop = components[drop_id]
+        generic_techs = {
+            "Docker service",
+            "Java",
+            "Python",
+            "JavaScript",
+            "TypeScript",
+            "Go",
+            "PHP",
+            "Ruby",
+            "Rust",
+            "C#",
+        }
+        if (
+            upgrade_tech
+            and keep.technology in generic_techs
+            and drop.technology not in {"Docker service", keep.technology}
+            and (keep.technology == "Docker service" or drop.technology not in generic_techs)
+        ):
+            keep.technology = drop.technology
+            if keep.category == "library" and drop.category != "library":
+                keep.category = drop.category
+        for eid in drop.evidence_ids:
+            if eid not in keep.evidence_ids and len(keep.evidence_ids) < 12:
+                keep.evidence_ids.append(eid)
+        merged_into[drop_id] = keep_id
+        del components[drop_id]
+
+    def _evidence_top_dirs(comp) -> set[str]:
+        dirs: set[str] = set()
+        for eid in comp.evidence_ids:
+            ev = proofs.get(eid)
+            if not ev or not ev.path or "/" not in ev.path:
+                continue
+            dirs.add(ev.path.split("/", 1)[0].casefold())
+        return dirs
+
+    # Pass A: Merge Compose service nodes with language-detected services
+    # whose evidence files live inside the same `<service_name>/` or `*-<service_name>/` folder.
+    compose_placeholders = [
+        cid
+        for cid, comp in list(components.items())
+        if comp.environment == "application"
+        and comp.basis == "configuration"
+        and comp.category in {"backend", "frontend", "worker", "infrastructure"}
+    ]
+    for cid in compose_placeholders:
+        if cid not in components:
+            continue
+        comp = components[cid]
+        svc_name = comp.label.strip().casefold()
+        for other_id, other in list(components.items()):
+            if other_id == cid or other_id not in components:
+                continue
+            if other.environment != "application":
+                continue
+            if other.category not in {"backend", "frontend", "worker", "infrastructure", "library"}:
+                continue
+            if other.technology in {"Docker service", "Logical module", "Logical service"}:
+                continue
+            top_dirs = _evidence_top_dirs(other)
+            if len(top_dirs) == 1:
+                only_dir = next(iter(top_dirs))
+                if only_dir == svc_name or (
+                    len(svc_name) >= 4 and only_dir.endswith("-" + svc_name)
+                ):
+                    _merge(cid, other_id, upgrade_tech=True)
+
+    # Drop root aggregator `Package Dự án chính` library when child microservices exist.
+    app_service_count = sum(
+        1
+        for comp in components.values()
+        if comp.environment == "application"
+        and comp.category in {"backend", "frontend", "worker", "infrastructure"}
+    )
+    if app_service_count >= 2:
+        for cid, comp in list(components.items()):
+            if (
+                comp.environment == "application"
+                and comp.category == "library"
+                and comp.label.strip().casefold() == "package dự án chính"
+            ):
+                del components[cid]
+
+    # Pass B: Merge code-detected stores (e.g. 2x `Redis` from server.js) into a single shared
+    # Compose infrastructure container of the same tech family (e.g. `redis` / `Redis Cache`).
+    compose_infra_by_family: dict[str, list[str]] = {}
+    for cid, comp in list(components.items()):
+        if comp.environment != "application" or comp.basis != "configuration":
+            continue
+        if comp.category not in {"database", "messaging"}:
+            continue
+        fam = _store_tech_family(comp.technology)
+        if fam:
+            compose_infra_by_family.setdefault(fam, []).append(cid)
+
+    for fam, targets in compose_infra_by_family.items():
+        if len(targets) != 1:
+            continue
+        keep_id = targets[0]
+        if keep_id not in components:
+            continue
+        for cid, comp in list(components.items()):
+            if cid == keep_id or cid not in components:
+                continue
+            if comp.environment != "application" or comp.basis != "source":
+                continue
+            if comp.category not in {"database", "messaging"}:
+                continue
+            if _store_tech_family(comp.technology) == fam:
+                _merge(keep_id, cid)
+
+    # Rewrite and deduplicate edges after merges.
+    if merged_into:
+        new_edges: dict = {}
+        seen_triples: dict[tuple[str, str, str], str] = {}
+        for eid, edge in list(edges.items()):
+            src = _resolve(edge.source)
+            tgt = _resolve(edge.target)
+            if src == tgt or src not in components or tgt not in components:
+                continue
+            if src != edge.source or tgt != edge.target:
+                edge = edge.model_copy(update={"source": src, "target": tgt})
+            triple = (src, tgt, edge.kind)
+            if triple in seen_triples:
+                existing_edge = new_edges[seen_triples[triple]]
+                for ev_id in edge.evidence_ids:
+                    if (
+                        ev_id not in existing_edge.evidence_ids
+                        and len(existing_edge.evidence_ids) < 12
+                    ):
+                        existing_edge.evidence_ids.append(ev_id)
+                continue
+            seen_triples[triple] = eid
+            new_edges[eid] = edge
+        edges.clear()
+        edges.update(new_edges)
+
+    # Pass C: Disambiguate any remaining application components sharing an identical label
+    # so every node on Overview has a distinctive, explainable name.
+    by_label: dict[str, list[str]] = {}
+    for cid, comp in components.items():
+        if comp.environment == "application":
+            by_label.setdefault(comp.label.strip().casefold(), []).append(cid)
+
+    for _norm, cids in by_label.items():
+        if len(cids) < 2:
+            continue
+        used_labels: set[str] = set()
+        for idx, cid in enumerate(cids, start=1):
+            comp = components[cid]
+            callers = sorted(
+                {
+                    components[e.source].label
+                    for e in edges.values()
+                    if e.target == cid
+                    and e.source in components
+                    and components[e.source].environment == "application"
+                }
+            )
+            qualifier = ""
+            if callers:
+                qualifier = ", ".join(callers[:2])
+            else:
+                top_dirs = sorted(_evidence_top_dirs(comp))
+                if top_dirs:
+                    qualifier = top_dirs[0]
+                elif comp.technology and comp.technology != comp.label:
+                    qualifier = comp.technology
+            candidate_label = (
+                f"{comp.label} · {qualifier}"[:100] if qualifier else f"{comp.label} #{idx}"[:100]
+            )
+            if candidate_label.casefold() in used_labels:
+                candidate_label = f"{candidate_label} #{idx}"[:100]
+            used_labels.add(candidate_label.casefold())
+            comp.label = candidate_label
+
+    return merged_into
+
+
+_SERVICE_SOURCE_EXTS = frozenset(
+    {
+        ".py",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".ts",
+        ".tsx",
+        ".jsx",
+        ".java",
+        ".kt",
+        ".go",
+        ".php",
+        ".cs",
+        ".rb",
+        ".rs",
+        ".properties",
+        ".yml",
+        ".yaml",
+        ".ini",
+        ".conf",
+    }
+)
+_HTTP_CLIENT_RE = re.compile(
+    r"(?:\brequests\.(?:get|post|put|patch|delete|request)\b"
+    r"|\bhttpx\b|\burllib\.request\b|\baiohttp\b"
+    r"|\baxios\b|\bfetch\s*\(|\brequest\s*\(|\bgot\s*\(|\bsuperagent\b"
+    r"|\bRestTemplate\b|\bWebClient\b|\bFeignClient\b|\bHttpClients?\b|\bCloseableHttpClient\b"
+    r"|\bhttp\.(?:Get|Post|NewRequest|Client)\b"
+    r"|\bcurl_init\b|\bGuzzleHttp\b|\bHttpClientInterface\b"
+    r"|lb://|configserver:https?://|https?://)",
+    re.I,
+)
+_GRPC_CLIENT_RE = re.compile(
+    r"(?:\bgrpc\.(?:Dial|insecure_channel|secure_channel|credentials)\b"
+    r"|\bManagedChannelBuilder\b|@GrpcClient\b|\bgrpc\.NewClient\b)",
+    re.I,
+)
+_MQ_PRODUCER_RE = re.compile(
+    r"(?:\bbasic_publish\b|\bPublisher\b|\bKafkaProducer\b|\bKafkaTemplate\b|\bRabbitTemplate\b"
+    r"|\bconvertAndSend\b|\bchannel\.sendToQueue\b|\bchannel\.publish\b"
+    r"|\b\.Publish\s*\(|\bproducer\.send\b)",
+    re.I,
+)
+_MQ_CONSUMER_RE = re.compile(
+    r"(?:\bbasic_consume\b|\bKafkaConsumer\b|@KafkaListener\b|@RabbitListener\b"
+    r"|\bchannel\.consume\b|\b\.Consume\s*\(|\bConsumeWithContext\b|\bSubscriber\b)",
+    re.I,
+)
+_SPRING_DB_PATTERNS = (
+    (r"(?:mysql-connector|jdbc:mysql:)", "MySQL", "mysql"),
+    (r"(?:org\.postgresql|jdbc:postgresql:)", "PostgreSQL", "postgresql"),
+    (
+        r"(?:spring-boot-starter-data-mongodb|spring\.data\.mongodb\.uri|mongodb://)",
+        "MongoDB",
+        "mongodb",
+    ),
+    (
+        r"(?:spring-boot-starter-data-redis|spring\.data\.redis|spring\.redis\.)",
+        "Redis Cache",
+        "redis",
+    ),
+)
+
+
+def _strip_service_prefix(label: str) -> str:
+    return re.sub(r"^(?:dịch vụ|package)\s+", "", label.strip(), flags=re.I).strip().casefold()
+
+
+def _broker_protocol_name(technology: str) -> str:
+    low = technology.casefold()
+    if "rabbit" in low or "activemq" in low:
+        return "AMQP"
+    if "kafka" in low or "redpanda" in low:
+        return "Kafka"
+    if "nats" in low:
+        return "NATS"
+    if "pulsar" in low:
+        return "Pulsar"
+    return "MQ"
+
+
+def discover_inter_service_calls(
+    clean: dict[str, str],
+    components: dict,
+    edges: dict,
+    proofs: dict,
+    node,
+    connect,
+) -> None:
+    """Detect synchronous (HTTP/REST, gRPC), async (Event Bus Pub/Sub), and manifest DB links."""
+    app_comps = {cid: comp for cid, comp in components.items() if comp.environment == "application"}
+    if len(app_comps) < 2:
+        return
+
+    # Map each app service to its candidate root folder prefixes and service name aliases.
+    service_dirs: dict[str, set[str]] = {}
+    name_to_cid: dict[str, str] = {}
+    for cid, comp in app_comps.items():
+        if comp.category in {"backend", "frontend", "worker", "infrastructure"}:
+            norm = _strip_service_prefix(comp.label)
+            aliases = {norm}
+            # Register short suffix alias (e.g. spring-petclinic-vets-service -> vets-service).
+            parts = norm.split("-")
+            if len(parts) >= 3 and parts[-1] in {"service", "server", "gateway", "api"}:
+                aliases.add("-".join(parts[-2:]))
+            for alias in aliases:
+                if len(alias) >= 2 and alias not in name_to_cid:
+                    name_to_cid[alias] = cid
+            dirs: set[str] = set()
+            for eid in comp.evidence_ids:
+                ev = proofs.get(eid)
+                if not ev or not ev.path or "/" not in ev.path:
+                    continue
+                first = ev.path.split("/", 1)[0]
+                if first.casefold() in aliases or (
+                    not ev.path.casefold().endswith(("compose.yml", "compose.yaml"))
+                    and first.casefold() not in {"k8s", "helm", "deploy", "infra", "docker", "docs"}
+                ):
+                    dirs.add(first + "/")
+            # Also match top-level folder directly named after the service or ending with -<name>.
+            top_dirs = {p.split("/", 1)[0] for p in clean if "/" in p}
+            for d in sorted(top_dirs):
+                d_low = d.casefold()
+                if d_low in aliases or (len(norm) >= 4 and d_low.endswith("-" + norm)):
+                    dirs.add(d + "/")
+            if dirs:
+                service_dirs[cid] = dirs
+
+    # Collect non-test source & config files belonging to each service.
+    service_files: dict[str, list[tuple[str, str]]] = {}
+    service_manifests: dict[str, list[tuple[str, str]]] = {}
+    for cid, dirs in service_dirs.items():
+        matched_files: list[tuple[str, str]] = []
+        matched_manifests: list[tuple[str, str]] = []
+        for path, content in sorted(clean.items()):
+            if not any(path.startswith(d) for d in dirs):
+                continue
+            low_path = path.casefold()
+            if "/test/" in low_path or "/tests/" in low_path or "/.mvn/" in low_path:
+                continue
+            name_only = PurePosixPath(path).name.casefold()
+            if name_only in {"pom.xml", "build.gradle", "build.gradle.kts"}:
+                matched_manifests.append((path, content))
+                continue
+            if low_path.endswith(("compose.yml", "compose.yaml")):
+                continue
+            if PurePosixPath(path).suffix.casefold() in _SERVICE_SOURCE_EXTS:
+                matched_files.append((path, content))
+        if matched_files:
+            service_files[cid] = matched_files
+        if matched_manifests:
+            service_manifests[cid] = matched_manifests
+
+    target_services = {
+        name: cid
+        for name, cid in name_to_cid.items()
+        if app_comps[cid].category in {"backend", "worker", "infrastructure"}
+    }
+
+    # 1. Detect synchronous HTTP/REST, lb:// Gateway routes, configserver, and gRPC calls.
+    for src_cid, files in service_files.items():
+        src_comp = app_comps[src_cid]
+        src_name = _strip_service_prefix(src_comp.label)
+        if src_comp.category in {"database", "messaging"}:
+            continue
+        combined = "\n".join(content for _, content in files)
+        has_http = bool(_HTTP_CLIENT_RE.search(combined))
+        has_grpc = bool(_GRPC_CLIENT_RE.search(combined))
+        if not has_http and not has_grpc:
+            continue
+
+        seen_targets: set[str] = set()
+        for tgt_name, tgt_cid in sorted(
+            target_services.items(), key=lambda kv: (-len(kv[0]), kv[0])
+        ):
+            if tgt_cid == src_cid or tgt_cid in seen_targets or tgt_name == src_name:
+                continue
+            env_token = re.sub(r"[^a-zA-Z0-9]+", "_", tgt_name).upper()
+            url_pat = re.compile(
+                rf"(?:https?|lb)://(?:[^/\s:@]+@)?{re.escape(tgt_name)}(?:[:/'\"`\s]|$)",
+                re.I,
+            )
+            env_pat = re.compile(
+                rf"\b{re.escape(env_token)}_(?:HOST|URL|ENDPOINT|ADDR|SERVICE|URI)\b",
+            )
+            grpc_pat = re.compile(
+                rf"(?:{re.escape(tgt_name)}:[0-9]{{4,5}}|\b{re.escape(env_token)}_(?:GRPC|ADDR|HOST)\b)",
+                re.I,
+            )
+
+            hit_path = None
+            hit_pattern = None
+            protocol = None
+            for path, content in files:
+                if has_grpc and grpc_pat.search(content) and _GRPC_CLIENT_RE.search(content):
+                    hit_path = path
+                    hit_pattern = re.escape(tgt_name)
+                    protocol = "gRPC"
+                    break
+                if url_pat.search(content):
+                    hit_path = path
+                    hit_pattern = re.escape(tgt_name)
+                    protocol = "HTTP/REST"
+                    break
+                if env_pat.search(content):
+                    hit_path = path
+                    hit_pattern = re.escape(env_token)
+                    protocol = "HTTP/REST"
+                    break
+
+            if not hit_path or not protocol:
+                continue
+            seen_targets.add(tgt_cid)
+
+            existing_edge = next(
+                (
+                    e
+                    for e in edges.values()
+                    if e.source == src_cid
+                    and e.target == tgt_cid
+                    and e.kind in {"request", "configuration"}
+                ),
+                None,
+            )
+            is_proxy = any(
+                k in src_comp.technology.casefold()
+                for k in ("nginx", "haproxy", "envoy", "traefik", "caddy", "gateway", "alb")
+            ) or (
+                src_comp.category == "infrastructure"
+                and any(k in src_name for k in ("gateway", "nginx", "proxy", "ingress", "alb"))
+            )
+            tgt_label = app_comps[tgt_cid].label
+            edge_label = (
+                f"HTTP Proxy → {tgt_label}"[:100] if is_proxy else f"{protocol} → {tgt_label}"[:100]
+            )
+            if existing_edge is not None:
+                existing_edge.label = edge_label
+                existing_edge.kind = "request"
+                existing_edge.protocol = "HTTP Proxy" if is_proxy else protocol
+                continue
+            connect(
+                src_cid,
+                tgt_cid,
+                edge_label,
+                "request",
+                hit_path,
+                hit_pattern,
+                protocol="HTTP Proxy" if is_proxy else protocol,
+                condition=(
+                    f"Gọi đồng bộ qua {protocol} phát hiện từ mã nguồn ({hit_path}); "
+                    "chưa xác minh runtime trace."
+                ),
+            )
+
+    # 2. Detect & refine Asynchronous Event Bus / Message Broker Pub/Sub edges.
+    broker_ids = {cid for cid, comp in app_comps.items() if comp.category == "messaging"}
+    for broker_id in broker_ids:
+        broker = app_comps[broker_id]
+        proto = _broker_protocol_name(broker.technology)
+        connected_services = {
+            e.source if e.target == broker_id else e.target
+            for e in edges.values()
+            if broker_id in {e.source, e.target}
+        }
+        # Connect services using KafkaTemplate/@KafkaListener or RabbitTemplate/@RabbitListener
+        # even if Compose `depends_on` omitted the broker on the producer/consumer side.
+        for src_id, files in service_files.items():
+            if src_id in connected_services or src_id == broker_id:
+                continue
+            combined = "\n".join(content for _, content in files)
+            matches_proto = ("kafka" in combined.casefold() and proto == "Kafka") or (
+                ("rabbit" in combined.casefold() or "amqp" in combined.casefold())
+                and proto == "AMQP"
+            )
+            if not matches_proto:
+                continue
+            is_prod = bool(_MQ_PRODUCER_RE.search(combined))
+            is_cons = bool(_MQ_CONSUMER_RE.search(combined))
+            if not is_prod and not is_cons:
+                continue
+            hit_path = next(
+                (p for p, c in files if _MQ_PRODUCER_RE.search(c) or _MQ_CONSUMER_RE.search(c)),
+                files[0][0],
+            )
+            if is_cons and not is_prod:
+                connect(
+                    broker_id,
+                    src_id,
+                    f"Async Sub ({proto})"[:100],
+                    "message",
+                    hit_path,
+                    protocol=f"Async {proto} (Consumer)",
+                    condition=(
+                        f"Nhận sự kiện bất đồng bộ qua {broker.technology} ({proto}); "
+                        "phát hiện từ mã nguồn."
+                    ),
+                )
+            else:
+                connect(
+                    src_id,
+                    broker_id,
+                    f"Async Pub ({proto})"[:100],
+                    "message",
+                    hit_path,
+                    protocol=f"Async {proto} (Producer)",
+                    condition=(
+                        f"Gửi sự kiện bất đồng bộ qua {broker.technology} ({proto}); "
+                        "phát hiện từ mã nguồn."
+                    ),
+                )
+
+        for _eid, edge in list(edges.items()):
+            if edge.target != broker_id or edge.source not in app_comps:
+                continue
+            src_id = edge.source
+            src_comp = app_comps[src_id]
+            combined = "\n".join(content for _, content in service_files.get(src_id, ()))
+            is_prod = bool(_MQ_PRODUCER_RE.search(combined))
+            is_cons = bool(_MQ_CONSUMER_RE.search(combined)) or src_comp.category == "worker"
+            if is_cons and not is_prod:
+                edge.source = broker_id
+                edge.target = src_id
+                edge.kind = "message"
+                edge.protocol = f"Async {proto} (Consumer)"
+                edge.label = f"Async Sub ({proto})"[:100]
+                edge.condition = (
+                    f"Nhận sự kiện bất đồng bộ qua {broker.technology} ({proto}); "
+                    "phát hiện từ mã/cấu hình."
+                )
+            else:
+                edge.kind = "message"
+                edge.protocol = f"Async {proto} (Producer)"
+                edge.label = f"Async Pub ({proto})"[:100]
+                edge.condition = (
+                    f"Gửi sự kiện bất đồng bộ qua {broker.technology} ({proto}); "
+                    "phát hiện từ mã/cấu hình."
+                )
+
+    # 3. Detect Database / Cache drivers in Java/Spring manifests when service has no DB edge yet.
+    services_with_storage = {e.source for e in edges.values() if e.kind == "storage"}
+    for src_id in sorted(set(service_manifests) | set(service_files)):
+        if src_id in services_with_storage or src_id not in app_comps:
+            continue
+        src_comp = app_comps[src_id]
+        if src_comp.category not in {"backend", "worker"}:
+            continue
+        docs_to_scan = [
+            *service_manifests.get(src_id, ()),
+            *[
+                (p, c)
+                for p, c in service_files.get(src_id, ())
+                if PurePosixPath(p).suffix.casefold() in {".properties", ".yml", ".yaml"}
+            ],
+        ]
+        if not docs_to_scan:
+            continue
+        for pat, db_tech, db_label in _SPRING_DB_PATTERNS:
+            hit = next(((p, c) for p, c in docs_to_scan if re.search(pat, c, re.I)), None)
+            if not hit:
+                continue
+            hit_path, _ = hit
+            # Reuse existing overview DB/Cache container of same tech family if present.
+            fam = _store_tech_family(db_tech)
+            db_id = next(
+                (
+                    cid
+                    for cid, comp in components.items()
+                    if comp.environment == "application"
+                    and comp.category == "database"
+                    and _store_tech_family(comp.technology) == fam
+                ),
+                None,
+            )
+            if db_id is None:
+                db_id = node(
+                    "manifest-store:" + db_label,
+                    "database",
+                    db_label,
+                    db_tech,
+                    hit_path,
+                    basis="configuration",
+                    role=(
+                        f"Cơ sở dữ liệu {db_tech} khai báo qua driver/cấu hình; "
+                        "chưa xác minh đang chạy."
+                    ),
+                )
+                components[db_id].unit_kind = "application"
+                app_comps[db_id] = components[db_id]
+            edge_prefix = "Cache" if _is_cache_tech(db_tech) else "DB"
+            connect(
+                src_id,
+                db_id,
+                f"{edge_prefix} · {components[db_id].label}"[:100],
+                "storage",
+                hit_path,
+                protocol=db_tech,
+                condition=(
+                    f"Phát hiện driver/cấu hình {db_tech} trong {hit_path}; chưa xác minh runtime."
+                ),
+            )
+            break
+
+    # Drop redundant configuration-only edges when a stronger edge connects the same pair
+    # OR when a Gateway/Proxy already has an outgoing HTTP Proxy request edge in reverse.
+    stronger_pairs: dict[tuple[str, str], object] = {}
+    proxy_pairs: set[tuple[str, str]] = set()
+    for edge in edges.values():
+        if edge.kind in {"storage", "request", "message"}:
+            stronger_pairs.setdefault((edge.source, edge.target), edge)
+        if edge.kind == "request" and edge.protocol == "HTTP Proxy":
+            proxy_pairs.add((edge.source, edge.target))
+    for eid, edge in list(edges.items()):
+        if edge.kind != "configuration":
+            continue
+        if (edge.source, edge.target) in stronger_pairs:
+            target_edge = stronger_pairs[(edge.source, edge.target)]
+            for ev_id in edge.evidence_ids:
+                if ev_id not in target_edge.evidence_ids and len(target_edge.evidence_ids) < 12:
+                    target_edge.evidence_ids.append(ev_id)
+            del edges[eid]
+        elif (edge.target, edge.source) in proxy_pairs:
+            del edges[eid]
+
+    # 3. Ensure existing HTTP Proxy / DB / Cache edges also carry explicit protocol metadata.
+    for edge in edges.values():
+        if edge.protocol:
+            continue
+        src_comp = app_comps.get(edge.source)
+        tgt_comp = app_comps.get(edge.target)
+        if not src_comp or not tgt_comp:
+            continue
+        if edge.kind == "request" and (
+            src_comp.category == "infrastructure"
+            or src_comp.technology in {"Nginx", "HAProxy", "Envoy", "Traefik", "Caddy"}
+        ):
+            edge.protocol = "HTTP Proxy"
+        elif edge.kind == "request":
+            edge.protocol = "HTTP/REST"
+        elif edge.kind == "storage" and tgt_comp.category == "database":
+            edge.protocol = tgt_comp.technology
+        elif edge.kind == "message" and tgt_comp.category == "messaging":
+            edge.protocol = f"Async {_broker_protocol_name(tgt_comp.technology)}"

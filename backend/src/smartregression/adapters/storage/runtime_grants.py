@@ -12,7 +12,7 @@ import re
 
 from sqlalchemy import text
 
-EXPECTED_SCHEMA_REVISION = "20261205_29"
+EXPECTED_SCHEMA_REVISION = "20261205_30"
 
 _ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 

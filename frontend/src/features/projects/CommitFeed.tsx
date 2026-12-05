@@ -30,7 +30,6 @@ export function CommitFeed({
   const [items, setItems] = useState<NotificationItem[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
@@ -67,6 +66,12 @@ export function CommitFeed({
   }, [projectId, filter, refreshTick])
 
   useEffect(() => {
+    const onRefresh = () => setRefreshTick(v => v + 1)
+    window.addEventListener('sr:notifications-refresh', onRefresh)
+    return () => window.removeEventListener('sr:notifications-refresh', onRefresh)
+  }, [])
+
+  useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     if (previewTarget) {
@@ -99,31 +104,6 @@ export function CommitFeed({
     setLoading(true)
     setError('')
     setFilter(next)
-  }
-
-  async function syncLatest() {
-    setSyncing(true)
-    setError('')
-    setNotice('')
-    try {
-      const created = await productRequest<NotificationItem | null>(
-        `/projects/${projectId}/notifications/sync-latest`,
-        'POST',
-        {},
-      )
-      setNotice(
-        created
-          ? `Đã cập nhật nhật ký từ commit ${created.target_commit.slice(0, 8)}.`
-          : 'Chưa có commit mới trên kho mã nguồn.',
-      )
-      notifyRefresh()
-      setLoading(true)
-      setRefreshTick(v => v + 1)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chưa cập nhật được từ commit mới nhất.')
-    } finally {
-      setSyncing(false)
-    }
   }
 
   async function markRead(id: string) {
@@ -219,9 +199,6 @@ export function CommitFeed({
           ))}
         </div>
         <div className="commit-feed-actions">
-          <button type="button" disabled={syncing || archived} onClick={() => void syncLatest()}>
-            {syncing ? 'Đang đọc commit mới nhất…' : 'Cập nhật từ commit mới nhất'}
-          </button>
           {items.some(i => !i.read_at) && (
             <button type="button" onClick={() => void markAllRead()}>
               Đánh dấu đã đọc hết
@@ -240,7 +217,7 @@ export function CommitFeed({
           <p className="muted" style={{ marginBottom: 12 }}>
             {filter === 'focus'
               ? 'Chưa có đợt commit nào chạm vào các thư mục bạn đang theo dõi. Bạn có thể cấu hình vùng phụ trách trong tab Thành viên.'
-              : 'Mỗi khi có commit mới được đồng bộ từ GitHub, thẻ thay đổi sẽ xuất hiện tại đây cho toàn bộ thành viên. Bạn cũng có thể bấm “Cập nhật từ commit mới nhất” để tạo thẻ ngay.'}
+              : 'Mỗi khi có commit mới được đồng bộ từ GitHub, thẻ thay đổi sẽ xuất hiện tại đây cho toàn bộ thành viên. Bạn cũng có thể bấm “Kiểm tra cập nhật” ở thanh phía trên để đồng bộ ngay.'}
           </p>
         </div>
       )}
