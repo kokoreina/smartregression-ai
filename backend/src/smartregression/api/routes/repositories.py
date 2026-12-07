@@ -24,6 +24,10 @@ def repository_router(service: RepositoryService) -> APIRouter:
     def check_origin(request: Request) -> None:
         if request.url.hostname not in {"localhost", "127.0.0.1", "testserver"}:
             raise HTTPException(403, "local_host_required")
+        sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
+        sec_fetch_mode = request.headers.get("sec-fetch-mode", "").strip().lower()
+        if sec_fetch_site == "cross-site" or sec_fetch_mode == "navigate":
+            raise HTTPException(403, "local_origin_required")
         origin = request.headers.get("origin")
         if origin:
             try:

@@ -28,7 +28,7 @@
   --ccb-shadow: 0 12px 32px rgb(15 23 42 / 12%), 0 2px 6px rgb(15 23 42 / 6%);
 
   position: relative;
-  z-index: 25;
+  z-index: 15;
   margin: 0 0 14px;
   padding: 9px 11px;
   border-radius: 12px;
@@ -420,7 +420,7 @@
 .sr-ccb-popover {
   position: absolute;
   top: calc(100% + 8px);
-  z-index: 60;
+  z-index: 30;
   border-radius: 12px;
   border: 1px solid var(--ccb-border-strong);
   background: var(--ccb-popover);
@@ -428,12 +428,14 @@
   overflow: hidden;
   opacity: 0;
   transform: translateY(-6px) scale(0.98);
+  pointer-events: none;
   transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sr-ccb-popover.is-open {
   opacity: 1;
   transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 
 .sr-ccb-popover-base {

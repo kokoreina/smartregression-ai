@@ -197,7 +197,7 @@ main.workspace-main:has(.explorer-page) { max-width: 1800px; padding: 28px 28px 
   .workspace-shell { display: block; }
   .workspace-sidebar { display: none; }
   .navigation-toggle { display: inline-flex; align-items: center; justify-content: center; }
-  .navigation-open .workspace-sidebar { display: flex; position: fixed; z-index: 40; top: 60px; height: calc(100dvh - 60px); width: min(285px, 90vw); box-shadow: 10px 0 30px color-mix(in srgb, var(--foreground) 10%, transparent); }
+  .navigation-open .workspace-sidebar { display: flex; position: fixed; z-index: 55; top: 60px; height: calc(100dvh - 60px); width: min(285px, 90vw); box-shadow: 10px 0 30px color-mix(in srgb, var(--foreground) 10%, transparent); }
   .navigation-open .sidebar-label { display: block; }
   .navigation-open .workspace-sidebar nav { display: grid; }
   .navigation-open .sidebar-footer { display: grid; }

@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } fro
 import type { components } from '../../types/generated'
 import { accountApi, AccountError, productRequest, type CurrentUser } from './authClient'
 import { useAuth } from './authContext'
+import { isSafeOAuthAuthorizeUrl, markOAuthPending } from './tabSession'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { BrandLogo } from '../../components/BrandLogo'
 import { RepositoryArtwork } from './RepositoryArtwork'
@@ -90,7 +91,7 @@ function GithubGlyph() {
 }
 
 export function AuthForm({ kind }: { kind: Kind }) {
-  const { state, accept, refresh } = useAuth()
+  const { state, accept, clear, refresh } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -132,6 +133,10 @@ export function AuthForm({ kind }: { kind: Kind }) {
       const result = provider === 'github'
         ? await accountApi.startGithubLogin()
         : await accountApi.startGoogleLogin()
+      if (!isSafeOAuthAuthorizeUrl(result.authorize_url, provider)) {
+        throw new Error('Địa chỉ chuyển hướng OAuth không hợp lệ.')
+      }
+      markOAuthPending()
       window.location.assign(result.authorize_url)
     } catch (cause) {
       if (active.current) {
@@ -178,7 +183,8 @@ export function AuthForm({ kind }: { kind: Kind }) {
           : await accountApi.reset({ token, password: value('password') })
         if (!active.current) return
         setMessage(result.message)
-        if (kind === 'verify' || kind === 'reset') { setToken(''); form.reset(); await refresh() }
+        if (kind === 'reset') { setToken(''); form.reset(); clear() }
+        else if (kind === 'verify') { setToken(''); form.reset(); await refresh() }
       }
     } catch (cause) {
       if (active.current) {
@@ -340,6 +346,9 @@ export function AccountView({ user }: { user: CurrentUser }) {
     setGithubBusy(true); inFlight.current = true; setError(''); setMessage('')
     try {
       const result = await accountApi.startGithubOAuth()
+      if (!isSafeOAuthAuthorizeUrl(result.authorize_url, 'github')) {
+        throw new Error('Địa chỉ chuyển hướng GitHub OAuth không hợp lệ.')
+      }
       window.location.assign(result.authorize_url)
     } catch (cause) {
       if (active.current) {

@@ -19,8 +19,6 @@ const Projects = lazy(() => import('../features/projects/Projects').then(m => ({
 const ProjectDetail = lazy(() => import('../features/projects/Projects').then(m => ({ default: m.ProjectDetail })))
 const RunDetail = lazy(() => import('../features/projects/Runs').then(m => ({ default: m.RunDetail })))
 const Explorer = lazy(() => import('../features/explorer/Explorer').then(m => ({ default: m.Explorer })))
-const WhatIf = lazy(() => import('../features/explorer/Scenarios').then(m => ({ default: m.WhatIf })))
-const SavedScenario = lazy(() => import('../features/explorer/Scenarios').then(m => ({ default: m.SavedScenario })))
 const SavedReports = lazy(() => import('../features/reports/SavedReports').then(m => ({ default: m.SavedReports })))
 
 type ProjectSummary = components['schemas']['Project']
@@ -409,8 +407,6 @@ export function ApplicationRoutes({ local }: { local: boolean | null }) {
         <Route path="projects/:projectId" element={<ProjectDetail />} />
         <Route path="projects/:projectId/runs/:runId" element={<RunDetail />} />
         <Route path="projects/:projectId/explorer" element={<Explorer />} />
-        <Route path="projects/:projectId/what-if" element={<WhatIf />} />
-        <Route path="projects/:projectId/scenarios/:scenarioId" element={<SavedScenario />} />
         <Route path="settings" element={<ProjectSettingsHub />} />
         <Route path="members" element={<ProjectMembersHub />} />
         <Route path="invites/accept" element={<InviteAcceptPage />} />

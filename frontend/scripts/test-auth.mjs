@@ -70,6 +70,46 @@ try {
   globalThis.fetch = async () => { throw new TypeError('private network detail') }
   await assert.rejects(accountApi.me(), error => !error.message.includes('private network detail') && error.message.includes('Không kết nối được máy chủ'))
   checks++
+
+  const {
+    clearOAuthPending,
+    clearTabSession,
+    getTabSessionUserId,
+    hasOAuthPending,
+    isEmbeddedInFrame,
+    isSafeOAuthAuthorizeUrl,
+    markOAuthPending,
+    setTabSessionUserId,
+  } = await server.ssrLoadModule('/src/features/auth/tabSession.ts')
+  const store = new Map()
+  const mockStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)) },
+    removeItem: key => { store.delete(key) },
+  }
+  const topWin = {}
+  globalThis.window = { sessionStorage: mockStorage, self: topWin, top: topWin }
+  clearTabSession()
+  assert.equal(getTabSessionUserId(), null, 'Fresh tab without sessionStorage grant must not auto-authenticate')
+  assert.equal(hasOAuthPending(), false)
+  setTabSessionUserId('user-1')
+  assert.equal(getTabSessionUserId(), 'user-1')
+  // Simulating pasting URL into a brand-new tab (empty sessionStorage)
+  store.clear()
+  assert.equal(getTabSessionUserId(), null, 'New tab with empty sessionStorage must reject prior memory state')
+  markOAuthPending(1000)
+  assert.equal(hasOAuthPending(1500), true)
+  assert.equal(hasOAuthPending(1000 + 600_001), false)
+  clearOAuthPending()
+  assert.equal(isEmbeddedInFrame(), false)
+  globalThis.window = { sessionStorage: mockStorage, self: topWin, top: {} }
+  assert.equal(isEmbeddedInFrame(), true, 'Embedded iframe must be detected')
+  assert.equal(isSafeOAuthAuthorizeUrl('https://github.com/login/oauth/authorize?client_id=1', 'github'), true)
+  assert.equal(isSafeOAuthAuthorizeUrl('https://accounts.google.com/o/oauth2/v2/auth?client_id=1', 'google'), true)
+  assert.equal(isSafeOAuthAuthorizeUrl('https://evil.example/login/oauth/authorize', 'github'), false)
+  assert.equal(isSafeOAuthAuthorizeUrl('javascript:alert(1)', 'google'), false)
+  assert.equal(isSafeOAuthAuthorizeUrl('http://github.com/login/oauth/authorize', 'github'), false)
+  checks += 12
   console.log(`${checks} auth UI/transport checks passed (SSR, not browser)`)
 } finally {
   globalThis.fetch = originalFetch

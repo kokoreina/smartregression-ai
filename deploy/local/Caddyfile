@@ -9,6 +9,9 @@ https://localhost:8443 {
     X-Content-Type-Options nosniff
     Referrer-Policy no-referrer
     X-Frame-Options DENY
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Cross-Origin-Opener-Policy same-origin
+    Cross-Origin-Resource-Policy same-origin
     Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
   }
   @api path /api/* /health
@@ -20,6 +23,8 @@ https://localhost:8443 {
     }
   }
   handle {
+    @html not path /assets/* /favicon.svg /theme-init.js
+    header @html Cache-Control "no-store"
     root * /srv
     try_files {path} /index.html
     file_server

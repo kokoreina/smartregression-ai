@@ -5,7 +5,6 @@ import type { components } from '../../types/generated'
 import { productRequest } from '../auth/authClient'
 import { useAuth } from '../auth/authContext'
 import { FormNotice } from '../auth/AuthViews'
-import { useRepositorySync } from './repositorySyncContext'
 import { notifyRefresh } from './notificationEvents'
 
 type Project = components['schemas']['Project']
@@ -15,7 +14,7 @@ type WatchPaths = components['schemas']['MemberWatchPathsUpdate']
 type RepoWatch = components['schemas']['RepositoryWatch']
 type RepoOverview = components['schemas']['RepositoryOverview']
 
-type SettingsTab = 'general' | 'scope' | 'advanced' | 'danger'
+type SettingsTab = 'general' | 'scope' | 'danger'
 
 const MAX_WATCH_PATHS = 20
 
@@ -51,7 +50,6 @@ export function ProjectSettingsView({
 }) {
   const { state } = useAuth()
   const me = state.kind === 'user' ? state.user : null
-  const sync = useRepositorySync()
 
   const [tab, setTab] = useState<SettingsTab>('general')
   const [title, setTitle] = useState(project.title)
@@ -74,10 +72,6 @@ export function ProjectSettingsView({
   const [activityOpen, setActivityOpen] = useState(initialShowActivity)
   const [activity, setActivity] = useState<ActivityPage | null>(null)
   const [activityBusy, setActivityBusy] = useState(false)
-
-  // AST Reindex feedback
-  const [reindexing, setReindexing] = useState(false)
-  const [reindexDone, setReindexDone] = useState(false)
 
   // Sync form fields when project updates from server
   const prevVersionRef = useRef(project.version)
@@ -244,25 +238,6 @@ export function ProjectSettingsView({
     }
   }
 
-  async function triggerReindex() {
-    if (!sync || reindexing || project.archived) return
-    setReindexing(true)
-    setReindexDone(false)
-    setLocalError('')
-    setLocalNotice('')
-    try {
-      await sync.check()
-      await sync.readLatest(true)
-      setReindexDone(true)
-      setLocalNotice('Đã kích hoạt đồng bộ lại chỉ mục AST và kiểm tra commit mới từ GitHub.')
-      window.setTimeout(() => setReindexDone(false), 2000)
-    } catch (cause) {
-      setLocalError(cause instanceof Error ? cause.message : 'Chưa đồng bộ lại được chỉ mục AST.')
-    } finally {
-      setReindexing(false)
-    }
-  }
-
   async function loadMoreActivity() {
     if (!activity?.next_cursor || activityBusy) return
     setActivityBusy(true)
@@ -281,7 +256,6 @@ export function ProjectSettingsView({
   const navItems: Array<{ id: SettingsTab; label: string; danger?: boolean }> = [
     { id: 'general', label: 'Thông tin chung' },
     { id: 'scope', label: 'Phạm vi & Cảnh báo' },
-    { id: 'advanced', label: 'Công cụ nâng cao' },
     { id: 'danger', label: 'Vùng nguy hiểm', danger: true },
   ]
 
@@ -484,61 +458,6 @@ export function ProjectSettingsView({
                     onClick={() => setAutoTrack(prev => !prev)}
                   >
                     <span className="sr-toggle-thumb" />
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {tab === 'advanced' && (
-            <section className="sr-set-card" aria-label="Công cụ nâng cao">
-              <div className="sr-set-card-head">
-                <h2>Công cụ nâng cao</h2>
-                <p>Mô phỏng thay đổi trước khi sửa mã nguồn và đồng bộ lại chỉ mục AST.</p>
-              </div>
-              <div className="sr-set-card-body">
-                <div className="sr-set-feature-box">
-                  <div>
-                    <div className="sr-set-row-title">Thử thay đổi &amp; So sánh phương án (What-If)</div>
-                    <div className="sr-set-row-sub">
-                      Chạy phân tích tĩnh AST trước để xem cây phụ thuộc và dự đoán vùng ảnh hưởng trước khi tạo PR.
-                    </div>
-                  </div>
-                  <Link to={`/app/projects/${project.id}/what-if`} className="sr-ui-btn">
-                    Mở công cụ →
-                  </Link>
-                </div>
-
-                <div className="sr-set-divider" />
-
-                <div className="sr-set-switch-row">
-                  <div>
-                    <div className="sr-set-row-title">Đồng bộ lại chỉ mục AST</div>
-                    <div className="sr-set-row-sub">
-                      Kiểm tra commit mới từ GitHub và quét lại đồ thị kiến trúc nếu sơ đồ dịch vụ bị lệch.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="sr-ui-btn"
-                    disabled={reindexing || project.archived || !sync}
-                    onClick={() => void triggerReindex()}
-                  >
-                    <svg
-                      className={`sr-spin-icon${reindexing ? ' is-spinning' : ''}`}
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                      <path d="M21 3v5h-5" />
-                    </svg>
-                    <span>{reindexing ? 'Đang đồng bộ…' : reindexDone ? 'Đã đồng bộ' : 'Đồng bộ lại'}</span>
                   </button>
                 </div>
               </div>

@@ -1184,7 +1184,6 @@ function ChangePanel({
                 </div>
                 <div className="repo-change-detail-actions">
                   <button type="button" disabled={sourceBusy} onClick={() => void loadSelectedFile()}>{sourceBusy ? 'Đang đọc…' : fileSource?.key === sourceKey ? 'Ẩn nội dung file' : 'Xem toàn bộ file'}</button>
-                  {selectedChange?.change !== 'deleted' && <Link className="primary-button" title="Mở công cụ giả lập chỉnh sửa file này để xem trước ảnh hưởng" to={`/app/projects/${project}/what-if?commit=${result.target}&path=${encodeURIComponent(selected)}`}>Giả lập sửa file →</Link>}
                 </div>
               </div>}
             </div>
@@ -1412,25 +1411,27 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
           onSelectCommit={selectCommit}
           onSelectPair={selectPair}
         />
-      ) : <><div className="repo-version-row"><strong>{overview?.full_name ?? 'Dự án đã chọn'}</strong><CommitPicker key={commit} label={overview ? '10 phiên bản gần nhất' : 'Phiên bản đang xem (danh sách mới chưa sẵn sàng)'} value={commit} commits={overview?.commits ?? []} pullRequests={openPullRequests} onChange={selectCommit} /></div>{openPullRequests.length > 0 && (
-        <div className="repo-open-prs" role="region" aria-label="Pull Requests đang mở chưa merge">
-          <span className="repo-open-prs-label">⎇ Pull Request đang mở (chưa merge):</span>
-          <div className="repo-open-prs-list">
-            {openPullRequests.slice(0, 6).map(pr => (
-              <button
-                key={`pr-pill-${pr.number}-${pr.head_sha}`}
-                type="button"
-                className={`repo-pr-chip${commit === pr.head_sha ? ' is-active' : ''}`}
-                aria-pressed={commit === pr.head_sha}
-                onClick={() => selectCommit(pr.head_sha)}
-              >
-                <span className="repo-pr-chip-num">PR #{pr.number}</span>
-                <span className="repo-pr-chip-title">{pr.title}</span>
-                <code className="repo-pr-chip-ref">{pr.head_ref} → {pr.base_ref}</code>
-              </button>
-            ))}
-          </div>
+      ) : /^[0-9a-f]{40}$/.test(commit) ? (
+        <DirectoryBrowser
+          key={`${projectId}:${commit}:structure`}
+          project={projectId}
+          commit={commit}
+          commits={overview?.commits ?? []}
+          pullRequests={openPullRequests}
+          onSelectCommit={selectCommit}
+        />
+      ) : (
+        <div className="repo-version-row">
+          <strong>{overview?.full_name ?? 'Dự án đã chọn'}</strong>
+          <CommitPicker
+            key={commit}
+            label={overview ? '10 phiên bản gần nhất' : 'Phiên bản đang xem (danh sách mới chưa sẵn sàng)'}
+            value={commit}
+            commits={overview?.commits ?? []}
+            pullRequests={openPullRequests}
+            onChange={selectCommit}
+          />
         </div>
-      )}{/^[0-9a-f]{40}$/.test(commit) ? <DirectoryBrowser key={`${projectId}:${commit}:structure`} project={projectId} commit={commit} /> : <p>Chọn một phiên bản để bắt đầu.</p>}</>}
+      )}
   </section>
 }

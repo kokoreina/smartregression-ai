@@ -5,6 +5,7 @@ import type { components } from '../../../types/generated'
 import { AccountError, productRequest } from '../../auth/authClient'
 import { useRepositorySync } from '../../projects/repositorySyncContext'
 import { ArchitectureToolbar, type ArchitectureVersionInfo } from './ArchitectureToolbar'
+import { EvidenceInspector } from './EvidenceInspector'
 import './systemArchitecture.css'
 
 type View = components['schemas']['SystemArchitectureView']
@@ -392,12 +393,29 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
     {error && <p role="alert" className="system-notice is-error">{error}<button onClick={()=>setRetry(n=>n+1)}>Thử hiển thị lại</button></p>}
     {render?.truncated && <p className="system-notice">Đang hiển thị tối đa 150 thành phần. Chọn nhóm để xem phần còn lại.</p>}
     <div className={`system-layout${selected ? ' has-inspector':''}`}><div className="system-native">{!expanded && frame}</div>
-    {selected && <aside className="system-inspector"><button onClick={()=>{sourceFlight.current++;setSelected('');setSource(null);setActiveProofId('')}}>Đóng chi tiết</button><h3>{node?.label ?? edge?.label}</h3><p>{node?.role ?? edge?.condition}</p>{node && <p>{node.technology} · {node.basis==='source'?'Tìm thấy trong mã':node.basis==='configuration'?'Được khai báo trong cấu hình':'Mô tả trong tài liệu'}</p>}{edge?.protocol && <p><strong>Giao thức giao tiếp: {edge.protocol}</strong></p>}{edge && <div className="system-edge-endpoints"><button onClick={()=>{openSelection(edge.source);focusInDiagram({nodeId:edge.source})}}>Từ: {doc.components.find(c=>c.id===edge.source)?.label}</button><button onClick={()=>{openSelection(edge.target);focusInDiagram({nodeId:edge.target})}}>Đến: {doc.components.find(c=>c.id===edge.target)?.label}</button></div>}
-      {node && (outgoing.length > 0 || incoming.length > 0) && <div className="system-links">
-        {outgoing.length > 0 && <><h4>Đường dẫn đi ra ({outgoing.length})</h4><ul className="system-link-list">{outgoing.map(rel=><li key={rel.id}><button onClick={()=>{openSelection(rel.id);focusInDiagram({edgeId:rel.id,fromId:rel.source,toId:rel.target})}}><span>OUT → {doc.components.find(c=>c.id===rel.target)?.label}</span><small>{rel.label}</small></button></li>)}</ul></>}
-        {incoming.length > 0 && <><h4>Đường dẫn đi vào ({incoming.length})</h4><ul className="system-link-list">{incoming.map(rel=><li key={rel.id}><button onClick={()=>{openSelection(rel.id);focusInDiagram({edgeId:rel.id,fromId:rel.source,toId:rel.target})}}><span>IN ← {doc.components.find(c=>c.id===rel.source)?.label}</span><small>{rel.label}</small></button></li>)}</ul></>}
-      </div>}
-      <h4>Bằng chứng</h4>{proofs.map(proof=><div key={proof.id} className={proof.id===activeProofId ? 'system-proof is-active' : 'system-proof'}><div className="system-proof-head"><code>{proof.path}:{proof.line_start}–{proof.line_end}</code>{proof.id===activeProofId && <span className="system-proof-active-badge">Đang hiển thị</span>}</div><button type="button" onClick={()=>void read(proof)}>Mở bằng chứng trong nguồn</button></div>)}{source && <pre tabIndex={0}>{source.content}</pre>}</aside>}</div>
+    {selected && (
+      <EvidenceInspector
+        doc={doc}
+        node={node}
+        edge={edge}
+        proofs={proofs}
+        activeProofId={activeProofId}
+        source={source}
+        outgoing={outgoing}
+        incoming={incoming}
+        onSelectProof={proof => void read(proof)}
+        onSelectTarget={(id, focusOpts) => {
+          openSelection(id)
+          focusInDiagram(focusOpts)
+        }}
+        onClose={() => {
+          sourceFlight.current++
+          setSelected('')
+          setSource(null)
+          setActiveProofId('')
+        }}
+      />
+    )}</div>
     <dialog ref={dialog} className="system-fullscreen" onCancel={()=>setExpanded(false)}><button onClick={()=>setExpanded(false)}>Thu gọn kiến trúc</button>{expanded && frame}</dialog>
     {standaloneComponents.length > 0 && <div className="system-standalone"><span>Thành phần chạy riêng / chưa có liên kết trực tiếp ({standaloneComponents.length}):</span><div className="system-standalone-chips">{standaloneComponents.map(item => <button key={item.id} type="button" className={selected === item.id ? 'is-selected' : ''} onClick={() => openSelection(item.id)}>{item.label} <small>· {item.technology}</small></button>)}</div></div>}
   </section>

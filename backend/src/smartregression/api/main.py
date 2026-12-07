@@ -211,7 +211,37 @@ def create_app(
         }:
             return JSONResponse(status_code=404, content={"code": "not_found"})
         auth_path = request.url.path.startswith("/api/v1/")
-        if request.method in {"POST", "PATCH", "PUT"} and (
+        if auth_path and request.url.path not in {
+            "/api/v1/auth/google/oauth/callback",
+            "/api/v1/auth/github/oauth/callback",
+            "/api/v1/github/webhook",
+        }:
+            sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
+            sec_fetch_mode = request.headers.get("sec-fetch-mode", "").strip().lower()
+            sec_fetch_dest = request.headers.get("sec-fetch-dest", "").strip().lower()
+            if sec_fetch_site == "cross-site":
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "code": "invalid_origin",
+                        "message": "Địa chỉ mở ứng dụng không khớp cấu hình server.",
+                    },
+                )
+            if sec_fetch_mode == "navigate" or sec_fetch_dest in {
+                "document",
+                "iframe",
+                "frame",
+                "object",
+                "embed",
+            }:
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "code": "direct_api_navigation_blocked",
+                        "message": "Không cho phép mở trực tiếp đường dẫn API từ trình duyệt.",
+                    },
+                )
+        if request.method in {"POST", "PATCH", "PUT", "DELETE"} and (
             auth_path
             or request.url.path
             in {
@@ -220,7 +250,8 @@ def create_app(
                 "/repository-analyses",
             }
         ):
-            if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+            content_type = request.headers.get("content-type", "").split(";")[0].strip()
+            if request.method != "DELETE" and content_type != "application/json":
                 return JSONResponse(
                     status_code=415,
                     content={"code": "json_required", "message": "Yêu cầu phải là JSON."},
@@ -240,12 +271,32 @@ def create_app(
                         content={"code": "request_limit", "message": "Yêu cầu quá lớn."},
                     )
                 parts.append(part)
+            if request.method == "DELETE" and size > 0 and content_type != "application/json":
+                return JSONResponse(
+                    status_code=415,
+                    content={"code": "json_required", "message": "Yêu cầu phải là JSON."},
+                )
             request._body = b"".join(parts)
         response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         if request.url.path.startswith("/api/v1/"):
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Content-Type-Options"] = "nosniff"
+            if not 300 <= response.status_code < 400:
+                response.headers.setdefault(
+                    "Content-Security-Policy",
+                    "default-src 'none'; frame-ancestors 'none'; "
+                    "base-uri 'none'; form-action 'none'",
+                )
         return response
 
     @app.exception_handler(RequestValidationError)

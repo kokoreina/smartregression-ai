@@ -82,7 +82,7 @@ def auth_router() -> APIRouter:
         ):
             raise AuthFailure("csrf_invalid", 403)
 
-    def cookie(response: Response, name: str, value: str, age: int, settings: AuthSettings):
+    def cookie(response: Response, name: str, value: str, age: int | None, settings: AuthSettings):
         response.set_cookie(
             name,
             value,
@@ -139,7 +139,7 @@ def auth_router() -> APIRouter:
             ip(request),
             session(request, settings),
         )
-        cookie(response, settings.session_cookie, raw, 7 * 86400, settings)
+        cookie(response, settings.session_cookie, raw, None, settings)
         rotate(response, settings, raw)
         return user.public()
 
@@ -310,7 +310,7 @@ def auth_router() -> APIRouter:
         except AuthFailure:
             return login_redirect("google_failed")
         resp = login_redirect()
-        cookie(resp, settings.session_cookie, raw, 7 * 86400, settings)
+        cookie(resp, settings.session_cookie, raw, None, settings)
         rotate(resp, settings, raw)
         return resp
 
@@ -379,7 +379,7 @@ def auth_router() -> APIRouter:
             except AuthFailure:
                 return login_redirect("github_failed")
             resp = login_redirect()
-            cookie(resp, settings.session_cookie, raw, 7 * 86400, settings)
+            cookie(resp, settings.session_cookie, raw, None, settings)
             rotate(resp, settings, raw)
             return resp
 
