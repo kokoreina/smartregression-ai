@@ -243,6 +243,10 @@ class AuthService:
     ) -> User:
         with self.store.transaction() as tx:
             user = self._current(tx, session)
+            if hasattr(tx, "user_by_github_id"):
+                existing = tx.user_by_github_id(github_user_id)
+                if existing is not None and existing.id != user.id:
+                    raise AuthFailure("github_account_already_linked", 409)
             tx.set_github_profile(user.id, github_login, github_user_id, github_avatar_url, True)
             result = tx.user_by_id(user.id)
             assert result is not None

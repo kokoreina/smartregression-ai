@@ -36,6 +36,7 @@ PALETTE = {
 }
 _RENDER_SLOTS = BoundedSemaphore(2)
 MAX_OVERVIEW_CONNECTIONS = 30
+MAX_EDGE_LABEL_LENGTH = 24
 _EDGE_PRIORITY = {
     "request": 0,
     "authorization": 1,
@@ -187,8 +188,137 @@ def _select_overview_links(links, categories, limit):
 
 
 def _short_edge_label(edge):
-    raw = ("AI suy luận · " if edge.assessment == "inferred" else "") + edge.label
-    return (raw[:21].rstrip() + "…") if len(raw) > 22 else raw
+    text = re.sub(r"\s+", " ", (edge.label or "").strip())
+    if text.startswith("/"):
+        parts = [
+            seg
+            for seg in text.split("/")
+            if seg and not (seg.startswith("{") and seg.endswith("}")) and not seg.startswith(":")
+        ]
+        if parts and parts[0].lower() == "api":
+            parts = parts[1:]
+        if parts and re.fullmatch(r"v\d+", parts[0].lower()):
+            parts = parts[1:]
+        if parts:
+            resource = parts[0]
+            text = f"API · /{resource}" if len(resource) <= 15 else "Gọi API"
+        else:
+            text = "Gọi API"
+
+    prefix = "AI · " if edge.assessment == "inferred" else ""
+    raw = prefix + text
+    limit = MAX_EDGE_LABEL_LENGTH
+    if len(raw) <= limit:
+        return raw
+
+    # Avoid awkward mid-name truncation on "PROTO → long-service-name" edges:
+    # the destination card already shows its full name at the arrowhead.
+    if " → " in text:
+        proto = text.split(" → ", 1)[0].strip()
+        candidate = prefix + proto
+        if proto and len(candidate) <= limit:
+            return candidate
+
+    cut = raw[: limit - 1]
+    if " " in cut and cut.rfind(" ") >= limit // 2:
+        cut = cut[: cut.rfind(" ")]
+    return cut.rstrip(" ·-/({[") + "…"
+
+
+def _inject_edge_legend(html: str, present_variants: set[str]) -> str:
+    """Place a native edge-style legend for only the edge styles actually rendered."""
+    if not present_variants:
+        return html
+
+    vb_match = re.search(
+        r'(<svg\b[^>]*\bviewBox=")0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)(")',
+        html,
+    )
+    leg_match = re.search(
+        r'(<g\b[^>]*\bdata-legend=""[^>]*>[\s\S]*?)(</g>\s*</svg>)',
+        html,
+    )
+    if not vb_match or not leg_match:
+        return html
+
+    catalog = [
+        ("default", "a-default", 'fill="var(--arrow)"', "Kết nối trực tiếp"),
+        ("dashed", "a-dashed", 'class="m-dashed"', "Cấu hình / Suy luận"),
+        ("security", "a-security", 'class="m-security"', "Xác thực &amp; phân quyền"),
+        ("emphasis", "a-emphasis", 'class="m-emphasis"', "Luồng chính"),
+    ]
+    items = [
+        (kind, cls, head, label, int(round(27 + len(label.replace("&amp;", "&")) * 6.8 + 28)))
+        for kind, cls, head, label in catalog
+        if kind in present_variants
+    ]
+    if not items:
+        return html
+
+    width = float(vb_match.group(2))
+    height = float(vb_match.group(3))
+    legend_body = leg_match.group(1)
+
+    baselines = [
+        float(y) for y in re.findall(r'data-legend-baseline="(\d+(?:\.\d+)?)"', legend_body)
+    ]
+    if not baselines:
+        baselines = [
+            float(y) for y in re.findall(r'<text\b[^>]*\by="(\d+(?:\.\d+)?)"', legend_body)
+        ]
+    base_y = max(baselines) if baselines else max(height - 16.0, 24.0)
+
+    x_match = re.search(r'data-legend-x="(\d+(?:\.\d+)?)"', legend_body)
+    start_x = float(x_match.group(1)) if x_match else 40.0
+
+    rows: list[list[tuple[str, str, str, str, int]]] = []
+    cur_row: list[tuple[str, str, str, str, int]] = []
+    cur_w = 0
+    max_row_w = max(width - start_x - 20, 420.0)
+    for item in items:
+        if cur_row and cur_w + item[4] > max_row_w:
+            rows.append(cur_row)
+            cur_row = [item]
+            cur_w = item[4]
+        else:
+            cur_row.append(item)
+            cur_w += item[4]
+    if cur_row:
+        rows.append(cur_row)
+
+    extra_h = 26 * len(rows) + 4
+    new_height = int(round(height + extra_h))
+    min_w = int(round(start_x + max(sum(i[4] for i in r) for r in rows) + 20))
+    new_width = int(round(max(width, min_w)))
+
+    parts = ['\n          <g data-edge-legend="">']
+    for r_idx, row in enumerate(rows):
+        y = int(round(base_y + 24 + r_idx * 22))
+        line_y = y - 3
+        cur_x = int(round(start_x))
+        for kind, line_cls, head_attr, label, item_w in row:
+            sw_x2 = cur_x + 18
+            parts.append(
+                f'\n            <g data-edge-legend-kind="{kind}">'
+                f'<line x1="{cur_x}" y1="{line_y}" x2="{sw_x2}" y2="{line_y}" '
+                f'class="{line_cls}" stroke-width="1.6"/>'
+                f'<polygon points="{sw_x2 - 2},{line_y - 3} {sw_x2 + 4},{line_y} '
+                f'{sw_x2 - 2},{line_y + 3}" {head_attr}/>'
+                f'<text x="{cur_x + 28}" y="{y}" class="t-muted" font-size="10" '
+                f'font-weight="500">{label}</text></g>'
+            )
+            cur_x += item_w
+    parts.append("\n          </g>\n        ")
+    edge_legend_svg = "".join(parts)
+
+    html = html[: leg_match.start(2)] + edge_legend_svg + html[leg_match.start(2) :]
+    html = re.sub(
+        r'(<svg\b[^>]*\bviewBox=")0 0 \d+(?:\.\d+)? \d+(?:\.\d+)?(")',
+        rf"\g<1>0 0 {new_width} {new_height}\g<2>",
+        html,
+        count=1,
+    )
+    return html
 
 
 def detect_overview_model(nodes, links):
@@ -598,26 +728,30 @@ def native_candidate(document, view="overview", group=None):
         )
     elif len(nodes) > 8:
         # Deterministic group packing avoids exponential placement searches in
-        # mixed deployment graphs. Native routing/label/geometry validation still
-        # runs with every authored edge and the showcase profile unchanged.
+        # mixed deployment graphs while leaving generous lanes so Archify can
+        # place edge labels without falling back to the unlabeled variant.
         by_id = {n["id"]: n for n in candidate["components"]}
         x = 60
         y = 70
         row_height = 0
+        x_step, y_step = 440, 220
         for index, boundary in enumerate(candidate["boundaries"]):
             members = [by_id[k] for k in boundary["wraps"]]
             columns = 2 if len(members) > 4 else 1
             if index and index % 2 == 0:
                 x = 60
-                y += row_height + 170
+                y += row_height + 220
                 row_height = 0
             for offset, member in enumerate(members):
-                member["pos"] = [x + (offset % columns) * 340, y + (offset // columns) * 155]
+                member["pos"] = [
+                    x + (offset % columns) * x_step,
+                    y + (offset // columns) * y_step,
+                ]
                 member["size"] = [260, 88]
                 if len(member["label"]) > 38:
                     member["label"] = member["label"][:35] + "…"
-            row_height = max(row_height, ((len(members) + columns - 1) // columns) * 155)
-            x += columns * 340 + 170
+            row_height = max(row_height, ((len(members) + columns - 1) // columns) * y_step)
+            x += columns * x_step + 220
     return candidate, truncated
 
 
@@ -691,6 +825,23 @@ def _render_native(serialized, view, group):
             relaxed["meta"]["quality_profile"] = "standard"
             variants.append((relaxed, 25))
 
+            # Preserve edge labels via spacious layouts before falling back to unlabeled mode.
+            hierarchical_labeled = json.loads(json.dumps(relaxed))
+            hierarchical_labeled["boundaries"] = []
+            _hierarchical_layout(
+                hierarchical_labeled["components"],
+                hierarchical_labeled["connections"],
+                {n.id: n.category for n in document.components},
+            )
+            variants.append((hierarchical_labeled, 25))
+
+            auto_labeled = json.loads(json.dumps(relaxed))
+            auto_labeled["boundaries"] = []
+            for comp in auto_labeled["components"]:
+                comp.pop("pos", None)
+                comp.pop("size", None)
+            variants.append((auto_labeled, 20))
+
             compact = json.loads(json.dumps(relaxed))
             for conn in compact["connections"]:
                 conn["label"] = ""
@@ -730,6 +881,8 @@ def _render_native(serialized, view, group):
         raw = _try_variants(candidate)
         html = raw.decode("utf-8").replace("\r\n", "\n")
     html = localize_controls(html)
+    present_variants = {str(conn.get("variant") or "default") for conn in candidate["connections"]}
+    html = _inject_edge_legend(html, present_variants)
     # Only pinned viewer programs may receive CSP permission. Never hash arbitrary
     # scripts from rendered repository/model labels into the executable allowlist.
     trusted = re.findall(

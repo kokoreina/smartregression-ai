@@ -3,7 +3,7 @@
 .repository-url { overflow-wrap: anywhere; font-size: 13px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
 .project-danger { color: var(--danger); border-color: var(--danger); background: var(--surface); }
 .project-danger:hover { background: var(--danger-bg); }
-.project-feedback { position: sticky; top: 16px; z-index: 20; display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-overlay); margin: 12px 0; }
+.project-feedback { position: sticky; top: 16px; z-index: 18; display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-overlay); margin: 12px 0; }
 .project-feedback .form-notice { flex: 1; margin: 0; }
 .project-feedback > button { margin-right: 8px; }
 
@@ -1217,7 +1217,7 @@
   position: fixed;
   bottom: 24px;
   left: 50%;
-  z-index: 45;
+  z-index: 40;
   padding: 9px 14px;
   border-radius: 10px;
   background: var(--surface-overlay, #141925);

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { components } from '../../../types/generated'
 import { productRequest } from '../../auth/authClient'
 import { FormNotice } from '../../auth/AuthViews'
@@ -206,13 +205,6 @@ export function ImpactInspector({
                 ? 'Ẩn mã nguồn đầy đủ'
                 : 'Xem toàn bộ file'}
           </button>
-          <Link
-            className="primary-button"
-            title="Mở công cụ giả lập chỉnh sửa file này để xem trước ảnh hưởng lan truyền"
-            to={`/app/projects/${project}/what-if?commit=${commit}&path=${encodeURIComponent(detail.path)}`}
-          >
-            Giả lập sửa file →
-          </Link>
         </div>
       </div>
 

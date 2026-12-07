@@ -52,7 +52,7 @@ function Inspector({ project, commit, path, proof, document, onChoose, prepare }
         : <>{linkOnly && <p>Đây là {node?.kind === 'symlink' ? 'liên kết tượng trưng' : 'submodule'}. Chỉ hiển thị thông tin dự án Git, không truy cập đích.</p>}<button type="button" onClick={() => void readSource()} disabled={reading || linkOnly}>{reading ? 'Đang đọc…' : 'Mở nội dung và bằng chứng'}</button>{document.mode === 'structure' && !linkOnly && <button type="button" onClick={prepare}>Đọc nội dung file</button>}
           {source && <pre className="sr-source" tabIndex={0} aria-label={`Source ${path} dòng ${source.line_start}–${source.line_end}`}><code>{source.content}</code></pre>}
           {impact && <ImpactOverview value={impact} onChoose={onChoose} />}
-          {document.mode !== 'structure' && <><Link to={`/app/projects/${project}/what-if?commit=${commit}&path=${encodeURIComponent(path)}`}>Thử thay đổi file này →</Link><Notes key={`${commit}:${path}`} projectId={project} commit={commit} path={path} /></>}</>}
+          {document.mode !== 'structure' && <Notes key={`${commit}:${path}`} projectId={project} commit={commit} path={path} />}</>}
     </> : <><p>Chọn một thành phần hoặc mũi tên để xem vị trí và bằng chứng.</p><p>Dùng nút + để mở nhánh. Tìm kiếm và danh sách bên trái cũng hỗ trợ bàn phím.</p></>}
     {error && <FormNotice error>{error}</FormNotice>}
   </aside>

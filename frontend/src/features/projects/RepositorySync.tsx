@@ -1,6 +1,6 @@
 import { progressLabel } from '../../content/presentation'
 import { RepositorySyncContext as Context, useRepositorySync } from './repositorySyncContext'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { components } from '../../types/generated'
 import { AccountError, productRequest } from '../auth/authClient'
@@ -98,6 +98,33 @@ export function RepositorySyncProvider({ projectId, archived = false, children }
 }
 
 function date(value?: string | null) { return value ? new Date(value).toLocaleString('vi-VN', { timeZoneName: 'short' }) : 'Chưa kiểm tra' }
+
+function extractRealPrTag(message?: string | null): string | null {
+  const first = (message ?? '').split('\n')[0]?.trim() ?? ''
+  const mergeMatch = first.match(/Merge pull request #(\d+)/i)
+  if (mergeMatch?.[1]) return `PR #${mergeMatch[1]}`
+  const squashMatch = first.match(/\(#(\d+)\)\s*$/)
+  if (squashMatch?.[1]) return `PR #${squashMatch[1]}`
+  return null
+}
+
+function formatRelativeTime(iso?: string | null): string {
+  if (!iso) return ''
+  const ms = Date.parse(iso)
+  if (Number.isNaN(ms)) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  if (diffSec < 60) return 'Vừa xong'
+  const mins = Math.floor(diffSec / 60)
+  if (mins < 60) return `${mins} phút trước`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours} giờ trước`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days} ngày trước`
+  const months = Math.floor(days / 30)
+  if (months < 12) return `${months} tháng trước`
+  return new Date(ms).toLocaleDateString('vi-VN')
+}
+
 const errors: Record<string, string> = {
   github_rate_limit: 'GitHub đang giới hạn truy cập. Dữ liệu đã lưu vẫn được giữ.',
   github_authentication_failed: 'Credential GitHub phía máy chủ không còn hợp lệ. Cần cập nhật cấu hình backend.',
@@ -109,21 +136,42 @@ const errors: Record<string, string> = {
 
 export function RepositorySyncBanner() {
   const value = useRepositorySync(), [params, setParams] = useSearchParams(), [now, setNow] = useState(() => Date.now())
+  const [popoverOpen, setPopoverOpen] = useState(false)
+  const [shaDraft, setShaDraft] = useState('')
+  const [shaError, setShaError] = useState('')
+  const detailsRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
+  useEffect(() => {
+    if (!popoverOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (detailsRef.current && !detailsRef.current.contains(event.target as Node)) setPopoverOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPopoverOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [popoverOpen])
   if (!value?.supported || !value.status) return null
-  const { status } = value, repo = status.repository, latestCommit = repo?.commits[0], latest = latestCommit?.sha
-  const system = (params.get('mode') ?? 'architecture') === 'architecture' && !!value.architecture
+  const { status } = value, repo = status.repository, commits = repo?.commits ?? [], latestCommit = commits[0], latest = latestCommit?.sha
+  const mode = params.get('mode') ?? 'architecture'
+  const system = mode === 'architecture' && !!value.architecture
   const readJob = system ? value.architecture?.job : status.read_job
   const prepared = system ? value.architecture?.document?.commit : status.prepared_commit
-  const preparedIdx = prepared && repo?.commits ? repo.commits.findIndex(c => c.sha === prepared) : -1
-  const preparedCommit = preparedIdx >= 0 ? repo?.commits[preparedIdx] : undefined
+  const activeSha = mode === 'architecture'
+    ? (params.get('artifact_commit') || prepared || latest || '')
+    : (params.get('commit') || prepared || latest || '')
   const commitTitle = (msg?: string | null) => {
     const first = (msg ?? '').split('\n')[0]?.trim() ?? ''
-    return first.length > 72 ? `${first.slice(0, 72)}…` : first
+    return first || 'Commit không có mô tả'
   }
   const pending = running(status.check?.status), reading = running(readJob?.status)
   const until = Math.max(status.retry_at ? Date.parse(status.retry_at) : 0, status.check ? Date.parse(status.check.created_at) + 60000 : 0)
-  const seconds = Math.max(0, Math.ceil((until-now)/1000))
+  const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   const code = status.error_code ?? status.check?.error_code
   async function read() {
     const job = await value?.readLatest(system)
@@ -131,18 +179,98 @@ export function RepositorySyncBanner() {
   }
   const hasUpdate = Boolean(latest && prepared !== latest)
   const openPrs = repo?.open_pull_requests ?? []
-  function openFirstPr() {
-    const pr = openPrs[0]
-    if (!pr) return
+  function openPr(headSha: string) {
     setParams(previous => {
       const next = new URLSearchParams(previous)
       next.set('section', 'explorer')
       next.set('mode', 'dependencies')
-      next.set('commit', pr.head_sha)
+      next.set('commit', headSha)
       for (const k of ['path', 'scope', 'base', 'job', 'artifact_commit']) next.delete(k)
       return next
     })
+    setPopoverOpen(false)
   }
+  function openFirstPr() {
+    const pr = openPrs[0]
+    if (!pr) return
+    openPr(pr.head_sha)
+  }
+  function selectVersion(sha: string) {
+    const clean = sha.trim().toLowerCase()
+    if (!clean) return
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      const currentMode = next.get('mode') ?? 'architecture'
+      if (currentMode === 'architecture') {
+        if (latest && clean === latest.toLowerCase()) next.delete('artifact_commit')
+        else next.set('artifact_commit', clean)
+      } else {
+        next.set('commit', clean)
+        for (const k of ['path', 'scope', 'base', 'job', 'artifact_commit']) next.delete(k)
+      }
+      return next
+    })
+    setShaDraft('')
+    setShaError('')
+    setPopoverOpen(false)
+  }
+  function handleJumpSha(event: FormEvent) {
+    event.preventDefault()
+    const raw = shaDraft.trim().toLowerCase()
+    if (!raw) return
+    const matched = commits.find(item => item.sha.toLowerCase().startsWith(raw))
+    if (matched) {
+      selectVersion(matched.sha)
+      return
+    }
+    if (/^[0-9a-f]{40}$/.test(raw)) {
+      selectVersion(raw)
+      return
+    }
+    setShaError('Nhập đủ 40 ký tự SHA hoặc tiền tố khớp phiên bản gần đây.')
+  }
+  const activeIdx = activeSha ? commits.findIndex(c => c.sha === activeSha) : -1
+  const olderCommits = commits.slice(1, 12)
+  const triggerChipLabel = activeSha
+    ? activeIdx === 0
+      ? `Mới nhất · ${activeSha.slice(0, 7)}`
+      : activeSha.slice(0, 7)
+    : ''
+  const scheduleSummary = status.paused
+    ? 'Tạm ngừng'
+    : status.automatic
+      ? 'Tự động 10p'
+      : 'Thủ công'
+
+  function renderCommitCard(item: NonNullable<Overview['commits'][number]>, isLatest: boolean) {
+    const isSelected = activeSha === item.sha
+    const prTag = extractRealPrTag(item.message)
+    const rel = formatRelativeTime(item.date)
+    const author = item.author_login || item.author_name || ''
+    return (
+      <button
+        key={item.sha}
+        type="button"
+        className={`rs-commit-item${isSelected ? ' is-active' : ''}`}
+        onClick={() => selectVersion(item.sha)}
+      >
+        <span className="rs-commit-top">
+          <span className="rs-commit-ids">
+            {isLatest && <span className="rs-commit-tag is-latest">Mới nhất</span>}
+            {prTag && <span className="rs-commit-tag is-pr-ref">{prTag}</span>}
+            <code className="rs-commit-sha">{item.sha.slice(0, 7)}</code>
+          </span>
+          <span className="rs-commit-right">
+            {rel && <span className="rs-commit-time">{rel}</span>}
+            {isSelected && <span className="rs-commit-check" aria-label="Đang xem">✓</span>}
+          </span>
+        </span>
+        <span className="rs-commit-msg">{commitTitle(item.message)}</span>
+        {author && <span className="rs-commit-sub">{author}</span>}
+      </button>
+    )
+  }
+
   return <section className={`repository-sync${code ? ' is-stale' : ''}${hasUpdate ? ' is-update' : ''}`} aria-label="Cập nhật dữ liệu dự án">
     <div className="repository-sync-bar">
       <div className="repository-sync-summary">
@@ -153,7 +281,123 @@ export function RepositorySyncBanner() {
         {openPrs.length > 0 && <button type="button" className="repository-sync-pr-btn" onClick={openFirstPr}>⎇ {openPrs.length} PR đang mở →</button>}
         <button type="button" disabled={status.paused || value.busy || pending || seconds > 0} onClick={() => void value.check()}>{value.busy || pending ? 'Đang kiểm tra…' : seconds > 0 ? `Chờ ${seconds}s` : 'Kiểm tra cập nhật'}</button>
         {hasUpdate && <button type="button" className="primary-button" disabled={status.paused || value.reading || reading || params.has('artifact_commit')} onClick={() => void read()}>{value.reading || reading ? 'Đang đọc dữ liệu…' : 'Đọc phiên bản mới'}</button>}
-        <details className="repository-sync-details"><summary>Chi tiết phiên bản</summary><div className="repository-sync-popover"><p>Nhánh: <strong>{repo?.default_branch ?? 'Chưa xác định'}</strong></p><p>Phiên bản mới nhất: <strong>{latestCommit ? (commitTitle(latestCommit.message) || 'Commit mới nhất') : 'Chưa xác định'}</strong><br /><code>{latest ? latest.slice(0, 10) : '—'}</code>{latestCommit?.date ? ` · ${date(latestCommit.date)}` : ''}</p><p>Pull Request đang mở: <strong>{openPrs.length}</strong></p><p>Dữ liệu đang xem: <strong>{preparedCommit ? `${preparedIdx === 0 ? 'Bản mới nhất (#1)' : `Commit gần thứ #${preparedIdx + 1}`} — ${commitTitle(preparedCommit.message)}` : prepared ? 'Đã lưu' : 'Chưa đọc'}</strong><br /><code>{prepared ? prepared.slice(0, 10) : 'Chưa đọc'}</code>{preparedCommit?.date ? ` · ${date(preparedCommit.date)}` : ''}</p><p>{status.paused ? 'Dự án đã lưu trữ, tạm ngừng cập nhật.' : status.automatic ? `Tự kiểm tra khoảng 10 phút/lần. Lần tiếp theo: ${date(status.next_check_at)}.` : 'Kiểm tra định kỳ chưa bật.'}</p>{status.automatic && status.worker_available === false && <p>Tự động cập nhật đang bị gián đoạn. Bạn vẫn kiểm tra thủ công được.</p>}{readJob && <p>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</p>}{code && <code>{code}</code>}</div></details>
+        <div className={`repository-sync-details${popoverOpen ? ' is-open' : ''}`} ref={detailsRef}>
+          <button
+            type="button"
+            className="repository-sync-trigger"
+            aria-expanded={popoverOpen}
+            aria-haspopup="dialog"
+            onClick={() => setPopoverOpen(prev => !prev)}
+          >
+            <span>Chi tiết phiên bản</span>
+            {triggerChipLabel && (
+              <span className="repository-sync-trigger-chip">{triggerChipLabel}</span>
+            )}
+            <svg className="repository-sync-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div className={`repository-sync-popover${popoverOpen ? ' is-open' : ''}`} role="dialog" aria-label="Chi tiết phiên bản">
+            <form className="rs-sha-form" onSubmit={handleJumpSha}>
+              <input
+                type="text"
+                className="rs-sha-input"
+                value={shaDraft}
+                onChange={e => { setShaDraft(e.target.value); if (shaError) setShaError('') }}
+                placeholder="Dán mã SHA phiên bản khác..."
+                aria-label="Dán mã SHA phiên bản khác"
+                spellCheck={false}
+              />
+              <button type="submit" className="rs-sha-submit">Chuyển</button>
+            </form>
+            {shaError && <p className="rs-sha-error" role="alert">{shaError}</p>}
+
+            <div className="rs-meta-strip">
+              {repo?.full_name && (
+                <span className="rs-meta-pill is-repo" title={repo.full_name}>{repo.full_name}</span>
+              )}
+              <span className="rs-meta-pill" title="Nhánh mặc định">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="6" y1="3" x2="6" y2="15" />
+                  <circle cx="18" cy="6" r="3" />
+                  <circle cx="6" cy="18" r="3" />
+                  <path d="M18 9a9 9 0 0 1-9 9" />
+                </svg>
+                {repo?.default_branch ?? 'Chưa xác định'}
+              </span>
+              <span className="rs-meta-pill">{openPrs.length} PR mở</span>
+              <span className={`rs-meta-pill${status.paused ? ' is-warn' : ''}`}>{scheduleSummary}</span>
+            </div>
+
+            {openPrs.length > 0 && (
+              <div className="rs-section">
+                <div className="rs-section-label">PULL REQUEST ĐANG MỞ</div>
+                <div className="rs-commit-list is-compact">
+                  {openPrs.slice(0, 4).map(pr => (
+                    <button
+                      key={pr.number}
+                      type="button"
+                      className={`rs-commit-item${activeSha === pr.head_sha ? ' is-active' : ''}`}
+                      onClick={() => openPr(pr.head_sha)}
+                    >
+                      <span className="rs-commit-top">
+                        <span className="rs-commit-ids">
+                          <span className="rs-commit-tag is-pr">PR #{pr.number}</span>
+                          <code className="rs-commit-sha">{pr.head_sha.slice(0, 7)}</code>
+                        </span>
+                        <span className="rs-commit-right">
+                          {pr.updated_at && <span className="rs-commit-time">{formatRelativeTime(pr.updated_at)}</span>}
+                          {activeSha === pr.head_sha && <span className="rs-commit-check" aria-label="Đang xem">✓</span>}
+                        </span>
+                      </span>
+                      <span className="rs-commit-msg">{pr.title || `Pull Request #${pr.number}`}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {latestCommit ? (
+              <div className="rs-section">
+                <div className="rs-section-label">COMMIT MỚI NHẤT</div>
+                <div className="rs-latest-wrap">
+                  {renderCommitCard(latestCommit, true)}
+                </div>
+              </div>
+            ) : (
+              <div className="rs-section">
+                <div className="rs-section-label">COMMIT MỚI NHẤT</div>
+                <p className="rs-empty-note">Chưa có danh sách commit từ GitHub.</p>
+              </div>
+            )}
+
+            {olderCommits.length > 0 && (
+              <div className="rs-section">
+                <div className="rs-section-label">CÁC COMMIT TRƯỚC ĐÓ</div>
+                <div className="rs-commit-list">
+                  {olderCommits.map(item => renderCommitCard(item, false))}
+                </div>
+              </div>
+            )}
+
+            <div className="rs-popover-footer">
+              {status.paused ? (
+                <span>Dự án đã lưu trữ, tạm ngừng cập nhật.</span>
+              ) : status.automatic && status.next_check_at ? (
+                <span>Kiểm tra tiếp: {date(status.next_check_at)}</span>
+              ) : (
+                <span>Kiểm tra định kỳ chưa bật.</span>
+              )}
+              {status.automatic && status.worker_available === false && (
+                <span className="rs-footer-warn">Tự động cập nhật đang gián đoạn — vẫn kiểm tra thủ công được.</span>
+              )}
+              {readJob && (
+                <span>{progressLabel(readJob.status, readJob.phase)} {readJob.processed}/{readJob.total}</span>
+              )}
+              {code && <code className="rs-footer-code">{code}</code>}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     {(value.error || code) && <p className="repository-sync-note" role="status">{value.error || errors[code ?? ''] || 'Chưa kiểm tra được bản mới. Bạn vẫn mở được dữ liệu đã lưu.'}</p>}

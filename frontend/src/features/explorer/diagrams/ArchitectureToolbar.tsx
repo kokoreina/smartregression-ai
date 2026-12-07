@@ -535,8 +535,14 @@ export function ArchitectureToolbar({
             </div>
             <p className="sr-arch-info-desc">
               {viewDescription ? `${viewDescription} · ` : ''}
-              Hiển thị đầy đủ <strong>Gateway / Nginx / ALB, Service, Cache, Database và Event Bus</strong>. Bấm trực tiếp vào từng ô hoặc chọn <strong>Luồng</strong> để làm nổi bật đường đi End-to-End và mở bằng chứng dòng mã nguồn.
+              Hiển thị đầy đủ <strong>Gateway / Nginx / ALB, Service, Cache, Database và Event Bus</strong>. Bấm trực tiếp vào từng ô hoặc đường nối để xem giao thức &amp; bằng chứng dòng mã nguồn; chọn <strong>Luồng</strong> để làm nổi bật đường đi End-to-End.
             </p>
+            <ul className="sr-arch-help-legend">
+              <li><strong>Nét liền xám:</strong> gọi trực tiếp, đọc/ghi DB/Cache hoặc hàng đợi (từ mã nguồn).</li>
+              <li><strong>Nét đứt tím:</strong> liên kết cấu hình, triển khai (Docker/env/dịch vụ ngoài) hoặc AI suy luận.</li>
+              <li><strong>Nét đứt hồng:</strong> luồng xác thực &amp; phân quyền (OAuth, JWT, Session).</li>
+              <li><strong>Nét liền xanh ngọc:</strong> luồng đang chọn hoặc đường nối được nhấn mạnh.</li>
+            </ul>
           </div>
         </div>
       </div>

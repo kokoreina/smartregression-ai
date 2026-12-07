@@ -356,6 +356,7 @@ def test_overview_with_flows_uses_top_down_hierarchical_tree_layout():
 
 def test_overview_caps_connections_to_22_and_truncates_long_edge_labels():
     from smartregression.adapters.architecture_renderer import (
+        MAX_EDGE_LABEL_LENGTH,
         MAX_OVERVIEW_CONNECTIONS,
         native_candidate,
         render_native,
@@ -398,7 +399,8 @@ def test_overview_caps_connections_to_22_and_truncates_long_edge_labels():
     )
     candidate, _ = native_candidate(doc, "overview")
     assert len(candidate["connections"]) == MAX_OVERVIEW_CONNECTIONS == 30
-    assert all(len(c["label"]) <= 22 for c in candidate["connections"])
+    assert all(len(c["label"]) <= MAX_EDGE_LABEL_LENGTH for c in candidate["connections"])
+    assert MAX_EDGE_LABEL_LENGTH == 24
     rendered = render_native(doc, "overview")
     assert "<svg" in rendered["html"]
 

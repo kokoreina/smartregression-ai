@@ -48,7 +48,13 @@ export function NotificationBell() {
         cache: 'no-store',
         signal: AbortSignal.timeout(8000),
       })
-        .then(res => (res.ok ? res.json() : null))
+        .then(res => {
+          if (res.status === 401) {
+            window.dispatchEvent(new Event('sr:session-expired'))
+            return null
+          }
+          return res.ok ? res.json() : null
+        })
         .then((data: UnreadCount | null) => {
           if (!cancelled && data && typeof data.total_badge === 'number') setCounts(data)
         })
@@ -359,12 +365,25 @@ export function InviteAcceptPage() {
   const { state, refresh } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const token = (params.get('token') ?? '').trim()
+  const [token] = useState(() => (params.get('token') ?? '').trim())
   const user = state.kind === 'user' ? state.user : null
   const [githubDraft, setGithubDraft] = useState<string | null>(null)
   const githubProfile = githubDraft ?? user?.github_login ?? ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (params.has('token')) {
+      const next = new URLSearchParams(params)
+      next.delete('token')
+      const search = next.toString()
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + (search ? `?${search}` : ''),
+      )
+    }
+  }, [params])
 
   async function accept(event: React.FormEvent) {
     event.preventDefault()

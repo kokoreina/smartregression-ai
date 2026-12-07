@@ -32,6 +32,8 @@ const messages: Record<string, string> = {
   github_oauth_not_configured: 'Chưa cấu hình GitHub OAuth App trên máy chủ (cần SMARTREGRESSION_GITHUB_OAUTH_CLIENT_ID và SMARTREGRESSION_GITHUB_OAUTH_CLIENT_SECRET trong var/auth/web.env).',
   github_oauth_exchange_failed: 'Không xác thực được với GitHub. Hãy thử lại sau.',
   github_email_unverified: 'Tài khoản GitHub của bạn chưa có email đã xác thực để đăng nhập trực tiếp.',
+  github_account_already_linked: 'Tài khoản GitHub này đã được liên kết với một tài khoản khác.',
+  direct_api_navigation_blocked: 'Không cho phép mở trực tiếp đường dẫn API từ trình duyệt.',
   google_oauth_not_configured: 'Đăng nhập bằng Google chưa được kích hoạt trên máy chủ này. Quản trị viên cần cấu hình Google OAuth (SMARTREGRESSION_GOOGLE_OAUTH_CLIENT_ID và SECRET) trong môi trường máy chủ.',
   google_oauth_exchange_failed: 'Không xác thực được với Google. Hãy thử lại sau.',
   google_email_unverified: 'Email Google chưa được xác thực.',
