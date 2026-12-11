@@ -170,7 +170,7 @@ def test_coverage_diagnostics_separate_file_kinds_and_keep_legacy_status_conserv
             "app.py": "def work():\n    return len([])\n",
             "README.md": "Docs",
             "pytest.ini": "[pytest]",
-            "page.ts": "const x=1;",
+            "main.go": "package main\n",
         }
     )
     assert value.coverage.status == "partial"
@@ -178,7 +178,7 @@ def test_coverage_diagnostics_separate_file_kinds_and_keep_legacy_status_conserv
     assert value.coverage.diagnostics.file_groups == {
         "configuration": ["pytest.ini"],
         "documentation_asset": ["README.md"],
-        "other_unsupported": ["page.ts"],
+        "other_unsupported": ["main.go"],
     }
     assert not value.unresolved
 

@@ -7,7 +7,11 @@ from collections.abc import Callable, Iterable, Mapping
 
 from smartregression.contracts.explorer import ExplorerGraph, UnresolvedRelation
 from smartregression.contracts.repository_jobs import ChangedSymbol, UnresolvedClue
-from smartregression.core.explorer.parsing import ParsedFile
+from smartregression.core.explorer.parsing import (
+    ParsedFile,
+    call_js_parser,
+    is_js_ts_path,
+)
 from smartregression.core.explorer.python import parse_python
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
@@ -29,8 +33,8 @@ def _parse_for_symbols(
     try:
         if path.endswith(".py"):
             return parse_python(source)
-        if path.endswith(".js") and parse_javascript is not None:
-            return parse_javascript(source)
+        if is_js_ts_path(path) and parse_javascript is not None:
+            return call_js_parser(parse_javascript, source, path)
     except ValueError, RecursionError, UnicodeError:
         return None
     return None

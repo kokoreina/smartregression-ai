@@ -171,7 +171,7 @@ main.workspace-main { max-width:1680px; margin:0 auto; padding:24px 32px 56px; }
 .workspace-main button,.workspace-main input:not([type=checkbox]):not([type=radio]),.workspace-main textarea,.workspace-main select,.auth-layout button:not(.theme-toggle),.auth-layout input { min-height:44px; font-size:14px; }
 .workspace-main .repository-sync-actions button { min-height:36px; padding:6px 12px; font-size:13px; }
 .workspace-main button,.secondary-action,.workspace-main a.primary-button { border-radius:9px; }
-.workspace-main .project-sections { gap:22px; margin:14px 0 20px; }.workspace-main .project-sections button { border-radius:0; font-size:14px; padding:10px 0; }
+.workspace-main .project-sections { gap:22px; margin:14px 0 20px; }.workspace-main .project-sections button, .workspace-main .project-sections a { border-radius:0; font-size:14px; padding:10px 0; }
 .workspace-main .auth-card { border-radius:14px; padding:22px; background:var(--surface); }.workspace-main .project-card h2 { font-size:19px; margin:0; }.workspace-main .project-card > p { font-size:14px; }
 .workspace-main .project-grid { grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:18px; }
 .workspace-main .project-owner-actions button, .workspace-main .project-owner-actions .secondary-action { min-height:32px; font-size:12px; padding:5px 10px; border-radius:7px; }
@@ -196,7 +196,7 @@ main.workspace-main { max-width:1680px; margin:0 auto; padding:24px 32px 56px; }
   .sidebar-header-toggle { display:none; }
   .workspace-header { padding:10px 16px; }
 }
-@media(max-width:768px) { main.workspace-main { padding:20px 16px 48px; }.workspace-header { padding:10px 16px; min-height:56px; }.workspace-main h1 { font-size:24px; }.workspace-main .project-heading { align-items:flex-start; flex-direction:column; }.workspace-main .project-sections { gap:18px; }.workspace-main .project-sections button { font-size:14px; }.workspace-sidebar { background:var(--sidebar-surface); }.workspace-main .page-title-row { flex-wrap:wrap; }.workspace-main .dialog-actions { flex-wrap:wrap; } }
+@media(max-width:768px) { main.workspace-main { padding:20px 16px 48px; }.workspace-header { padding:10px 16px; min-height:56px; }.workspace-main h1 { font-size:24px; }.workspace-main .project-heading { align-items:flex-start; flex-direction:column; }.workspace-main .project-sections { gap:18px; }.workspace-main .project-sections button, .workspace-main .project-sections a { font-size:14px; }.workspace-sidebar { background:var(--sidebar-surface); }.workspace-main .page-title-row { flex-wrap:wrap; }.workspace-main .dialog-actions { flex-wrap:wrap; } }
 @media(max-width:600px) {
   .breadcrumb-root, .workspace-breadcrumb > span[aria-hidden] { display:none; }
   .project-switcher-trigger { max-width:min(190px, 46vw); }

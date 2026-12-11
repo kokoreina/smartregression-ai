@@ -69,13 +69,13 @@ def test_scope_prefix_does_not_include_same_named_sibling_and_unknown_is_retaine
 
 
 def test_unsupported_changed_file_is_still_directly_relevant():
-    sources = {"app.py": "x=1\n", "app.ts": "const x = 1;"}
+    sources = {"app.py": "x=1\n", "app.go": "package main\n"}
     report = change_report(
         graph(A, sources),
         graph(B, sources),
-        [ChangedComponent(path="app.ts", change="modified")],
+        [ChangedComponent(path="app.go", change="modified")],
         "main",
-        ["app.ts"],
+        ["app.go"],
     )
     assert report.scope_impacts[0].relationship == "changed"
     assert report.scope_impacts[0].evidence == []

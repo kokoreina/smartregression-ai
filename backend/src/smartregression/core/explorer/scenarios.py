@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from smartregression.contracts.explorer import ExplorerGraph
 from smartregression.contracts.scenarios import GraphDelta
+from smartregression.core.explorer.parsing import is_supported_code_path
 from smartregression.core.git.snapshots import validate_snapshot_paths
 
 
@@ -12,7 +13,7 @@ def overlay(
     sources: Mapping[str, str], path: str, *, content: str | None = None, patch: str | None = None
 ) -> dict[str, str]:
     validate_snapshot_paths([path])
-    if path not in sources or not path.endswith((".py", ".js")):
+    if path not in sources or not is_supported_code_path(path):
         raise ValueError("existing_supported_file_required")
     if (content is None) == (patch is None):
         raise ValueError("one_overlay_input_required")

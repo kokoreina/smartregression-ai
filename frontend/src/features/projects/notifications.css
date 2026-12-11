@@ -212,6 +212,31 @@
 .watch-option-row.is-disabled { opacity: 0.55; cursor: not-allowed; }
 .watch-option-row input { flex-shrink: 0; margin: 0; }
 .watch-option-path { flex: 1; min-width: 0; font-size: 12.5px; color: var(--foreground); overflow-wrap: anywhere; }
+.watch-service-label {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.watch-service-label strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.watch-service-path {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--subtle-surface);
+  border: 1px solid var(--border);
+}
+.pm-path-chip.is-service {
+  border-color: rgb(52 211 153 / 32%);
+  background: rgb(16 185 129 / 10%);
+}
 .watch-option-count {
   flex-shrink: 0; font-size: 11px; padding: 2px 7px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--subtle-surface); color: var(--muted);

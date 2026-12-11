@@ -1,0 +1,15 @@
+# Never commit Terraform state, local plugin caches, plans, or concrete tfvars containing operator config.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.tfvars
+!*.tfvars.example
+.terraformrc
+terraform.rc

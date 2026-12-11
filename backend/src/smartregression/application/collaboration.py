@@ -37,12 +37,14 @@ from smartregression.contracts.collaboration import (
     UnreadCountView,
     WatchScopeOption,
     WatchScopeOptionsView,
+    WatchServiceOption,
 )
 from smartregression.core.collaboration import (
     ProjectAccess,
     attribute_commit,
     compute_affected_members,
     extract_watch_scope_options,
+    extract_watch_service_options,
     match_watch_paths_detailed,
     parse_github_profile_input,
     summarize_commit_batch,
@@ -176,12 +178,14 @@ class CollaborationService:
         self, actor_id: str, project_id: str, body: ProjectInviteCreate
     ) -> ProjectInviteCreated:
         access = self._require_owner(actor_id, project_id)
+        if not body.invited_email:
+            raise AuthFailure("invite_email_required", 422)
         raw_token = secrets.token_urlsafe(32)
         expires = self.clock() + timedelta(days=7)
         row = self.store.create_invite(
             access.owner_id,
             access.project_id,
-            invited_email=str(body.invited_email) if body.invited_email else None,
+            invited_email=str(body.invited_email).strip().lower(),
             token_digest=_hash_token(raw_token),
             expires_at=expires,
         )
@@ -312,9 +316,54 @@ class CollaborationService:
                 entries = []
 
         raw_options = extract_watch_scope_options(entries)
+        dir_paths = [item["path"] for item in raw_options]
+
+        service_options: list[WatchServiceOption] = []
+        architecture_ready = False
+        if system_architecture is not None and hasattr(system_architecture, "store"):
+            doc = None
+            try:
+                if commit:
+                    doc = system_architecture.store.document(
+                        access.owner_id, access.project_id, commit, scope=""
+                    )
+                if doc is None:
+                    doc = system_architecture.store.document(
+                        access.owner_id, access.project_id, None, scope=""
+                    )
+                if doc is None:
+                    doc = system_architecture.store.document(
+                        access.owner_id, access.project_id, commit, scope="", historical=True
+                    )
+                if doc is None:
+                    doc = system_architecture.store.document(
+                        access.owner_id, access.project_id, None, scope="", historical=True
+                    )
+            except Exception:
+                doc = None
+            if doc is not None and getattr(doc, "components", None):
+                architecture_ready = True
+                try:
+                    from smartregression.adapters.architecture_renderer import native_candidate
+
+                    candidate, _ = native_candidate(doc, "overview")
+                    raw_services = extract_watch_service_options(
+                        candidate.get("components") or [],
+                        doc.components,
+                        doc.evidence,
+                        dir_paths,
+                    )
+                    service_options = [
+                        WatchServiceOption.model_validate(item) for item in raw_services
+                    ]
+                except Exception:
+                    service_options = []
+
         return WatchScopeOptionsView(
             commit=commit,
             options=[WatchScopeOption.model_validate(item) for item in raw_options],
+            services=service_options,
+            architecture_ready=architecture_ready,
         )
 
     # --- Phase 2: Commit Batch Publishing & Notifications ---

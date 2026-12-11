@@ -14,8 +14,30 @@ type InviteCreated = components['schemas']['ProjectInviteCreated']
 type WatchPaths = components['schemas']['MemberWatchPathsUpdate']
 type WatchScopeOptions = components['schemas']['WatchScopeOptionsView']
 type WatchScopeOption = components['schemas']['WatchScopeOption']
+type WatchServiceOption = components['schemas']['WatchServiceOption']
 
 const MAX_WATCH_PATHS = 20
+
+function serviceCategoryLabel(category: string): string {
+  switch (category.toLowerCase()) {
+    case 'frontend':
+    case 'mobile':
+      return 'Client App'
+    case 'infrastructure':
+      return 'Gateway / Edge'
+    case 'backend':
+    case 'worker':
+      return 'Service'
+    case 'database':
+      return 'Database'
+    case 'messaging':
+      return 'Hàng đợi & sự kiện'
+    case 'external':
+      return 'External Service'
+    default:
+      return 'Thành phần'
+  }
+}
 
 function sourceLabel(source: Member['github_source']): { text: string; cls: string } {
   if (source === 'owner_mapped') return { text: '✓ Đã xác nhận', cls: 'is-emerald' }
@@ -52,10 +74,13 @@ export function ProjectMembers({
   const [targetMemberId, setTargetMemberId] = useState<string>('')
   const [selectedPaths, setSelectedPaths] = useState<string[]>([])
   const [scopeOptions, setScopeOptions] = useState<WatchScopeOption[]>([])
+  const [serviceOptions, setServiceOptions] = useState<WatchServiceOption[]>([])
+  const [architectureReady, setArchitectureReady] = useState(false)
   const [optionsLoading, setOptionsLoading] = useState(true)
+  const [serviceDropdownOpen, setServiceDropdownOpen] = useState(false)
+  const [serviceQuery, setServiceQuery] = useState('')
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [scopeQuery, setScopeQuery] = useState('')
-  const [customPath, setCustomPath] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
   const [createdInvite, setCreatedInvite] = useState<InviteCreated | null>(null)
   const [copied, setCopied] = useState(false)
@@ -67,6 +92,7 @@ export function ProjectMembers({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
+  const serviceDropdownRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -126,14 +152,21 @@ export function ProjectMembers({
   }, [projectId, role, me?.id, refreshTick])
 
   useEffect(() => {
-    if (role !== 'owner') return
     let cancelled = false
     productRequest<WatchScopeOptions>(`/projects/${projectId}/members/watch-options`)
       .then(data => {
-        if (!cancelled) setScopeOptions(data.options ?? [])
+        if (!cancelled) {
+          setScopeOptions(data.options ?? [])
+          setServiceOptions(data.services ?? [])
+          setArchitectureReady(Boolean(data.architecture_ready))
+        }
       })
       .catch(() => {
-        if (!cancelled) setScopeOptions([])
+        if (!cancelled) {
+          setScopeOptions([])
+          setServiceOptions([])
+          setArchitectureReady(false)
+        }
       })
       .finally(() => {
         if (!cancelled) setOptionsLoading(false)
@@ -144,13 +177,24 @@ export function ProjectMembers({
   }, [projectId, role])
 
   useEffect(() => {
-    if (!dropdownOpen) return
+    if (!dropdownOpen && !serviceDropdownOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDropdownOpen(false)
+      if (event.key === 'Escape') {
+        setDropdownOpen(false)
+        setServiceDropdownOpen(false)
+      }
     }
     const onClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      if (dropdownOpen && dropdownRef.current && !dropdownRef.current.contains(target)) {
         setDropdownOpen(false)
+      }
+      if (
+        serviceDropdownOpen &&
+        serviceDropdownRef.current &&
+        !serviceDropdownRef.current.contains(target)
+      ) {
+        setServiceDropdownOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -159,7 +203,47 @@ export function ProjectMembers({
       window.removeEventListener('keydown', onKey)
       document.removeEventListener('click', onClickOutside)
     }
-  }, [dropdownOpen])
+  }, [dropdownOpen, serviceDropdownOpen])
+
+  const serviceByWatchPath = useMemo(() => {
+    const map = new Map<string, WatchServiceOption>()
+    for (const svc of serviceOptions) {
+      map.set(svc.watch_path, svc)
+    }
+    return map
+  }, [serviceOptions])
+
+  const groupedServices = useMemo(() => {
+    const query = serviceQuery.trim().toLowerCase()
+    const filtered = query
+      ? serviceOptions.filter(
+          item =>
+            item.label.toLowerCase().includes(query) ||
+            item.watch_path.toLowerCase().includes(query) ||
+            (item.technology ?? '').toLowerCase().includes(query) ||
+            serviceCategoryLabel(item.category).toLowerCase().includes(query),
+        )
+      : serviceOptions
+    const map = new Map<string, WatchServiceOption[]>()
+    for (const item of filtered) {
+      const group = serviceCategoryLabel(item.category)
+      const list = map.get(group) ?? []
+      list.push(item)
+      map.set(group, list)
+    }
+    return [...map.entries()]
+  }, [serviceOptions, serviceQuery])
+
+  function formatWatchChip(wp: string): { label: string; badge: string | null } {
+    const svc = serviceByWatchPath.get(wp)
+    if (svc) {
+      return { label: svc.label, badge: serviceCategoryLabel(svc.category) }
+    }
+    if (wp.startsWith('@service/')) {
+      return { label: wp.slice('@service/'.length), badge: 'Thành phần' }
+    }
+    return { label: wp, badge: null }
+  }
 
   const groupedOptions = useMemo(() => {
     const query = scopeQuery.trim().toLowerCase()
@@ -214,22 +298,6 @@ export function ProjectMembers({
     })
   }
 
-  function addCustomPath() {
-    const cleaned = customPath.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
-    if (!cleaned) return
-    if (selectedPaths.includes(cleaned)) {
-      setCustomPath('')
-      return
-    }
-    if (selectedPaths.length >= MAX_WATCH_PATHS) {
-      setError(`Tối đa ${MAX_WATCH_PATHS} đường dẫn theo dõi cho mỗi dự án.`)
-      return
-    }
-    setSelectedPaths(prev => [...prev, cleaned])
-    setCustomPath('')
-    setError('')
-  }
-
   async function saveWatchPaths(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
@@ -243,10 +311,11 @@ export function ProjectMembers({
       const saved = await productRequest<WatchPaths>(endpoint, 'PUT', { paths: selectedPaths })
       setSelectedPaths(saved.paths ?? [])
       setDropdownOpen(false)
+      setServiceDropdownOpen(false)
       setNotice(
         isAssigningOther && targetMember
           ? `Đã lưu vùng phụ trách cho ${targetMember.display_name}. Commit chạm vùng này sẽ báo đích danh thành viên đó.`
-          : 'Đã lưu vùng thư mục bạn phụ trách. Các commit chạm vùng này sẽ được làm nổi bật.',
+          : 'Đã lưu vùng phụ trách của bạn. Các commit chạm vùng này sẽ được làm nổi bật.',
       )
       setRefreshTick(v => v + 1)
       notifyRefresh()
@@ -259,19 +328,24 @@ export function ProjectMembers({
 
   async function createInvite(event: React.FormEvent) {
     event.preventDefault()
+    const email = inviteEmail.trim()
+    if (!email) {
+      setError('Vui lòng nhập email của tài khoản đã đăng ký trên hệ thống.')
+      return
+    }
     setBusy(true)
     setError('')
     setNotice('')
     setCopied(false)
+    setCreatedInvite(null)
     try {
-      const body = inviteEmail.trim() ? { invited_email: inviteEmail.trim() } : {}
-      const created = await productRequest<InviteCreated>(`/projects/${projectId}/invites`, 'POST', body)
+      const created = await productRequest<InviteCreated>(`/projects/${projectId}/invites`, 'POST', {
+        invited_email: email,
+      })
       setCreatedInvite(created)
       setInviteEmail('')
       setNotice(
-        created.invite.invited_email
-          ? `Đã tạo lời mời cho ${created.invite.invited_email}. Người nhận cũng sẽ thấy lời mời trong chuông Thông báo.`
-          : 'Đã tạo liên kết mời có hiệu lực 7 ngày. Hãy sao chép và gửi cho thành viên.',
+        `Đã gửi lời mời tới ${created.invite.invited_email}. Thành viên sẽ thấy lời mời ngay trong chuông Thông báo.`,
       )
       setRefreshTick(v => v + 1)
     } catch (cause) {
@@ -432,11 +506,14 @@ export function ProjectMembers({
                         {hasScope ? (
                           <div className="pm-scope-tags" aria-label="Vùng phụ trách của thành viên">
                             <span className="pm-scope-label">Phụ trách</span>
-                            {watchPaths.map(wp => (
-                              <code key={wp} className="pm-path-chip">
-                                {wp}
-                              </code>
-                            ))}
+                            {watchPaths.map(wp => {
+                              const chip = formatWatchChip(wp)
+                              return (
+                                <code key={wp} className={`pm-path-chip${chip.badge ? ' is-service' : ''}`}>
+                                  {chip.badge ? `${chip.badge}: ${chip.label}` : chip.label}
+                                </code>
+                              )
+                            })}
                           </div>
                         ) : (
                           <span className="pm-scope-empty">
@@ -547,7 +624,7 @@ export function ProjectMembers({
               <div className="pm-win-body">
                 {members.length > 0 && (
                   <div className="pm-target-picker">
-                    <label htmlFor="pm-target-member">Gán thư mục cho thành viên</label>
+                    <label htmlFor="pm-target-member">Gán thành phần / thư mục cho thành viên</label>
                     <select
                       id="pm-target-member"
                       value={effectiveTargetId}
@@ -572,20 +649,23 @@ export function ProjectMembers({
                 <div className="pm-selected-bar" aria-label="Danh sách vùng phụ trách đã chọn">
                   {selectedPaths.length > 0 ? (
                     <>
-                      {selectedPaths.map(path => (
-                        <span className="pm-selected-chip" key={path}>
-                          <code>{path}</code>
-                          <button
-                            type="button"
-                            className="pm-chip-remove"
-                            aria-label={`Bỏ chọn ${path}`}
-                            disabled={busy || archived}
-                            onClick={() => togglePath(path)}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
+                      {selectedPaths.map(path => {
+                        const chip = formatWatchChip(path)
+                        return (
+                          <span className="pm-selected-chip" key={path}>
+                            <code>{chip.badge ? `${chip.badge}: ${chip.label}` : chip.label}</code>
+                            <button
+                              type="button"
+                              className="pm-chip-remove"
+                              aria-label={`Bỏ chọn ${chip.label}`}
+                              disabled={busy || archived}
+                              onClick={() => togglePath(path)}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        )
+                      })}
                       <button
                         type="button"
                         className="pm-clear-btn"
@@ -597,8 +677,109 @@ export function ProjectMembers({
                     </>
                   ) : (
                     <span className="pm-empty-hint">
-                      Chưa chọn mục nào. Mở danh sách bên dưới để tích chọn module phân công.
+                      Chưa chọn mục nào. Chọn thành phần / service kiến trúc hoặc thư mục bên dưới để phân công.
                     </span>
+                  )}
+                </div>
+
+                <div className="watch-dropdown" ref={serviceDropdownRef}>
+                  <button
+                    type="button"
+                    className="pm-dropdown-trigger"
+                    aria-expanded={serviceDropdownOpen}
+                    aria-haspopup="listbox"
+                    disabled={busy || archived}
+                    onClick={() => {
+                      setDropdownOpen(false)
+                      setServiceDropdownOpen(prev => !prev)
+                    }}
+                  >
+                    <span>
+                      {optionsLoading
+                        ? 'Đang tải danh sách thành phần kiến trúc…'
+                        : serviceOptions.length > 0
+                          ? `Chọn thành phần / service phụ trách (${serviceOptions.length} thành phần)`
+                          : architectureReady
+                            ? 'Chưa có thành phần kiến trúc để phân công'
+                            : 'Chưa phân tích sơ đồ kiến trúc (mở tab Kiến trúc trước)'}
+                    </span>
+                    <span aria-hidden="true">{serviceDropdownOpen ? '▴' : '▾'}</span>
+                  </button>
+
+                  {serviceDropdownOpen && (
+                    <div className="watch-dropdown-panel" role="region" aria-label="Danh sách thành phần từ sơ đồ kiến trúc">
+                      {serviceOptions.length > 0 ? (
+                        <>
+                          <div className="watch-dropdown-search">
+                            <input
+                              type="text"
+                              aria-label="Tìm thành phần hoặc service trong sơ đồ kiến trúc"
+                              value={serviceQuery}
+                              onChange={e => setServiceQuery(e.target.value)}
+                              placeholder="Tìm nhanh thành phần (vd: api-gateway, course-service, RabbitMQ)…"
+                            />
+                            <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                              {groupedServices.reduce((sum, [, items]) => sum + items.length, 0)} thành phần
+                            </span>
+                          </div>
+
+                          <div className="watch-dropdown-list" role="listbox" aria-multiselectable="true">
+                            {groupedServices.length > 0 ? (
+                              groupedServices.map(([group, items]) => (
+                                <div className="watch-option-group" key={group}>
+                                  <div className="watch-option-group-head">{group}</div>
+                                  {items.map(svc => {
+                                    const checked = selectedPaths.includes(svc.watch_path)
+                                    const limitReached = !checked && selectedPaths.length >= MAX_WATCH_PATHS
+                                    return (
+                                      <label
+                                        key={svc.id}
+                                        className={`watch-option-row${checked ? ' is-checked' : ''}${limitReached ? ' is-disabled' : ''}`}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          disabled={busy || limitReached}
+                                          onChange={() => togglePath(svc.watch_path)}
+                                        />
+                                        <span className="watch-service-label">
+                                          <strong>{svc.label}</strong>
+                                          {svc.path_kind === 'directory' && (
+                                            <code className="watch-service-path">{svc.watch_path}/</code>
+                                          )}
+                                        </span>
+                                        {svc.technology && (
+                                          <span className="watch-option-count">{svc.technology}</span>
+                                        )}
+                                      </label>
+                                    )
+                                  })}
+                                </div>
+                              ))
+                            ) : (
+                              <p className="watch-dropdown-empty">
+                                Không thấy thành phần nào khớp “{serviceQuery}”.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="watch-dropdown-footer">
+                            <span className="muted" style={{ fontSize: 12 }}>
+                              {selectedPaths.length >= MAX_WATCH_PATHS
+                                ? `Đã đạt giới hạn ${MAX_WATCH_PATHS} mục.`
+                                : `Đồng bộ trực tiếp theo ${serviceOptions.length} thành phần trên sơ đồ kiến trúc.`}
+                            </span>
+                            <button type="button" className="pm-btn" onClick={() => setServiceDropdownOpen(false)}>
+                              Xong
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="watch-dropdown-empty">
+                          Dự án chưa có sơ đồ kiến trúc đã phân tích. Hãy mở tab Kiến trúc và bấm «Đọc và cập nhật kiến trúc» để hiển thị danh sách thành phần tại đây.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -609,14 +790,17 @@ export function ProjectMembers({
                     aria-expanded={dropdownOpen}
                     aria-haspopup="listbox"
                     disabled={busy || archived}
-                    onClick={() => setDropdownOpen(prev => !prev)}
+                    onClick={() => {
+                      setServiceDropdownOpen(false)
+                      setDropdownOpen(prev => !prev)
+                    }}
                   >
                     <span>
                       {optionsLoading
                         ? 'Đang tải danh sách thư mục dự án…'
                         : scopeOptions.length > 0
                           ? `Chọn thư mục / module từ dự án (${scopeOptions.length} mục)`
-                          : 'Chưa có danh sách thư mục dự án (mở để nhập thủ công)'}
+                          : 'Chưa có danh sách thư mục dự án'}
                     </span>
                     <span aria-hidden="true">{dropdownOpen ? '▴' : '▾'}</span>
                   </button>
@@ -685,40 +869,12 @@ export function ProjectMembers({
                         </>
                       ) : (
                         <p className="watch-dropdown-empty">
-                          Dự án chưa có dữ liệu cây thư mục đã đồng bộ. Mở tab Kiến trúc/Cấu trúc để đồng bộ hoặc nhập đường dẫn thủ công bên dưới.
+                          Dự án chưa có dữ liệu cây thư mục đã đồng bộ. Hãy mở tab Kiến trúc hoặc Cấu trúc để đồng bộ dự án.
                         </p>
                       )}
                     </div>
                   )}
                 </div>
-
-                <details className="pm-custom-fallback">
-                  <summary>Thêm đường dẫn file/thư mục cụ thể thủ công</summary>
-                  <div className="pm-custom-row">
-                    <input
-                      type="text"
-                      aria-label="Nhập đường dẫn thư mục hoặc file thủ công"
-                      value={customPath}
-                      onChange={e => setCustomPath(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          addCustomPath()
-                        }
-                      }}
-                      placeholder="Ví dụ: backend/src/smartregression/api/routes/auth.py"
-                      disabled={busy || archived}
-                    />
-                    <button
-                      type="button"
-                      className="pm-btn"
-                      disabled={busy || archived || !customPath.trim()}
-                      onClick={addCustomPath}
-                    >
-                      Thêm
-                    </button>
-                  </div>
-                </details>
               </div>
 
               <div className="pm-win-footer">
@@ -748,16 +904,19 @@ export function ProjectMembers({
                   Phạm vi module phụ trách do Chủ dự án phân công. Khi có commit sửa trực tiếp hoặc lan truyền vào các vùng dưới đây, bạn sẽ nhận thông báo đích danh và có thể xác nhận 2 chiều.
                 </p>
 
-                <div className="pm-selected-bar" aria-label="Danh sách thư mục được phân công">
+                <div className="pm-selected-bar" aria-label="Danh sách vùng được phân công">
                   {selectedPaths.length > 0 ? (
-                    selectedPaths.map(path => (
-                      <code className="pm-path-chip" key={path}>
-                        {path}
-                      </code>
-                    ))
+                    selectedPaths.map(path => {
+                      const chip = formatWatchChip(path)
+                      return (
+                        <code className={`pm-path-chip${chip.badge ? ' is-service' : ''}`} key={path}>
+                          {chip.badge ? `${chip.badge}: ${chip.label}` : chip.label}
+                        </code>
+                      )
+                    })
                   ) : (
                     <span className="pm-empty-hint">
-                      Chủ dự án chưa phân công thư mục phụ trách cho bạn.
+                      Chủ dự án chưa phân công thành phần hoặc thư mục phụ trách cho bạn.
                     </span>
                   )}
                 </div>
@@ -774,21 +933,22 @@ export function ProjectMembers({
 
               <div className="pm-win-body">
                 <p className="pm-desc">
-                  Nhập email để lời mời xuất hiện ngay trong chuông Thông báo, hoặc để trống để lấy liên kết mời dùng 1 lần.
+                  Chỉ mời được các tài khoản đã đăng ký trên SmartRegression AI. Nhập email để gửi lời mời trực tiếp vào chuông Thông báo của thành viên.
                 </p>
 
                 <form className="pm-invite-form" onSubmit={event => void createInvite(event)} aria-busy={busy}>
                   <input
                     id="invite-email"
                     type="email"
-                    aria-label="Email thành viên (không bắt buộc)"
+                    required
+                    aria-label="Email tài khoản thành viên đã đăng ký"
                     value={inviteEmail}
                     onChange={e => setInviteEmail(e.target.value)}
-                    placeholder="thanhvien@example.com (để trống để lấy link)"
+                    placeholder="thanhvien@gmail.com (tài khoản đã đăng ký)"
                     disabled={busy}
                   />
-                  <button type="submit" className="pm-btn is-primary" disabled={busy}>
-                    {busy ? 'Đang tạo…' : 'Tạo lời mời'}
+                  <button type="submit" className="pm-btn is-primary" disabled={busy || !inviteEmail.trim()}>
+                    {busy ? 'Đang gửi…' : 'Gửi lời mời'}
                   </button>
                 </form>
 

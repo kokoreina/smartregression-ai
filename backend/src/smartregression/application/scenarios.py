@@ -18,6 +18,7 @@ from smartregression.contracts.scenarios import (
 )
 from smartregression.core.explorer.coverage import update_diagnostics
 from smartregression.core.explorer.graph import build_graph, impact
+from smartregression.core.explorer.parsing import is_supported_code_path
 from smartregression.core.explorer.scenarios import compare_graphs, overlay
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
@@ -53,7 +54,7 @@ class ScenarioService:
         if current.archived:
             raise AuthFailure("project_archived", 409)
         snapshot, sources = self.explorer.read(owner, project, body.baseline)
-        if body.path not in sources or not body.path.endswith((".py", ".js")):
+        if body.path not in sources or not is_supported_code_path(body.path):
             raise AuthFailure("existing_supported_file_required", 422)
         if contains_recognized_secret(body.input):
             raise AuthFailure("sensitive_input", 422)

@@ -214,6 +214,115 @@ class ImpactAiGenerateRequest(WebValue):
     idempotency_key: str = Field(pattern="^[A-Za-z0-9_-]{8,100}$")
 
 
+class ServiceImpactNode(WebValue):
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=40)
+    technology: str = Field(default="", max_length=120)
+    status: Literal["changed", "caller", "dependency"]
+    changed_file_count: int = Field(default=0, ge=0)
+    direct_impact_count: int = Field(default=0, ge=0)
+    indirect_impact_count: int = Field(default=0, ge=0)
+    watch_path: str | None = Field(default=None, max_length=240)
+    owner_names: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ServiceImpactEdge(WebValue):
+    id: str = Field(min_length=1, max_length=160)
+    source: str = Field(min_length=1, max_length=120)
+    target: str = Field(min_length=1, max_length=120)
+    protocol: str = Field(default="", max_length=60)
+    relation: Literal["calls_changed", "used_by_changed", "changed_to_changed"]
+
+
+class ChangedServiceSummary(WebValue):
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=40)
+    technology: str = Field(default="", max_length=120)
+    watch_path: str | None = Field(default=None, max_length=240)
+    filter_prefix: str = Field(default="", max_length=240)
+    changed_file_count: int = Field(ge=0)
+    added_files: int = Field(default=0, ge=0)
+    modified_files: int = Field(default=0, ge=0)
+    deleted_files: int = Field(default=0, ge=0)
+    added_lines: int = Field(default=0, ge=0)
+    removed_lines: int = Field(default=0, ge=0)
+    touched_layers: list[str] = Field(default_factory=list, max_length=10)
+    changed_symbols: list[str] = Field(default_factory=list, max_length=16)
+    changed_files: list[str] = Field(default_factory=list, max_length=40)
+    internal_direct_count: int = Field(default=0, ge=0)
+    internal_indirect_count: int = Field(default=0, ge=0)
+    what_changed_summary: str = Field(default="", max_length=500)
+    upstream_callers: list[str] = Field(default_factory=list, max_length=20)
+    downstream_dependencies: list[str] = Field(default_factory=list, max_length=20)
+    owner_names: list[str] = Field(default_factory=list, max_length=20)
+
+
+class CrossServiceImpactItem(WebValue):
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=40)
+    technology: str = Field(default="", max_length=120)
+    watch_path: str | None = Field(default=None, max_length=240)
+    role: Literal["caller", "dependency"]
+    reasons: list[str] = Field(default_factory=list, max_length=12)
+    related_changed_services: list[str] = Field(default_factory=list, max_length=16)
+    owner_names: list[str] = Field(default_factory=list, max_length=20)
+
+
+class UnaffectedServiceItem(WebValue):
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=40)
+    technology: str = Field(default="", max_length=120)
+    owner_names: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ServiceAiItem(WebValue):
+    service_label: str = Field(min_length=1, max_length=160)
+    what_changed: str = Field(min_length=4, max_length=500)
+    impact_summary: str = Field(min_length=4, max_length=500)
+    who_should_care: str = Field(default="", max_length=300)
+
+
+class ServiceOverviewAiSummary(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    target_commit: GitHubCommit
+    base_commit: GitHubCommit | None = None
+    provider: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=120)
+    created_at: str
+    ai_request_id: str | None = None
+    headline: str = Field(min_length=4, max_length=320)
+    overall_risk: Literal["high", "medium", "low"]
+    risk_reason: str = Field(min_length=4, max_length=480)
+    service_summaries: list[ServiceAiItem] = Field(default_factory=list, max_length=20)
+    recommended_checks: list[str] = Field(default_factory=list, max_length=8)
+    limitations: list[str] = Field(default_factory=list, max_length=6)
+
+
+class CommitServiceImpactOverview(WebValue):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    target_commit: GitHubCommit
+    base_commit: GitHubCommit | None = None
+    architecture_ready: bool = False
+    context_hash: str = Field(pattern="^[0-9a-f]{64}$")
+    changed_services: list[ChangedServiceSummary] = Field(default_factory=list, max_length=60)
+    cross_service_impacts: list[CrossServiceImpactItem] = Field(default_factory=list, max_length=60)
+    unaffected_services: list[UnaffectedServiceItem] = Field(default_factory=list, max_length=120)
+    graph_nodes: list[ServiceImpactNode] = Field(default_factory=list, max_length=80)
+    graph_edges: list[ServiceImpactEdge] = Field(default_factory=list, max_length=160)
+    limitations: list[str] = Field(default_factory=list, max_length=10)
+    ai_summary: ServiceOverviewAiSummary | None = None
+
+
+class ServiceOverviewAiRequest(WebValue):
+    commit: GitHubCommit
+    base: GitHubCommit | None = None
+    idempotency_key: str = Field(pattern="^[A-Za-z0-9_-]{8,100}$")
+
+
 class ArchitectureComponent(WebValue):
     id: str = Field(pattern="^[A-Za-z][A-Za-z0-9_-]{0,39}$")
     label: str = Field(min_length=1, max_length=90)

@@ -1133,6 +1133,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/changes/service-overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service Impact Overview */
+        get: operations["service_impact_overview_api_v1_projects__project_id__changes_service_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/changes/service-overview/ai-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Service Overview Ai */
+        post: operations["generate_service_overview_ai_api_v1_projects__project_id__changes_service_overview_ai_summary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/commits/{commit}/impact-ack": {
         parameters: {
             query?: never;
@@ -2830,6 +2864,81 @@ export interface components {
              */
             symbol?: string | null;
         };
+        /** ChangedServiceSummary */
+        ChangedServiceSummary: {
+            /**
+             * Added Files
+             * @default 0
+             */
+            added_files?: number;
+            /**
+             * Added Lines
+             * @default 0
+             */
+            added_lines?: number;
+            /** Category */
+            category: string;
+            /** Changed File Count */
+            changed_file_count: number;
+            /** Changed Files */
+            changed_files?: string[];
+            /** Changed Symbols */
+            changed_symbols?: string[];
+            /**
+             * Deleted Files
+             * @default 0
+             */
+            deleted_files?: number;
+            /** Downstream Dependencies */
+            downstream_dependencies?: string[];
+            /**
+             * Filter Prefix
+             * @default
+             */
+            filter_prefix?: string;
+            /** Id */
+            id: string;
+            /**
+             * Internal Direct Count
+             * @default 0
+             */
+            internal_direct_count?: number;
+            /**
+             * Internal Indirect Count
+             * @default 0
+             */
+            internal_indirect_count?: number;
+            /** Label */
+            label: string;
+            /**
+             * Modified Files
+             * @default 0
+             */
+            modified_files?: number;
+            /** Owner Names */
+            owner_names?: string[];
+            /**
+             * Removed Lines
+             * @default 0
+             */
+            removed_lines?: number;
+            /**
+             * Technology
+             * @default
+             */
+            technology?: string;
+            /** Touched Layers */
+            touched_layers?: string[];
+            /** Upstream Callers */
+            upstream_callers?: string[];
+            /** Watch Path */
+            watch_path?: string | null;
+            /**
+             * What Changed Summary
+             * @default
+             */
+            what_changed_summary?: string;
+        };
         /** ChangedSymbol */
         ChangedSymbol: {
             /**
@@ -3471,6 +3580,39 @@ export interface components {
             /** Target */
             target: string;
         };
+        /** CommitServiceImpactOverview */
+        CommitServiceImpactOverview: {
+            ai_summary?: components["schemas"]["ServiceOverviewAiSummary"] | null;
+            /**
+             * Architecture Ready
+             * @default false
+             */
+            architecture_ready?: boolean;
+            /** Base Commit */
+            base_commit?: string | null;
+            /** Changed Services */
+            changed_services?: components["schemas"]["ChangedServiceSummary"][];
+            /** Context Hash */
+            context_hash: string;
+            /** Cross Service Impacts */
+            cross_service_impacts?: components["schemas"]["CrossServiceImpactItem"][];
+            /** Graph Edges */
+            graph_edges?: components["schemas"]["ServiceImpactEdge"][];
+            /** Graph Nodes */
+            graph_nodes?: components["schemas"]["ServiceImpactNode"][];
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Target Commit */
+            target_commit: string;
+            /** Unaffected Services */
+            unaffected_services?: components["schemas"]["UnaffectedServiceItem"][];
+        };
         /** CommitSymbolHighlight */
         CommitSymbolHighlight: {
             /**
@@ -3506,6 +3648,33 @@ export interface components {
             unresolved_by_reason: {
                 [key: string]: number;
             };
+        };
+        /** CrossServiceImpactItem */
+        CrossServiceImpactItem: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Owner Names */
+            owner_names?: string[];
+            /** Reasons */
+            reasons?: string[];
+            /** Related Changed Services */
+            related_changed_services?: string[];
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "caller" | "dependency";
+            /**
+             * Technology
+             * @default
+             */
+            technology?: string;
+            /** Watch Path */
+            watch_path?: string | null;
         };
         /** CsrfToken */
         CsrfToken: {
@@ -6183,6 +6352,122 @@ export interface components {
             /** Selected */
             selected: string[];
         };
+        /** ServiceAiItem */
+        ServiceAiItem: {
+            /** Impact Summary */
+            impact_summary: string;
+            /** Service Label */
+            service_label: string;
+            /** What Changed */
+            what_changed: string;
+            /**
+             * Who Should Care
+             * @default
+             */
+            who_should_care?: string;
+        };
+        /** ServiceImpactEdge */
+        ServiceImpactEdge: {
+            /** Id */
+            id: string;
+            /**
+             * Protocol
+             * @default
+             */
+            protocol?: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "calls_changed" | "used_by_changed" | "changed_to_changed";
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** ServiceImpactNode */
+        ServiceImpactNode: {
+            /** Category */
+            category: string;
+            /**
+             * Changed File Count
+             * @default 0
+             */
+            changed_file_count?: number;
+            /**
+             * Direct Impact Count
+             * @default 0
+             */
+            direct_impact_count?: number;
+            /** Id */
+            id: string;
+            /**
+             * Indirect Impact Count
+             * @default 0
+             */
+            indirect_impact_count?: number;
+            /** Label */
+            label: string;
+            /** Owner Names */
+            owner_names?: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "changed" | "caller" | "dependency";
+            /**
+             * Technology
+             * @default
+             */
+            technology?: string;
+            /** Watch Path */
+            watch_path?: string | null;
+        };
+        /** ServiceOverviewAiRequest */
+        ServiceOverviewAiRequest: {
+            /** Base */
+            base?: string | null;
+            /** Commit */
+            commit: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** ServiceOverviewAiSummary */
+        ServiceOverviewAiSummary: {
+            /** Ai Request Id */
+            ai_request_id?: string | null;
+            /** Base Commit */
+            base_commit?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Headline */
+            headline: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /**
+             * Overall Risk
+             * @enum {string}
+             */
+            overall_risk: "high" | "medium" | "low";
+            /** Provider */
+            provider: string;
+            /** Recommended Checks */
+            recommended_checks?: string[];
+            /** Risk Reason */
+            risk_reason: string;
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Service Summaries */
+            service_summaries?: components["schemas"]["ServiceAiItem"][];
+            /** Target Commit */
+            target_commit: string;
+        };
         /** SnapshotIdentity */
         SnapshotIdentity: {
             /** Commit */
@@ -7125,6 +7410,22 @@ export interface components {
              */
             token: string;
         };
+        /** UnaffectedServiceItem */
+        UnaffectedServiceItem: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Owner Names */
+            owner_names?: string[];
+            /**
+             * Technology
+             * @default
+             */
+            technology?: string;
+        };
         /** UnreadCountView */
         UnreadCountView: {
             /**
@@ -7321,6 +7622,11 @@ export interface components {
         };
         /** WatchScopeOptionsView */
         WatchScopeOptionsView: {
+            /**
+             * Architecture Ready
+             * @default false
+             */
+            architecture_ready?: boolean;
             /** Commit */
             commit?: string | null;
             /** Options */
@@ -7331,6 +7637,30 @@ export interface components {
              * @constant
              */
             schema_version?: "1.0.0";
+            /** Services */
+            services?: components["schemas"]["WatchServiceOption"][];
+        };
+        /** WatchServiceOption */
+        WatchServiceOption: {
+            /** Category */
+            category: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Path Kind
+             * @default directory
+             * @enum {string}
+             */
+            path_kind?: "directory" | "service";
+            /**
+             * Technology
+             * @default
+             */
+            technology?: string;
+            /** Watch Path */
+            watch_path: string;
         };
         /** WebCapabilities */
         WebCapabilities: {
@@ -10649,6 +10979,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CachedCommitImpactView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    service_impact_overview_api_v1_projects__project_id__changes_service_overview_get: {
+        parameters: {
+            query: {
+                commit: string;
+                base?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitServiceImpactOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_service_overview_ai_api_v1_projects__project_id__changes_service_overview_ai_summary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceOverviewAiRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceOverviewAiSummary"];
                 };
             };
             /** @description Validation Error */

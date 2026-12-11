@@ -9,7 +9,7 @@ button, .secondary-action, .primary-button {
 }
 .primary-button:hover, .workspace-main .primary-button:hover, .auth-layout .primary-button:hover, .primary:hover { color: var(--primary-foreground); background: var(--primary-hover); border-color: transparent; }
 button:not(:disabled):active, a.primary-button:active, a.secondary-action:active { transform: translateY(1px); }
-.project-sections button { border-radius: 0; }
+.project-sections button, .project-sections a { border-radius: 0; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline-color: var(--focus); }
 input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--focus); outline-color: color-mix(in srgb, var(--focus) 45%, transparent); }
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }

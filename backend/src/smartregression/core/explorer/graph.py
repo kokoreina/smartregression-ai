@@ -21,14 +21,19 @@ from smartregression.contracts.explorer import (
     UnresolvedRelation,
 )
 from smartregression.core.explorer.coverage import update_diagnostics
-from smartregression.core.explorer.parsing import ParsedFile
+from smartregression.core.explorer.parsing import (
+    ParsedFile,
+    call_js_parser,
+    is_js_ts_path,
+    is_supported_code_path,
+)
 from smartregression.core.explorer.python import parse_python
 from smartregression.core.explorer.python_resolution import BUILTINS, STDLIB, PythonResolver
 from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.impact.dependency_graph import build_dependency_graph
 
 PARSER_CONFIG = hashlib.sha256(
-    b"explorer-python-lexical-reexports-diagnostics-v6-source-roots-selected-web-docs-js-ts0261-grammar0250"
+    b"explorer-python-lexical-reexports-diagnostics-v7-ts-tsx-jsx-source-roots-selected-web-docs-ts0232-js0250"
     + "|".join(sorted(BUILTINS | STDLIB)).encode()
 ).hexdigest()
 
@@ -55,20 +60,62 @@ def python_source_roots(files: Iterable[str]) -> tuple[str, ...]:
     return ("", *sorted(roots, key=lambda r: (r.count("/"), r)))
 
 
+def _js_ts_candidates(base_value: str) -> list[str]:
+    """Build ordered candidate file paths for JS/JSX/TS/TSX imports including ESM .js -> .ts."""
+    candidates: list[str] = []
+    if is_js_ts_path(base_value):
+        candidates.append(base_value)
+        # TypeScript NodeNext / ESM convention writes `import ... from './foo.js'` for foo.ts(x).
+        if base_value.casefold().endswith((".js", ".jsx")):
+            stem = base_value.rsplit(".", 1)[0]
+            candidates.extend((stem + ".ts", stem + ".tsx"))
+        return candidates
+    for ext in (".ts", ".tsx", ".js", ".jsx"):
+        candidates.append(base_value + ext)
+    for ext in (".ts", ".tsx", ".js", ".jsx"):
+        candidates.append(base_value + "/index" + ext)
+    return candidates
+
+
+def _resolve_js_ts(path: str, reference: str, files: set[str]) -> str | None:
+    if reference.startswith(("./", "../")):
+        value = posixpath.normpath(posixpath.join(posixpath.dirname(path), reference))
+        if value.startswith("../") or value.startswith("/"):
+            return None
+        return next((c for c in _js_ts_candidates(value) if c in files), None)
+    # Support common TypeScript/Next.js/Vite root aliases (@/... or ~/...) to nearest src/ root.
+    if reference.startswith(("@/", "~/")):
+        sub = reference[2:].lstrip("/")
+        if not sub or ".." in sub.split("/"):
+            return None
+        parts = path.split("/")[:-1]
+        roots: list[str] = []
+        for idx in range(len(parts), 0, -1):
+            prefix = "/".join(parts[:idx])
+            if parts[idx - 1] == "src":
+                roots.append(prefix)
+            roots.append(f"{prefix}/src")
+        roots.extend(("src", ""))
+        seen: set[str] = set()
+        for root in roots:
+            if root in seen:
+                continue
+            seen.add(root)
+            base = f"{root}/{sub}" if root else sub
+            hit = next((c for c in _js_ts_candidates(base) if c in files), None)
+            if hit:
+                return hit
+    return None
+
+
 def resolve(
     path: str,
     reference: str,
     files: set[str],
     source_roots: tuple[str, ...] | None = None,
 ) -> str | None:
-    if path.endswith(".js"):
-        if not reference.startswith(("./", "../")):
-            return None
-        value = posixpath.normpath(posixpath.join(posixpath.dirname(path), reference))
-        if value.startswith("../") or value.startswith("/"):
-            return None
-        choices = [value] if value.endswith(".js") else [value + ".js", value + "/index.js"]
-        return next((choice for choice in choices if choice in files), None)
+    if is_js_ts_path(path):
+        return _resolve_js_ts(path, reference, files)
     level = len(reference) - len(reference.lstrip("."))
     module = reference[level:]
     if level:
@@ -128,14 +175,18 @@ def build_graph(
     for path, source in sorted(sources.items()):
         if time.monotonic() > deadline:
             raise ValueError("graph_timeout")
-        if not path.endswith((".py", ".js")):
+        if not is_supported_code_path(path):
             unsupported.append(path)
             continue
         try:
             facts = (
                 parsed_files[path]
                 if parsed_files is not None and path in parsed_files
-                else (parse_python(source) if path.endswith(".py") else parse_javascript(source))
+                else (
+                    parse_python(source)
+                    if path.endswith(".py")
+                    else call_js_parser(parse_javascript, source, path)
+                )
             )
         except ValueError, RecursionError, UnicodeError:
             facts = ParsedFile(syntax_error=True)
