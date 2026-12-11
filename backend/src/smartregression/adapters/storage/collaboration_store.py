@@ -151,6 +151,46 @@ class PostgresCollaborationStore:
                 raise AuthFailure("project_not_found", 404)
             if proj["archived"]:
                 raise AuthFailure("project_archived", 409)
+            if not invited_email or not invited_email.strip():
+                raise AuthFailure("invite_email_required", 422)
+            normalized_email = invited_email.strip().lower()
+            target_user = (
+                conn.execute(
+                    text(
+                        "SELECT id, enabled FROM smartregression.web_users "
+                        "WHERE lower(email) = :email"
+                    ),
+                    {"email": normalized_email},
+                )
+                .mappings()
+                .first()
+            )
+            if target_user is None or not target_user["enabled"]:
+                raise AuthFailure("invite_user_not_found", 404)
+            target_user_id = str(target_user["id"])
+            if target_user_id == owner_id:
+                raise AuthFailure("already_project_owner", 409)
+            already_member = conn.execute(
+                text(
+                    "SELECT 1 FROM smartregression.web_project_members "
+                    "WHERE owner_id = :owner AND project_id = :project "
+                    "AND user_id = :uid AND status = 'active'"
+                ),
+                {"owner": owner_id, "project": project_id, "uid": target_user_id},
+            ).first()
+            if already_member is not None:
+                raise AuthFailure("already_project_member", 409)
+            duplicate_pending = conn.execute(
+                text(
+                    "SELECT 1 FROM smartregression.web_project_invites "
+                    "WHERE owner_id = :owner AND project_id = :project "
+                    "AND lower(invited_email) = :email AND status = 'pending' "
+                    "AND expires_at > CURRENT_TIMESTAMP"
+                ),
+                {"owner": owner_id, "project": project_id, "email": normalized_email},
+            ).first()
+            if duplicate_pending is not None:
+                raise AuthFailure("invite_already_pending", 409)
             active_members = conn.execute(
                 text(
                     "SELECT count(*) FROM smartregression.web_project_members "
@@ -185,7 +225,7 @@ class PostgresCollaborationStore:
                         "id": invite_id,
                         "owner": owner_id,
                         "project": project_id,
-                        "email": invited_email,
+                        "email": normalized_email,
                         "digest": token_digest,
                         "exp": expires_at,
                     },

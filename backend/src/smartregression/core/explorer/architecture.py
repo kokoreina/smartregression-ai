@@ -36,7 +36,7 @@ def preview_sources(commit, records):
             else 3
             if path.startswith("workflows/")
             else 5
-            if path.endswith((".py", ".js"))
+            if path.endswith((".py", ".js", ".jsx", ".ts", ".tsx"))
             else 4,
             path,
         )
@@ -120,7 +120,7 @@ def static_meaning(preview):
         kind = "web"
     elif "[project]" in combined:
         kind = "library"
-    elif paths and all(not path.endswith((".py", ".js")) for path in paths):
+    elif paths and all(not path.endswith((".py", ".js", ".jsx", ".ts", ".tsx")) for path in paths):
         kind = "documentation"
     title = {
         "toolkit": "Bộ công cụ và quy trình làm việc",
@@ -145,7 +145,7 @@ def static_meaning(preview):
             else "Quy trình làm việc"
             if path.startswith("workflows/")
             else "Xử lý trong mã nguồn"
-            if path.endswith((".py", ".js"))
+            if path.endswith((".py", ".js", ".jsx", ".ts", ".tsx"))
             else "Tài liệu dự án"
         )
         components.append(
@@ -156,10 +156,14 @@ def static_meaning(preview):
                 kind="catalog"
                 if name == "skills-index.yaml"
                 else "tool"
-                if path.endswith((".py", ".js"))
+                if path.endswith((".py", ".js", ".jsx", ".ts", ".tsx"))
                 else "documentation",
                 evidence_ids=[item.evidence.id],
-                basis="source" if path.endswith((".py", ".js")) else "documented",
+                basis=(
+                    "source"
+                    if path.endswith((".py", ".js", ".jsx", ".ts", ".tsx"))
+                    else "documented"
+                ),
             )
         )
     return ArchitectureMeaning(
@@ -190,7 +194,7 @@ def validate_meaning(value, preview):
             raise ValueError("architecture_invalid_content")
         if item.basis == "source" and not any(
             proofs[k].evidence.path.endswith(
-                (".py", ".js", ".json", ".toml", ".yaml", ".yml", ".cfg")
+                (".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".toml", ".yaml", ".yml", ".cfg")
             )
             for k in item.evidence_ids
         ):

@@ -242,7 +242,7 @@ def discover_parts(clean, syntax, node, connect, evidence, components, edges, pr
                 app = node(
                     root + ":spring",
                     app_cat,
-                    "Dịch vụ " + label[:75],
+                    label[:75],
                     "Spring Boot",
                     mains[0],
                     role="Ứng dụng Spring Boot có entrypoint; không chạy source hoặc build.",
@@ -250,7 +250,7 @@ def discover_parts(clean, syntax, node, connect, evidence, components, edges, pr
                 node(
                     root + ":spring",
                     app_cat,
-                    "Dịch vụ " + label[:75],
+                    label[:75],
                     "Spring Boot",
                     manifest,
                     basis="configuration",
@@ -302,7 +302,7 @@ def discover_parts(clean, syntax, node, connect, evidence, components, edges, pr
             node(
                 root + ":package",
                 category,
-                "Phần dự án " + label[:70],
+                label[:75],
                 ecosystem,
                 manifest,
                 basis="configuration",

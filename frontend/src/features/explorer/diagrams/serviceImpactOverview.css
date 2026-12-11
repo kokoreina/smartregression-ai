@@ -1,0 +1,668 @@
+/* Service-Level Impact Overview (2-Tier Static + 1-Click Evidence-Bound AI) */
+
+.sio-shell {
+  display: grid;
+  gap: 18px;
+}
+
+.sio-loading,
+.sio-empty {
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+  color: var(--muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* Mode toggle bar inside RepositoryExperience */
+.repo-impact-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+}
+
+.repo-impact-view-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.repo-impact-view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.repo-impact-view-tabs button:hover {
+  border-color: var(--border-strong);
+  color: var(--foreground);
+}
+
+.repo-impact-view-tabs button[aria-pressed='true'] {
+  background: rgb(16 185 129 / 14%);
+  border-color: rgb(52 211 153 / 50%);
+  color: #34d399;
+}
+
+.repo-impact-view-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Hero KPI + AI CTA */
+.sio-hero {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.sio-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sio-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sio-kpi {
+  min-width: 145px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+  display: grid;
+  gap: 2px;
+}
+
+.sio-kpi strong {
+  font-size: 22px;
+  line-height: 1.1;
+  color: var(--foreground);
+}
+
+.sio-kpi span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sio-kpi.is-changed {
+  border-color: rgb(248 113 113 / 36%);
+  background: rgb(248 113 113 / 8%);
+}
+.sio-kpi.is-changed strong { color: #f87171; }
+
+.sio-kpi.is-caller {
+  border-color: rgb(245 158 11 / 36%);
+  background: rgb(245 158 11 / 8%);
+}
+.sio-kpi.is-caller strong { color: #fbbf24; }
+
+.sio-kpi.is-dep {
+  border-color: rgb(167 139 250 / 34%);
+  background: rgb(167 139 250 / 8%);
+}
+.sio-kpi.is-dep strong { color: #c4b5fd; }
+
+.sio-kpi.is-safe {
+  border-color: rgb(52 211 153 / 30%);
+  background: rgb(16 185 129 / 6%);
+}
+.sio-kpi.is-safe strong { color: #34d399; }
+
+.sio-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid #10b981;
+  background: #10b981;
+  color: #03150e;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 120ms ease;
+}
+
+.sio-ai-btn:hover:not(:disabled) {
+  background: #34d399;
+  border-color: #34d399;
+}
+
+.sio-ai-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sio-ai-saved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgb(52 211 153 / 40%);
+  background: rgb(16 185 129 / 12%);
+  color: #34d399;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sio-owners-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.sio-owners-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sio-owner-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(52 211 153 / 34%);
+  background: rgb(16 185 129 / 10%);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sio-limitations {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+}
+
+.sio-limitations p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* AI Panel */
+.sio-ai-panel {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgb(52 211 153 / 38%);
+  background: rgb(16 185 129 / 8%);
+  display: grid;
+  gap: 10px;
+}
+
+.sio-ai-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sio-ai-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sio-ai-title-row h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--foreground);
+}
+
+.sio-ai-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sio-risk-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.sio-risk-pill.is-high { background: rgb(248 113 113 / 18%); color: #f87171; border: 1px solid rgb(248 113 113 / 40%); }
+.sio-risk-pill.is-medium { background: rgb(245 158 11 / 18%); color: #fbbf24; border: 1px solid rgb(245 158 11 / 40%); }
+.sio-risk-pill.is-low { background: rgb(52 211 153 / 18%); color: #34d399; border: 1px solid rgb(52 211 153 / 40%); }
+
+.sio-ai-risk-reason {
+  margin: 0;
+  font-size: 13px;
+  color: var(--foreground);
+  line-height: 1.5;
+}
+
+.sio-ai-checks strong {
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.sio-ai-checks ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+/* Section Headers */
+.sio-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sio-section-head h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--foreground);
+}
+
+.sio-section-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Blast Radius Mini-Graph */
+.sio-graph-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.sio-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sio-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sio-status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.sio-status-dot.is-changed { background: #f87171; box-shadow: 0 0 8px rgb(248 113 113 / 60%); }
+.sio-status-dot.is-caller { background: #fbbf24; box-shadow: 0 0 8px rgb(251 191 36 / 55%); }
+.sio-status-dot.is-dependency { background: #a78bfa; box-shadow: 0 0 8px rgb(167 139 250 / 50%); }
+
+.sio-flow-wrap {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #070d17;
+  overflow: hidden;
+}
+
+.sio-flow-node {
+  width: 230px;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  background: #0f172a !important;
+  border: 1.5px solid #334155 !important;
+  color: #f8fafc !important;
+  cursor: pointer;
+  transition: opacity 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.sio-flow-node.is-changed {
+  border-color: #f87171 !important;
+  background: #1c1017 !important;
+}
+.sio-flow-node.is-caller {
+  border-color: #f59e0b !important;
+  background: #1a150b !important;
+}
+.sio-flow-node.is-dependency {
+  border-color: #a78bfa !important;
+  background: #141022 !important;
+}
+.sio-flow-node.is-dimmed {
+  opacity: 0.25;
+}
+.sio-flow-node.is-focused {
+  box-shadow: 0 0 0 3px rgb(52 211 153 / 45%);
+}
+
+.sio-flow-card {
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+}
+
+.sio-flow-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sio-flow-card-head strong {
+  font-size: 13px;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sio-flow-card-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+/* Service Summary Cards */
+.sio-group {
+  display: grid;
+  gap: 12px;
+}
+
+.sio-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 14px;
+}
+
+.sio-service-card,
+.sio-cross-card {
+  display: grid;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.sio-service-card.is-changed {
+  border-left: 3.5px solid #f87171;
+}
+.sio-cross-card.is-caller {
+  border-left: 3.5px solid #f59e0b;
+}
+.sio-cross-card.is-dependency {
+  border-left: 3.5px solid #a78bfa;
+}
+.sio-service-card.is-focused,
+.sio-cross-card.is-focused {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgb(52 211 153 / 22%);
+}
+
+.sio-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sio-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.sio-card-title h4 {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--foreground);
+}
+
+.sio-cat-pill,
+.sio-tech-pill,
+.sio-file-badge,
+.sio-lines-badge,
+.sio-layer-pill,
+.sio-role-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+  color: var(--muted);
+}
+
+.sio-lines-badge {
+  color: #34d399;
+  border-color: rgb(52 211 153 / 30%);
+  background: rgb(16 185 129 / 8%);
+}
+
+.sio-role-tag.is-caller {
+  color: #fbbf24;
+  border-color: rgb(245 158 11 / 38%);
+  background: rgb(245 158 11 / 10%);
+}
+.sio-role-tag.is-dependency {
+  color: #c4b5fd;
+  border-color: rgb(167 139 250 / 38%);
+  background: rgb(167 139 250 / 10%);
+}
+
+.sio-card-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sio-card-owners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sio-card-owners strong {
+  color: #34d399;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: rgb(16 185 129 / 10%);
+  border: 1px solid rgb(52 211 153 / 28%);
+}
+
+.sio-layer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sio-layer-pill {
+  color: var(--foreground);
+  border-radius: 6px;
+}
+
+.sio-card-body {
+  display: grid;
+  gap: 10px;
+}
+
+.sio-block {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sio-block strong {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sio-block p {
+  margin: 0;
+  color: var(--foreground);
+  line-height: 1.48;
+}
+
+.sio-static-sub {
+  font-size: 12px !important;
+  color: var(--muted) !important;
+}
+
+.sio-impact-bullets {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.sio-care-note,
+.sio-ai-cross-note {
+  margin: 4px 0 0 !important;
+  font-size: 12.5px !important;
+  color: #34d399 !important;
+}
+
+.sio-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.sio-sample-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.sio-sample-files code {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--subtle-surface);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+
+.sio-drill-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgb(52 211 153 / 42%);
+  background: rgb(16 185 129 / 12%);
+  color: #34d399;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.sio-drill-btn:hover {
+  background: rgb(16 185 129 / 22%);
+}
+
+/* Cross-service Grid */
+.sio-cross-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+/* Unaffected collapsible */
+.sio-unaffected {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--subtle-surface);
+}
+
+.sio-unaffected summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #34d399;
+}
+
+.sio-unaffected-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sio-unaffected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--foreground);
+}
+
+.sio-unaffected-chip small,
+.sio-unaffected-chip em {
+  color: var(--muted);
+  font-style: normal;
+}
+
+@media (max-width: 640px) {
+  .sio-cards-grid,
+  .sio-cross-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

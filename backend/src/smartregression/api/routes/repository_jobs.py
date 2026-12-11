@@ -16,6 +16,7 @@ from smartregression.contracts.repository_jobs import (
     ArchitectureView,
     CachedCommitImpactView,
     CommitImpact,
+    CommitServiceImpactOverview,
     ImpactAiExplanation,
     ImpactAiExplanationList,
     ImpactAiGenerateRequest,
@@ -24,6 +25,8 @@ from smartregression.contracts.repository_jobs import (
     RepositoryJob,
     RepositoryJobInput,
     RepositoryJobPage,
+    ServiceOverviewAiRequest,
+    ServiceOverviewAiSummary,
 )
 from smartregression.contracts.snapshots import SnapshotRequest, SourceRange
 from smartregression.core.collaboration import ProjectAccess
@@ -217,5 +220,47 @@ def repository_job_router():
         if access.role != "owner":
             raise AuthFailure("project_owner_required", 403)
         return jobs.generate_impact_explanation(access.owner_id, str(project_id), body)
+
+    @router.get("/changes/service-overview", response_model=CommitServiceImpactOverview)
+    def service_impact_overview(
+        project_id: UUID,
+        request: Request,
+        access: Access,
+        jobs: Service,
+        commit: str = Query(pattern="^[0-9a-f]{40}$"),
+        base: str | None = Query(None, pattern="^[0-9a-f]{40}$"),
+    ):
+        architecture = getattr(request.app.state, "system_architecture_service", None)
+        collaboration = getattr(request.app.state, "collaboration_service", None)
+        return jobs.service_impact_overview(
+            access.owner_id,
+            str(project_id),
+            commit,
+            base,
+            system_architecture=architecture,
+            collaboration=collaboration,
+        )
+
+    @router.post(
+        "/changes/service-overview/ai-summary",
+        response_model=ServiceOverviewAiSummary,
+        dependencies=[Depends(product_csrf)],
+    )
+    def generate_service_overview_ai(
+        project_id: UUID,
+        body: ServiceOverviewAiRequest,
+        request: Request,
+        access: Access,
+        jobs: Service,
+    ):
+        architecture = getattr(request.app.state, "system_architecture_service", None)
+        collaboration = getattr(request.app.state, "collaboration_service", None)
+        return jobs.generate_service_overview_ai(
+            access.owner_id,
+            str(project_id),
+            body,
+            system_architecture=architecture,
+            collaboration=collaboration,
+        )
 
     return router

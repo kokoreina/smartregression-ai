@@ -1632,6 +1632,162 @@
         "title": "ChangedComponent",
         "type": "object"
       },
+      "ChangedServiceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "added_files": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Added Files",
+            "type": "integer"
+          },
+          "added_lines": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Added Lines",
+            "type": "integer"
+          },
+          "category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "changed_file_count": {
+            "minimum": 0.0,
+            "title": "Changed File Count",
+            "type": "integer"
+          },
+          "changed_files": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Changed Files",
+            "type": "array"
+          },
+          "changed_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Changed Symbols",
+            "type": "array"
+          },
+          "deleted_files": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Deleted Files",
+            "type": "integer"
+          },
+          "downstream_dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Downstream Dependencies",
+            "type": "array"
+          },
+          "filter_prefix": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Filter Prefix",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "internal_direct_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Internal Direct Count",
+            "type": "integer"
+          },
+          "internal_indirect_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Internal Indirect Count",
+            "type": "integer"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "modified_files": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Modified Files",
+            "type": "integer"
+          },
+          "owner_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Owner Names",
+            "type": "array"
+          },
+          "removed_lines": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Removed Lines",
+            "type": "integer"
+          },
+          "technology": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Technology",
+            "type": "string"
+          },
+          "touched_layers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Touched Layers",
+            "type": "array"
+          },
+          "upstream_callers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Upstream Callers",
+            "type": "array"
+          },
+          "watch_path": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Path"
+          },
+          "what_changed_summary": {
+            "default": "",
+            "maxLength": 500,
+            "title": "What Changed Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category",
+          "changed_file_count"
+        ],
+        "title": "ChangedServiceSummary",
+        "type": "object"
+      },
       "ChangedSymbol": {
         "additionalProperties": false,
         "properties": {
@@ -3236,6 +3392,108 @@
         "title": "CommitPair",
         "type": "object"
       },
+      "CommitServiceImpactOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceOverviewAiSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "architecture_ready": {
+            "default": false,
+            "title": "Architecture Ready",
+            "type": "boolean"
+          },
+          "base_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Commit"
+          },
+          "changed_services": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedServiceSummary"
+            },
+            "maxItems": 60,
+            "title": "Changed Services",
+            "type": "array"
+          },
+          "context_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Context Hash",
+            "type": "string"
+          },
+          "cross_service_impacts": {
+            "items": {
+              "$ref": "#/components/schemas/CrossServiceImpactItem"
+            },
+            "maxItems": 60,
+            "title": "Cross Service Impacts",
+            "type": "array"
+          },
+          "graph_edges": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceImpactEdge"
+            },
+            "maxItems": 160,
+            "title": "Graph Edges",
+            "type": "array"
+          },
+          "graph_nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceImpactNode"
+            },
+            "maxItems": 80,
+            "title": "Graph Nodes",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "target_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target Commit",
+            "type": "string"
+          },
+          "unaffected_services": {
+            "items": {
+              "$ref": "#/components/schemas/UnaffectedServiceItem"
+            },
+            "maxItems": 120,
+            "title": "Unaffected Services",
+            "type": "array"
+          }
+        },
+        "required": [
+          "target_commit",
+          "context_hash"
+        ],
+        "title": "CommitServiceImpactOverview",
+        "type": "object"
+      },
       "CommitSymbolHighlight": {
         "additionalProperties": false,
         "properties": {
@@ -3327,6 +3585,87 @@
           "classified_by_kind"
         ],
         "title": "CoverageDiagnostics",
+        "type": "object"
+      },
+      "CrossServiceImpactItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "owner_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Owner Names",
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Reasons",
+            "type": "array"
+          },
+          "related_changed_services": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Related Changed Services",
+            "type": "array"
+          },
+          "role": {
+            "enum": [
+              "caller",
+              "dependency"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "technology": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Technology",
+            "type": "string"
+          },
+          "watch_path": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Path"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category",
+          "role"
+        ],
+        "title": "CrossServiceImpactItem",
         "type": "object"
       },
       "CsrfToken": {
@@ -10217,6 +10556,316 @@
         "title": "SelectionManifest",
         "type": "object"
       },
+      "ServiceAiItem": {
+        "additionalProperties": false,
+        "properties": {
+          "impact_summary": {
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "Impact Summary",
+            "type": "string"
+          },
+          "service_label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Service Label",
+            "type": "string"
+          },
+          "what_changed": {
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "What Changed",
+            "type": "string"
+          },
+          "who_should_care": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Who Should Care",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service_label",
+          "what_changed",
+          "impact_summary"
+        ],
+        "title": "ServiceAiItem",
+        "type": "object"
+      },
+      "ServiceImpactEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "protocol": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Protocol",
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "calls_changed",
+              "used_by_changed",
+              "changed_to_changed"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "relation"
+        ],
+        "title": "ServiceImpactEdge",
+        "type": "object"
+      },
+      "ServiceImpactNode": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "changed_file_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Changed File Count",
+            "type": "integer"
+          },
+          "direct_impact_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Direct Impact Count",
+            "type": "integer"
+          },
+          "id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "indirect_impact_count": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Indirect Impact Count",
+            "type": "integer"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "owner_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Owner Names",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "changed",
+              "caller",
+              "dependency"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "technology": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Technology",
+            "type": "string"
+          },
+          "watch_path": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Path"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category",
+          "status"
+        ],
+        "title": "ServiceImpactNode",
+        "type": "object"
+      },
+      "ServiceOverviewAiRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "idempotency_key"
+        ],
+        "title": "ServiceOverviewAiRequest",
+        "type": "object"
+      },
+      "ServiceOverviewAiSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Request Id"
+          },
+          "base_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Commit"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "headline": {
+            "maxLength": 320,
+            "minLength": 4,
+            "title": "Headline",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "overall_risk": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Overall Risk",
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "recommended_checks": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Recommended Checks",
+            "type": "array"
+          },
+          "risk_reason": {
+            "maxLength": 480,
+            "minLength": 4,
+            "title": "Risk Reason",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "service_summaries": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceAiItem"
+            },
+            "maxItems": 20,
+            "title": "Service Summaries",
+            "type": "array"
+          },
+          "target_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target Commit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_commit",
+          "provider",
+          "model",
+          "created_at",
+          "headline",
+          "overall_risk",
+          "risk_reason"
+        ],
+        "title": "ServiceOverviewAiSummary",
+        "type": "object"
+      },
       "SnapshotIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -12631,6 +13280,50 @@
         "title": "TokenInput",
         "type": "object"
       },
+      "UnaffectedServiceItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "owner_names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Owner Names",
+            "type": "array"
+          },
+          "technology": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Technology",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category"
+        ],
+        "title": "UnaffectedServiceItem",
+        "type": "object"
+      },
       "UnreadCountView": {
         "additionalProperties": false,
         "properties": {
@@ -13106,6 +13799,11 @@
       "WatchScopeOptionsView": {
         "additionalProperties": false,
         "properties": {
+          "architecture_ready": {
+            "default": false,
+            "title": "Architecture Ready",
+            "type": "boolean"
+          },
           "commit": {
             "anyOf": [
               {
@@ -13130,9 +13828,69 @@
             "default": "1.0.0",
             "title": "Schema Version",
             "type": "string"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/WatchServiceOption"
+            },
+            "maxItems": 150,
+            "title": "Services",
+            "type": "array"
           }
         },
         "title": "WatchScopeOptionsView",
+        "type": "object"
+      },
+      "WatchServiceOption": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "path_kind": {
+            "default": "directory",
+            "enum": [
+              "directory",
+              "service"
+            ],
+            "title": "Path Kind",
+            "type": "string"
+          },
+          "technology": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Technology",
+            "type": "string"
+          },
+          "watch_path": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Watch Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "category",
+          "watch_path"
+        ],
+        "title": "WatchServiceOption",
         "type": "object"
       },
       "WebCapabilities": {
@@ -18121,6 +18879,129 @@
           }
         },
         "summary": "Cached Changes",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/changes/service-overview": {
+      "get": {
+        "operationId": "service_impact_overview_api_v1_projects__project_id__changes_service_overview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{40}$",
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{40}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitServiceImpactOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Service Impact Overview",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/changes/service-overview/ai-summary": {
+      "post": {
+        "operationId": "generate_service_overview_ai_api_v1_projects__project_id__changes_service_overview_ai_summary_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceOverviewAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOverviewAiSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Service Overview Ai",
         "tags": [
           "repository preparation"
         ]

@@ -31,6 +31,7 @@ from smartregression.core.architecture_system import (
     PROFILE,
     candidate_path,
     discover_system,
+    is_microservice_project,
 )
 from smartregression.core.git.snapshots import TreeEntry, validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
@@ -245,15 +246,20 @@ class SystemArchitectureService:
             )
             try:
                 current = self.store.get(owner, project, identity)
+                is_not_ms = code == "not_microservice"
                 self.store.progress(
                     owner,
                     project,
                     identity,
                     lease,
-                    "Chưa hoàn tất; dữ liệu đã lưu vẫn còn",
+                    (
+                        "Dự án này không phải là dự án microservice, vui lòng chọn một dự án khác."
+                        if is_not_ms
+                        else "Chưa hoàn tất; dữ liệu đã lưu vẫn còn"
+                    ),
                     current.processed if current else 0,
                     current.total if current else 0,
-                    status="interrupted",
+                    status="failed" if is_not_ms else "interrupted",
                     error=code,
                 )
             except AuthFailure as fence:
@@ -486,20 +492,10 @@ class SystemArchitectureService:
             records = self.store.sources(owner, project, job.commit)
         done = sum(e.path in records for e in selected)
         pending = [e for e in selected if e.path not in records]
-        batches, batch, size = [], [], 0
-        for entry in pending:
-            if batch and (len(batch) == 250 or size + entry.size > 4_000_000):
-                batches.append(batch)
-                batch, size = [], 0
-            batch.append(entry)
-            size += entry.size
-        if batch:
-            batches.append(batch)
-        for batch in batches:
+        if pending:
             with self.source_factory(current.repository_url) as source:
                 source.verify_public()
-                if done == 0:
-                    source.prepare_web_batch(job.commit, tree)
+                source.prepare_web_batch(job.commit, tree)
                 saved = {}
                 failure = None
 
@@ -522,8 +518,8 @@ class SystemArchitectureService:
                         "reason": reason,
                     }
 
-                with ThreadPoolExecutor(max_workers=4) as pool:
-                    futures = [pool.submit(read, e) for e in batch]
+                with ThreadPoolExecutor(max_workers=12) as pool:
+                    futures = [pool.submit(read, e) for e in pending]
                     for future in as_completed(futures):
                         try:
                             path, value = future.result()
@@ -532,7 +528,7 @@ class SystemArchitectureService:
                             failure = failure or error
                             for pending_future in futures:
                                 pending_future.cancel()
-                        if len(saved) == 16:
+                        if len(saved) >= 100:
                             self.store.save(
                                 owner,
                                 project,
@@ -678,6 +674,8 @@ class SystemArchitectureService:
             inventory_entries=len(tree.entries),
             skipped=omitted,
         )
+        if not scope and not is_microservice_project(doc):
+            raise AuthFailure("not_microservice", 422)
         doc.coverage.eligible_files = total
         doc.coverage.inventory_complete = inventory_complete
         doc.coverage.partial |= not inventory_complete

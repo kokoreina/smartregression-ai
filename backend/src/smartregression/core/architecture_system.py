@@ -37,19 +37,19 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader3-detectors12-python2-ts5.9.3-java0.23.5-context4"
+ANALYZER_VERSION = "reader6-detectors16-python2-ts5.9.3-java0.23.5-context7"
 CATEGORIES = {
-    "frontend": "Giao diện · Frontend",
-    "backend": "Xử lý yêu cầu · Backend",
-    "database": "Dữ liệu · Database",
+    "frontend": "Client App",
+    "backend": "Service",
+    "database": "Database",
     "security": "Bảo mật & xác thực",
-    "external": "Dịch vụ bên ngoài",
-    "infrastructure": "Hạ tầng triển khai",
+    "external": "External Service",
+    "infrastructure": "Gateway / Edge",
     "worker": "Tác vụ nền",
-    "messaging": "Hàng đợi & sự kiện",
+    "messaging": "Hàng đợi và sự kiện",
     "library": "Thư viện",
     "tooling": "Công cụ & quy trình",
-    "mobile": "Ứng dụng di động",
+    "mobile": "Client App · Mobile",
     "cli": "Công cụ dòng lệnh",
     "pipeline": "Xử lý dữ liệu & AI",
     "documentation": "Tài liệu & hướng dẫn",
@@ -68,6 +68,321 @@ IGNORED = {
     "archived",
     "archive",
 }
+
+
+def is_microservice_project(doc: SystemDocument) -> bool:
+    """Return True when the repository has >= 2 distinct deployable backend/worker services."""
+    excluded_tech = {"Logical module", "Logical service", "Documentation", "Terraform"}
+    backend_services = [
+        c
+        for c in doc.components
+        if c.environment == "application"
+        and c.unit_kind != "logical"
+        and c.technology not in excluded_tech
+        and c.category in {"backend", "worker"}
+    ]
+    return len(backend_services) >= 2
+
+
+def detect_client_platform(
+    clean: dict[str, str], components: dict[str, SystemComponent]
+) -> tuple[str, str, str]:
+    """Detect whether the repo targets Web, Mobile App, Web & Mobile App, or generic client."""
+    web_tech = ""
+    web_path = ""
+    mobile_tech = ""
+    mobile_path = ""
+    pure_web_techs = ("react", "next", "vue", "nuxt", "angular", "svelte", "vite", "web")
+    pure_mobile_techs = ("flutter", "react native", "expo", "android", "ios", "swift", "kotlin")
+
+    for comp in components.values():
+        if comp.environment != "application":
+            continue
+        low_tech = comp.technology.casefold()
+        if comp.category == "mobile" or any(t in low_tech for t in pure_mobile_techs):
+            mobile_tech = mobile_tech or comp.technology
+        elif comp.category == "frontend" or any(t in low_tech for t in pure_web_techs):
+            web_tech = web_tech or comp.technology
+
+    for path, content in clean.items():
+        low_path = path.casefold()
+        name = PurePosixPath(path).name.casefold()
+        if not mobile_path:
+            if name == "pubspec.yaml" and re.search(r"^\s*flutter\s*:", content, re.M):
+                mobile_tech, mobile_path = "Flutter", path
+            elif name == "package.json" and re.search(r'"(?:react-native|expo)"\s*:', content):
+                mobile_tech = "Expo" if '"expo"' in content else "React Native"
+                mobile_path = path
+            elif name == "androidmanifest.xml" or (
+                name in {"build.gradle", "build.gradle.kts"}
+                and "com.android.application" in content
+            ):
+                mobile_tech, mobile_path = "Android", path
+            elif name == "podfile" or (
+                low_path.endswith(".swift")
+                and re.search(r"\bimport\s+(?:SwiftUI|UIKit)\b", content)
+            ):
+                mobile_tech, mobile_path = "iOS", path
+            elif name in {"capacitor.config.ts", "capacitor.config.json", "ionic.config.json"}:
+                mobile_tech, mobile_path = "Ionic / Capacitor", path
+        if not web_path:
+            if name == "package.json" and re.search(
+                r'"(?:react|next|vue|nuxt|@angular/core|svelte|vite)"\s*:', content
+            ):
+                if '"next"' in content:
+                    web_tech = "Next.js"
+                elif '"react"' in content:
+                    web_tech = "React"
+                elif '"vue"' in content or '"nuxt"' in content:
+                    web_tech = "Vue"
+                elif '"@angular/core"' in content:
+                    web_tech = "Angular"
+                elif '"svelte"' in content:
+                    web_tech = "Svelte"
+                else:
+                    web_tech = "Web"
+                web_path = path
+            elif name == "index.html" or ("/templates/" in low_path and low_path.endswith(".html")):
+                web_tech = web_tech or "Web UI"
+                web_path = path
+
+    fallback = next(iter(clean), "")
+    has_web = bool(web_tech or web_path)
+    has_mobile = bool(mobile_tech or mobile_path)
+    if has_web and has_mobile:
+        return "web_mobile", "Web & Mobile App", web_path or mobile_path or fallback
+    if has_mobile:
+        label = f"Mobile App · {mobile_tech}" if mobile_tech else "Mobile App"
+        return "mobile", label, mobile_path or fallback
+    if has_web:
+        label = (
+            f"Web · {web_tech}"
+            if web_tech and web_tech.casefold() not in {"web", "web ui", "spring boot", "java"}
+            else "Web Client"
+        )
+        return "web", label, web_path or fallback
+    return "generic", "Web / Mobile Client", fallback
+
+
+def _attach_client_and_edge_entry(
+    clean: dict[str, str],
+    components: dict[str, SystemComponent],
+    edges: dict[str, SystemRelationship],
+    proofs: dict[str, GraphEvidence],
+    node,
+    connect,
+) -> None:
+    """Attach top-level Client App (Web/Mobile) and evidenced Edge/Gateway for microservices."""
+    excluded_tech = {"Logical module", "Logical service", "Documentation", "Terraform"}
+    backend_services = [
+        c
+        for c in components.values()
+        if c.environment == "application"
+        and c.unit_kind != "logical"
+        and c.technology not in excluded_tech
+        and c.category in {"backend", "worker"}
+    ]
+    if len(backend_services) < 2:
+        return
+
+    platform_kind, platform_tech, platform_path = detect_client_platform(clean, components)
+    if not platform_path:
+        return
+
+    # 1. Detect evidenced Edge / Gateway / CDN / Load Balancer layers from config/manifests.
+    cdn_ev: tuple[str, str, str] | None = None
+    lb_ev: tuple[str, str, str] | None = None
+    gw_ev: tuple[str, str, str] | None = None
+    existing_edge_ids = sorted(
+        (
+            c.id
+            for c in components.values()
+            if c.environment == "application"
+            and c.category == "infrastructure"
+            and c.technology != "Terraform"
+            and not re.search(
+                r"(?:^|[-_.])(external|mock|stub|simulator|sandbox)(?:$|[-_.])",
+                c.label.casefold(),
+            )
+        ),
+        key=lambda cid: (
+            0
+            if any(
+                k in components[cid].label.casefold()
+                for k in ("cdn", "cloudfront", "cloudflare", "load", "balancer", "alb", "nginx")
+            )
+            else 1,
+            components[cid].label.casefold(),
+        ),
+    )
+    for path, content in clean.items():
+        low_path = path.casefold()
+        if not cdn_ev:
+            if "aws_cloudfront_distribution" in content:
+                cdn_ev = ("CDN · CloudFront", "CloudFront", path)
+            elif re.search(r"\bcloudflare\b", content, re.I) and low_path.endswith(
+                (".tf", ".yml", ".yaml", ".json", ".toml")
+            ):
+                cdn_ev = ("CDN · Cloudflare", "Cloudflare", path)
+        if not lb_ev and not existing_edge_ids:
+            if (
+                "aws_lb" in content
+                or "aws_alb" in content
+                or "alb.ingress.kubernetes.io" in content
+            ):
+                lb_ev = ("Load Balancer", "AWS ALB", path)
+            elif PurePosixPath(path).name.casefold() == "nginx.conf" or (
+                low_path.endswith((".yml", ".yaml")) and re.search(r"kind\s*:\s*Ingress\b", content)
+            ):
+                is_nginx = "nginx" in low_path or "nginx" in content.casefold()
+                tech = "Nginx" if is_nginx else "Ingress"
+                lb_ev = ("Load Balancer", tech, path)
+        if not gw_ev:
+            if "spring-cloud-starter-gateway" in content or "spring-cloud-gateway" in content:
+                gw_ev = ("API Gateway", "Spring Cloud Gateway", path)
+            elif "spring-cloud-starter-netflix-eureka" in content:
+                gw_ev = ("Service Discovery", "Netflix Eureka", path)
+            elif PurePosixPath(path).name.casefold() in {"kong.yml", "kong.yaml"}:
+                gw_ev = ("API Gateway", "Kong", path)
+
+    # 2. Identify existing pure browser/mobile frontend vs server-side Web BFF (e.g. Spring ui).
+    pure_client_techs = (
+        "react",
+        "next",
+        "vue",
+        "nuxt",
+        "angular",
+        "svelte",
+        "flutter",
+        "react native",
+        "expo",
+        "android",
+        "ios",
+    )
+    app_frontends = [
+        c
+        for c in components.values()
+        if c.environment == "application"
+        and c.unit_kind != "logical"
+        and c.category in {"frontend", "mobile"}
+    ]
+    pure_clients = [
+        c for c in app_frontends if any(t in c.technology.casefold() for t in pure_client_techs)
+    ]
+    bff_entries = [c for c in app_frontends if c not in pure_clients]
+
+    # Reclassify server-side BFF (e.g., Spring Boot `ui`) as Gateway/BFF when Client App sits above.
+    for bff in bff_entries:
+        bff.category = "infrastructure"
+        bff.group_id = "group-infrastructure"
+
+    if pure_clients:
+        client_ids = [c.id for c in pure_clients]
+    else:
+        role_desc = {
+            "web_mobile": "Điểm truy cập người dùng (Web Browser & Mobile App) vào hệ thống.",
+            "mobile": "Điểm truy cập người dùng qua ứng dụng di động (Mobile App).",
+            "web": "Điểm truy cập người dùng qua trình duyệt (Web Client).",
+            "generic": "Điểm truy cập người dùng (Web / Mobile Client) vào hệ thống microservice.",
+        }[platform_kind]
+        client_id = node(
+            "client-app-entrypoint",
+            "frontend",
+            "Client App",
+            platform_tech,
+            platform_path,
+            basis="source" if platform_kind != "generic" else "configuration",
+            role=role_desc,
+        )
+        components[client_id].unit_kind = "application"
+        client_ids = [client_id]
+
+    edge_chain: list[str] = list(existing_edge_ids)
+    if cdn_ev:
+        cdn_id = node(
+            "edge-cdn",
+            "infrastructure",
+            cdn_ev[0],
+            cdn_ev[1],
+            cdn_ev[2],
+            basis="configuration",
+            role=f"Mạng phân phối nội dung {cdn_ev[1]} phát hiện trong {cdn_ev[2]}.",
+        )
+        components[cdn_id].unit_kind = "application"
+        for cid in client_ids:
+            connect(cid, cdn_id, "HTTPS", "request", cdn_ev[2], protocol="HTTPS")
+    if lb_ev:
+        lb_id = node(
+            "edge-lb",
+            "infrastructure",
+            lb_ev[0],
+            lb_ev[1],
+            lb_ev[2],
+            basis="configuration",
+            role=f"Cân bằng tải / Reverse Proxy {lb_ev[1]} phát hiện trong {lb_ev[2]}.",
+        )
+        components[lb_id].unit_kind = "application"
+        edge_chain.insert(0, lb_id)
+    if gw_ev and not any(
+        gw_ev[1].casefold() in components[eid].technology.casefold() for eid in edge_chain
+    ):
+        gw_id = node(
+            "edge-gateway",
+            "infrastructure",
+            gw_ev[0],
+            gw_ev[1],
+            gw_ev[2],
+            basis="configuration",
+            role=f"Cổng điều phối {gw_ev[1]} phát hiện trong {gw_ev[2]}.",
+        )
+        components[gw_id].unit_kind = "application"
+        edge_chain.append(gw_id)
+
+    # Determine next hop below Client App -> Edge/LB/Gateway -> BFF/API Gateway -> Microservices.
+    gateway_backends = [
+        c.id
+        for c in backend_services
+        if any(k in c.label.casefold() for k in ("gateway", "bff", "router", "edge"))
+    ]
+    downstream_targets = (
+        [c.id for c in bff_entries] or gateway_backends or [c.id for c in backend_services[:4]]
+    )
+    if edge_chain:
+        first_edge = edge_chain[0]
+        for cid in client_ids:
+            if not any(e.source == cid and e.target == first_edge for e in edges.values()):
+                connect(cid, first_edge, "HTTPS", "request", platform_path, protocol="HTTPS")
+        for idx in range(len(edge_chain) - 1):
+            src_e, dst_e = edge_chain[idx], edge_chain[idx + 1]
+            if not any(e.source == src_e and e.target == dst_e for e in edges.values()):
+                connect(src_e, dst_e, "HTTP/proxy", "request", platform_path, protocol="HTTP Proxy")
+        last_edge = edge_chain[-1]
+        already_routed = any(
+            e.source == last_edge
+            and e.target in components
+            and components[e.target].category in {"backend", "worker", "infrastructure"}
+            for e in edges.values()
+        )
+        if not already_routed:
+            for target_id in downstream_targets:
+                if target_id == last_edge:
+                    continue
+                if not any(e.source == last_edge and e.target == target_id for e in edges.values()):
+                    connect(
+                        last_edge,
+                        target_id,
+                        "HTTP/proxy",
+                        "request",
+                        platform_path,
+                        protocol="HTTP Proxy",
+                    )
+    else:
+        for cid in client_ids:
+            for target_id in downstream_targets:
+                if cid == target_id:
+                    continue
+                if not any(e.source == cid and e.target == target_id for e in edges.values()):
+                    connect(cid, target_id, "HTTPS", "request", platform_path, protocol="HTTPS")
 
 
 def identity(*values):
@@ -340,8 +655,25 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                     None,
                 )
                 if has_dep and found:
-                    label = ("Giao diện " if category == "frontend" else "API ") + (
-                        root.strip("/").split("/")[-1] or package.get("name", "ứng dụng")
+                    folder_name = root.strip("/").split("/")[-1] or package.get("name", "ứng dụng")
+                    name_low = folder_name.casefold()
+                    is_external_mock = any(
+                        tok in name_low
+                        for tok in (
+                            "external",
+                            "mock",
+                            "stub",
+                            "simulator",
+                            "sandbox",
+                            "thirdparty",
+                            "third-party",
+                        )
+                    )
+                    effective_cat = "external" if is_external_mock else category
+                    label = (
+                        folder_name
+                        if is_external_mock
+                        else ("Giao diện " if category == "frontend" else "API ") + folder_name
                     )
                     tech_labels = {
                         "react": "React / Vite",
@@ -354,14 +686,16 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                         "hono": "Hono",
                     }
                     key = node(
-                        root + category,
-                        category,
+                        root + effective_cat,
+                        effective_cat,
                         label[:100],
                         tech_labels.get(tech, tech),
                         found,
                         pattern,
                     )
                     scopes[(root, category)] = key
+                    if effective_cat != category:
+                        scopes[(root, effective_cat)] = key
         elif path.endswith(".py"):
             pattern = r"\b(FastAPI|Flask|Django)\s*\("
             match = re.search(pattern, text[path])
@@ -402,8 +736,13 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         return max((r for r in declared_roots if in_scope(path, r)), key=len, default="")
 
     def store_node(path, category, technology, pattern=None, *, env="application", basis="source"):
+        # Shared Event Buses (RabbitMQ/Kafka), External APIs, and Auth libs belong to one
+        # canonical system-wide node rather than duplicating per service folder.
+        scope_key = (
+            "shared" if category in {"messaging", "external", "security"} else package_scope(path)
+        )
         return node(
-            "store:" + package_scope(path) + ":" + technology,
+            "store:" + scope_key + ":" + technology,
             category,
             technology,
             technology,
@@ -493,7 +832,62 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             "Cấu hình gửi email",
             "configuration",
         ),
-        ("external", "PayOS", r"\bnew\s+PayOS\s*\(", "Khởi tạo thanh toán", "configuration"),
+        (
+            "external",
+            "PayOS",
+            r"\bnew\s+PayOS\s*\(|api-merchant\.payos\.vn",
+            "HTTPS/REST · Payment",
+            "integration",
+        ),
+        (
+            "external",
+            "Stripe Payment",
+            r"\b(?:new\s+Stripe|StripeClient|stripe\.PaymentIntent|api\.stripe\.com)\b",
+            "HTTPS/REST · Payment",
+            "integration",
+        ),
+        (
+            "external",
+            "PayPal Payment",
+            r"\b(?:PayPalHttpClient|PayPalEnvironment)\b|api(?:-m)?(?:\.sandbox)?\.paypal\.com",
+            "HTTPS/REST · Payment",
+            "integration",
+        ),
+        (
+            "external",
+            "VNPay / MoMo Payment",
+            r"vnpayment\.vn|payment\.momo\.vn|test-payment\.momo\.vn",
+            "HTTPS/REST · Payment",
+            "integration",
+        ),
+        (
+            "external",
+            "SendGrid / Mailgun",
+            r"\b(?:sgMail\.send|SendGridAPIClient)\b|api\.sendgrid\.com|api\.mailgun\.net",
+            "HTTPS/REST · Email",
+            "integration",
+        ),
+        (
+            "external",
+            "Twilio API",
+            r"\bTwilioClient\b|api\.twilio\.com",
+            "HTTPS/REST · SMS",
+            "integration",
+        ),
+        (
+            "external",
+            "GitHub API",
+            r"api\.github\.com|github\.com/login/oauth",
+            "HTTPS/REST · GitHub",
+            "integration",
+        ),
+        (
+            "external",
+            "Google OAuth",
+            r"oauth2\.googleapis\.com|accounts\.google\.com/o/oauth2",
+            "HTTPS/REST · OAuth",
+            "integration",
+        ),
         (
             "external",
             "Cloudinary",
@@ -532,14 +926,17 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         ),
         ("worker", "Celery", r"\bCelery\s*\(", "Cấu hình tác vụ nền", "configuration"),
     ]
+    external_scan_ext = SOURCE_EXT | {".java", ".kt", ".go", ".cs", ".php", ".rb"}
     file_to_stores = {}
     file_to_modules = {}
     for path, content in text.items():
-        if PurePosixPath(path).suffix not in SOURCE_EXT:
+        suffix = PurePosixPath(path).suffix
+        if suffix not in external_scan_ext:
             continue
+        is_primary_source = suffix in SOURCE_EXT
         actor = owner(path, "backend")
         # Lambda handlers are executable entry units, not arbitrary JS files.
-        if re.search(
+        if is_primary_source and re.search(
             r"(?:exports\.handler\s*=|export\s+(?:const|async function)\s+handler)", content
         ):
             actor = node(
@@ -552,11 +949,18 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             )
             scopes[(str(PurePosixPath(path).parent) + "/", "worker")] = actor
         for category, technology, pattern, label, kind in detectors:
+            if not is_primary_source and category != "external":
+                continue
             if not observed(path, pattern):
                 continue
-            own = actor or owner(path) or module_node(path, pattern)
+            own = (
+                actor or owner(path) or (module_node(path, pattern) if is_primary_source else None)
+            )
+            if not own:
+                continue
             target = store_node(path, category, technology, pattern)
-            connect(own, target, label, kind, path, pattern)
+            protocol = "HTTPS/REST" if category == "external" else ""
+            connect(own, target, label, kind, path, pattern, protocol=protocol)
             file_to_stores.setdefault(path, []).append((target, label, kind, pattern))
             if own in logical_modules:
                 file_to_modules.setdefault(path, set()).add(own)
@@ -1015,6 +1419,58 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         remapped = [merged_components.get(i, i) for i in subsystem.component_ids]
         subsystem.component_ids = list(dict.fromkeys(i for i in remapped if i in components))
     discover_inter_service_calls(clean, components, edges, proofs, node, connect)
+
+    # Polyglot External Service detection (Payment/Bank/Email/OAuth/Cloud APIs) after all
+    # Compose & language services have been reconciled into canonical overview nodes.
+    external_detectors = [d for d in detectors if d[0] == "external"]
+    polyglot_ext = SOURCE_EXT | {".java", ".kt", ".go", ".cs", ".php", ".rb", ".properties"}
+    scope_owners: list[tuple[str, str]] = []
+    seen_prefixes: set[str] = set()
+    for (prefix, _cat), cid in scopes.items():
+        resolved_cid = merged_components.get(cid, cid)
+        if resolved_cid in components and prefix and prefix not in seen_prefixes:
+            seen_prefixes.add(prefix)
+            scope_owners.append((prefix, resolved_cid))
+    wrappers = {"src", "services", "microservices", "apps", "packages", "modules"}
+    for cid, comp in components.items():
+        if comp.environment != "application" or comp.category not in {
+            "backend",
+            "frontend",
+            "worker",
+            "infrastructure",
+        }:
+            continue
+        for eid in comp.evidence_ids:
+            ev = proofs.get(eid)
+            if not ev or "/" not in ev.path:
+                continue
+            parts = ev.path.split("/")
+            if len(parts) >= 3 and parts[0].casefold() in wrappers:
+                prefix = f"{parts[0]}/{parts[1]}/"
+            elif len(parts) >= 2 and parts[0].casefold() not in wrappers:
+                prefix = f"{parts[0]}/"
+            else:
+                continue
+            if prefix not in seen_prefixes:
+                seen_prefixes.add(prefix)
+                scope_owners.append((prefix, cid))
+    scope_owners.sort(key=lambda item: len(item[0]), reverse=True)
+    for path in text:
+        if PurePosixPath(path).suffix.casefold() not in polyglot_ext:
+            continue
+        matched_owner = next(
+            (cid for prefix, cid in scope_owners if path.startswith(prefix)),
+            None,
+        )
+        if not matched_owner:
+            continue
+        for category, technology, pattern, label, kind in external_detectors:
+            if not observed(path, pattern):
+                continue
+            target = store_node(path, category, technology, pattern)
+            proto = "SMTP" if "smtp" in technology.casefold() else "HTTPS/REST"
+            connect(matched_owner, target, label, kind, path, pattern, protocol=proto)
+    _attach_client_and_edge_entry(clean, components, edges, proofs, node, connect)
     # CI-only results must not suppress the application/documentation fallback.
     if not any(c.environment == "application" for c in components.values()) and clean:
         readme = next((p for p in clean if PurePosixPath(p).name.lower() == "readme.md"), None)

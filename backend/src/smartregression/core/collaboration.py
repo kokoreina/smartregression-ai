@@ -118,6 +118,145 @@ def extract_watch_scope_options(
     return candidates
 
 
+_ROOT_SHARED_FILES = frozenset(
+    {
+        "docker-compose.yml",
+        "docker-compose.yaml",
+        "compose.yml",
+        "compose.yaml",
+        "makefile",
+        "readme.md",
+        ".env",
+        ".env.example",
+    }
+)
+_GENERIC_CODE_SUBDIRS = frozenset(
+    {"src", "app", "lib", "cmd", "pkg", "internal", "pages", "components", "routes", "controllers"}
+)
+_SERVICE_SLUG_RE = re.compile(r"[^a-z0-9._-]+")
+_SERVICE_CATEGORY_ORDER = {
+    "frontend": 0,
+    "mobile": 0,
+    "infrastructure": 1,
+    "backend": 2,
+    "worker": 2,
+    "database": 3,
+    "messaging": 4,
+    "external": 5,
+    "security": 6,
+}
+
+
+def _service_watch_token(label: str) -> str:
+    slug = _SERVICE_SLUG_RE.sub("-", label.strip().casefold()).strip("-._")
+    if not slug:
+        slug = "component"
+    return f"@service/{slug[:180]}"
+
+
+def extract_watch_service_options(
+    overview_components: list[dict],
+    doc_components: list[object],
+    doc_evidence: list[object],
+    known_directories: list[str],
+) -> list[dict]:
+    """Build service/component watch options matching the rendered overview diagram 1:1."""
+    by_id = {getattr(c, "id", ""): c for c in doc_components}
+    evidence_paths = {getattr(e, "id", ""): str(getattr(e, "path", "") or "") for e in doc_evidence}
+    known_dir_set = {d.strip("/") for d in known_directories if d}
+    known_by_leaf: dict[str, list[str]] = defaultdict(list)
+    for d in sorted(known_dir_set, key=lambda s: (s.count("/"), len(s), s)):
+        leaf = d.split("/")[-1].casefold()
+        known_by_leaf[leaf].append(d)
+
+    def _resolve_dir_from_evidence(ev_ids: list[str], label: str) -> str | None:
+        folder_candidates: list[str] = []
+        for eid in ev_ids:
+            raw_path = evidence_paths.get(eid, "").strip().replace("\\", "/").strip("/")
+            if not raw_path or "/" not in raw_path:
+                continue
+            if raw_path.casefold() in _ROOT_SHARED_FILES:
+                continue
+            parts = raw_path.split("/")[:-1]
+            while len(parts) > 1 and parts[-1].casefold() in _GENERIC_CODE_SUBDIRS:
+                parts.pop()
+            if not parts:
+                continue
+            candidate = "/".join(parts)
+            # Walk up until we hit a known directory option if available
+            while candidate and known_dir_set and candidate not in known_dir_set:
+                if "/" not in candidate:
+                    break
+                candidate = candidate.rsplit("/", 1)[0]
+            if candidate and (not known_dir_set or candidate in known_dir_set):
+                folder_candidates.append(candidate)
+
+        label_key = label.strip().casefold()
+        # Prefer a folder whose leaf name matches the component label directly
+        for cand in folder_candidates:
+            if cand.split("/")[-1].casefold() == label_key:
+                return cand
+        if folder_candidates:
+            return min(folder_candidates, key=lambda s: (s.count("/"), len(s), s))
+        # Fallback: exact leaf match in known directories (e.g. `course-service` or `src/cart`)
+        matched_dirs = known_by_leaf.get(label_key)
+        if matched_dirs and len(matched_dirs) == 1:
+            return matched_dirs[0]
+        return None
+
+    items: list[dict] = []
+    seen_ids: set[str] = set()
+    used_watch_paths: set[str] = set()
+    for comp in overview_components:
+        cid = str(comp.get("id") or "").strip()
+        label = str(comp.get("label") or "").strip()
+        if not cid or not label or cid in seen_ids:
+            continue
+        seen_ids.add(cid)
+        doc_node = by_id.get(cid)
+        category = str(getattr(doc_node, "category", None) or comp.get("type") or "backend")
+        technology = str(getattr(doc_node, "technology", None) or comp.get("sublabel") or "")
+        ev_ids = list(getattr(doc_node, "evidence_ids", None) or [])
+
+        resolved_dir = None
+        if category not in {"database", "messaging"}:
+            resolved_dir = _resolve_dir_from_evidence(ev_ids, label)
+            if resolved_dir:
+                try:
+                    validate_snapshot_paths([resolved_dir])
+                except ValueError:
+                    resolved_dir = None
+
+        if resolved_dir and resolved_dir not in used_watch_paths:
+            watch_path = resolved_dir
+            path_kind = "directory"
+        else:
+            watch_path = _service_watch_token(label)
+            if watch_path in used_watch_paths:
+                watch_path = _service_watch_token(f"{label}-{cid[:6]}")
+            path_kind = "service"
+
+        used_watch_paths.add(watch_path)
+        items.append(
+            {
+                "id": cid,
+                "label": label[:160],
+                "category": category[:40],
+                "technology": technology[:120],
+                "watch_path": watch_path[:240],
+                "path_kind": path_kind,
+            }
+        )
+
+    items.sort(
+        key=lambda item: (
+            _SERVICE_CATEGORY_ORDER.get(item["category"], 9),
+            item["label"].casefold(),
+        )
+    )
+    return items
+
+
 def parse_github_profile_input(raw: str) -> str:
     """Normalize a GitHub profile URL, @handle or bare username into a strict GitHub login."""
     if not isinstance(raw, str):
@@ -401,8 +540,14 @@ def summarize_commit_batch(
 
 def _path_in_watch(path: str, watch_paths: list[str]) -> list[str]:
     hits: list[str] = []
+    path_low = path.casefold()
+    segments = [seg for seg in path_low.split("/") if seg]
     for wp in watch_paths:
-        if path == wp or path.startswith(wp + "/"):
+        if wp.startswith("@service/"):
+            slug = wp[len("@service/") :].strip().casefold()
+            if slug and any(slug == seg or slug in seg for seg in segments):
+                hits.append(wp)
+        elif path == wp or path.startswith(wp + "/"):
             hits.append(wp)
     return hits
 

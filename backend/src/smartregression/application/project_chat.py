@@ -150,7 +150,9 @@ class ProjectChatService:
             consent[("allow_source")],
             prechecked=True,
         )
-        mentioned = set(re.findall(r"[\w./-]+\.(?:py|js)\b", body.question)) & sources.keys()
+        mentioned = (
+            set(re.findall(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", body.question)) & sources.keys()
+        )
         if self.legacy and mentioned:
             try:
                 snapshot, _ = self.legacy.explorer.read(owner, project, thread["commit"])

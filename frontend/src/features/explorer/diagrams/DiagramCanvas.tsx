@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { ReactFlow, Background, Controls, Handle, Position, BaseEdge, EdgeLabelRenderer, MarkerType, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
+import { ReactFlow, Background, Handle, Position, BaseEdge, EdgeLabelRenderer, MarkerType, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { branchColor, shortLabel, type Camera, type Diagram, type DiagramNode } from './types'
 
@@ -64,5 +64,5 @@ export function DiagramCanvas({ value, selected, selectedNode, expanded, activeS
     onInit={onInit} onMoveEnd={(_, viewport) => onMove(viewport)}
     onNodeClick={(_, node) => onChoose(node.data.value.path, `node:${node.id}`)}
     onEdgeClick={(_, edge) => { const proof = value.edges.find(e => e.id === edge.id)?.evidence[0]; if (proof) onChoose(proof.path, edge.id) }}
-    proOptions={{ hideAttribution: false }}><Background gap={22} size={1} color="#cbd5e1" /><Controls showInteractive={false} /></ReactFlow>
+    proOptions={{ hideAttribution: true }}><Background gap={22} size={1} color="var(--border-strong)" /></ReactFlow>
 }

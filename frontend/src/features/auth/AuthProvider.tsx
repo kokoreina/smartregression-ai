@@ -57,23 +57,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const expectedUserId = getTabSessionUserId()
     const fromOAuth = hasOAuthPending()
-    if (!expectedUserId && !fromOAuth) {
-      clearAuthClient()
-      if (mounted.current && current === sequence.current) setState({ kind: 'guest' })
-      return Promise.resolve()
-    }
     return accountApi.me().then(user => {
       if (!mounted.current || current !== sequence.current) return
-      if (expectedUserId && user.id !== expectedUserId) {
-        clearTabSession()
-        clearAuthClient()
-        setState({ kind: 'guest' })
-        return
-      }
       setTabSessionUserId(user.id)
       clearOAuthPending()
       lastValidatedAt.current = Date.now()
-      if (fromOAuth) {
+      if (fromOAuth || (expectedUserId && user.id !== expectedUserId)) {
         broadcastAuthEvent('session-replaced')
       }
       setState({ kind: 'user', user })
@@ -98,11 +87,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return
-      if (!getTabSessionUserId()) return
       if (Date.now() - lastValidatedAt.current < REVALIDATE_INTERVAL_MS) return
       void refresh()
     }
-    const unsubscribe = subscribeAuthEvents(() => clearLocal())
+    const unsubscribe = subscribeAuthEvents(kind => {
+      if (kind === 'logout') clearLocal()
+      else void refresh()
+    })
     window.addEventListener('sr:session-expired', onExpired)
     window.addEventListener('pageshow', onPageShow)
     document.addEventListener('visibilitychange', onVisibilityChange)

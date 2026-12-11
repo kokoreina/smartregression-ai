@@ -91,13 +91,33 @@ def _collapse_to_c4_containers(nodes, links):
     parent_of: dict[str, str] = {}
     child_counts: dict[str, int] = {}
 
+    kept_by_label = {c.label.strip().casefold(): c.id for c in kept}
+
     def find_parent(node):
-        label_low = node.label.lower()
+        label_low = node.label.strip().casefold()
+        # 1. Exact container prefix/suffix match for dotted logical sub-modules
+        #    e.g. "course-service · server" -> "course-service",
+        #    "web-client · pages" -> "web-client", "Service auth · user-service" -> "user-service".
+        if " · " in label_low:
+            parts = [part.strip() for part in label_low.split(" · ") if part.strip()]
+            for part in parts:
+                if part in kept_by_label:
+                    return kept_by_label[part]
+        if label_low in kept_by_label:
+            return kept_by_label[label_low]
+        # 2. Direct neighbor container linked via internal entrypoint/integration edge
+        #    (never fold a backend module into a frontend caller via an API request edge).
+        for edge in links:
+            if edge.kind != "integration":
+                continue
+            if edge.source == node.id and edge.target in kept_ids:
+                return edge.target
+            if edge.target == node.id and edge.source in kept_ids:
+                return edge.source
         if label_low.startswith("frontend") and "frontend" in by_cat:
             return by_cat["frontend"][0].id
         if node.category in by_cat:
             return by_cat[node.category][0].id
-        # Try direct neighbor that is a kept container.
         for edge in links:
             if edge.source == node.id and edge.target in kept_ids:
                 return edge.target
@@ -112,6 +132,13 @@ def _collapse_to_c4_containers(nodes, links):
     for dup in docker_dups:
         pid = find_parent(dup)
         parent_of[dup.id] = pid
+
+    # For multi-service microservice overviews, omit in-process auth libraries (JWT middleware)
+    # so they do not clutter the service topology or trigger dense-graph fallbacks.
+    backend_count = sum(1 for n in kept if n.category in {"backend", "worker"})
+    if backend_count >= 2:
+        kept = [n for n in kept if not (n.category == "security" and n.technology == "JWT")]
+        kept_ids = {n.id for n in kept}
 
     # Reroute edges to parent containers and deduplicate parallel edges between same (src, tgt).
     rerouted = []
@@ -187,7 +214,48 @@ def _select_overview_links(links, categories, limit):
     return selected
 
 
+def _format_protocol_label(protocol: str) -> str:
+    raw = re.sub(r"\s+", " ", (protocol or "").strip())
+    if not raw:
+        return ""
+    low = raw.casefold()
+    if low == "http proxy":
+        return "HTTP/proxy"
+    if low in {"http/rest", "http", "rest"}:
+        return "HTTP/REST"
+    if low in {"https/rest", "https"}:
+        return "HTTPS/REST"
+    if "grpc" in low:
+        return "gRPC"
+    if "amqp" in low or "rabbit" in low:
+        if "consumer" in low or "sub" in low:
+            return "AMQP · Sub"
+        if "producer" in low or "pub" in low:
+            return "AMQP · Pub"
+        return "AMQP"
+    if "kafka" in low:
+        if "consumer" in low or "sub" in low:
+            return "Kafka · Sub"
+        if "producer" in low or "pub" in low:
+            return "Kafka · Pub"
+        return "Kafka"
+    if "redis" in low:
+        return "Redis"
+    if "postgres" in low or "mysql" in low or "mariadb" in low:
+        return "SQL"
+    if "mongo" in low:
+        return "MongoDB"
+    if "dynamo" in low:
+        return "DynamoDB"
+    if "opensearch" in low or "elastic" in low:
+        return "OpenSearch"
+    if "smtp" in low:
+        return "SMTP"
+    return raw[:18]
+
+
 def _short_edge_label(edge):
+    proto_badge = _format_protocol_label(getattr(edge, "protocol", "") or "")
     text = re.sub(r"\s+", " ", (edge.label or "").strip())
     if text.startswith("/"):
         parts = [
@@ -201,9 +269,29 @@ def _short_edge_label(edge):
             parts = parts[1:]
         if parts:
             resource = parts[0]
-            text = f"API · /{resource}" if len(resource) <= 15 else "Gọi API"
+            text = f"HTTP · /{resource}" if len(resource) <= 13 else (proto_badge or "HTTP/REST")
         else:
-            text = "Gọi API"
+            text = proto_badge or "HTTP/REST"
+    elif proto_badge:
+        low_text = text.casefold()
+        # Prefer explicit protocol labels (HTTP/REST, HTTP/proxy, gRPC, SQL, AMQP, Redis)
+        # over vague generic Vietnamese phrases so call protocols remain legible on every edge.
+        generic_prefixes = ("gọi ", "kết nối", "chuyển tiếp", "khởi tạo", "db ·", "cache ·")
+        if (
+            not text
+            or len(text) > MAX_EDGE_LABEL_LENGTH
+            or low_text.startswith(generic_prefixes)
+            or " → " in text
+        ):
+            text = proto_badge
+    elif not text:
+        text = {
+            "request": "HTTP/REST",
+            "storage": "DB",
+            "message": "Async",
+            "integration": "HTTPS/REST",
+            "authorization": "Auth",
+        }.get(edge.kind, "")
 
     prefix = "AI · " if edge.assessment == "inferred" else ""
     raw = prefix + text
@@ -211,8 +299,6 @@ def _short_edge_label(edge):
     if len(raw) <= limit:
         return raw
 
-    # Avoid awkward mid-name truncation on "PROTO → long-service-name" edges:
-    # the destination card already shows its full name at the arrowhead.
     if " → " in text:
         proto = text.split(" → ", 1)[0].strip()
         candidate = prefix + proto
@@ -414,20 +500,195 @@ def _compute_tiers(components, connections, node_categories, *, push_sinks_botto
     return by_id, ordered_tiers, ordered_iso
 
 
-def _hierarchical_layout(components, connections, node_categories):
-    """Model 1: Top-down Service Tree for Web / Microservices repositories."""
-    by_id, ordered_tiers, ordered_iso = _compute_tiers(
-        components, connections, node_categories, push_sinks_bottom=True
+def _relabel_svg_legend(html: str) -> str:
+    """Rename Archify legend labels to Microservice terminology with clean horizontal spacing."""
+    label_map = {
+        "frontend": "Client App",
+        "backend": "Service",
+        "cloud": "Gateway / Edge",
+        "external": "External Service",
+    }
+    leg_match = re.search(
+        r'(<g\b[^>]*\bdata-legend=""[^>]*>)([\s\S]*?)(</g>\s*</svg>)',
+        html,
     )
-    rows = []
-    for ordered in ordered_tiers:
-        for start in range(0, len(ordered), 5):
-            rows.append(ordered[start : start + 5])
-    for start in range(0, len(ordered_iso), 5):
-        rows.append(ordered_iso[start : start + 5])
+    if not leg_match:
+        return html
+    legend_inner = leg_match.group(2)
+    item_re = re.compile(r'(<g\b[^>]*\bdata-legend-semantic-kind="([^"]+)"[^>]*>)([\s\S]*?)(</g>)')
+    cur_x = 40
+    gap = 24
 
-    card_w, card_h = 250, 84
-    x_step, y_step = 310, 210
+    def _replace_item(m: re.Match[str]) -> str:
+        nonlocal cur_x
+        open_tag, kind, body, close_tag = m.group(1), m.group(2), m.group(3), m.group(4)
+        new_label = label_map.get(kind.casefold())
+        if new_label:
+            open_tag = re.sub(
+                r'data-legend-label="[^"]*"',
+                f'data-legend-label="{new_label}"',
+                open_tag,
+            )
+            body = re.sub(
+                r"(<text\b[^>]*>)[^<]*(</text>)",
+                rf"\g<1>{new_label}\g<2>",
+                body,
+                count=1,
+            )
+        text_m = re.search(r"<text\b[^>]*>([^<]*)</text>", body)
+        display_text = text_m.group(1) if text_m else kind
+        item_w = max(72, int(round(28 + len(display_text) * 6.8 + 14)))
+        open_tag = re.sub(r'data-legend-x="\d+"', f'data-legend-x="{cur_x}"', open_tag)
+        open_tag = re.sub(r'data-legend-width="\d+"', f'data-legend-width="{item_w}"', open_tag)
+        body = re.sub(r'(<rect\b[^>]*\bx=")\d+(")', rf"\g<1>{cur_x}\g<2>", body, count=1)
+        body = re.sub(r'(<text\b[^>]*\bx=")\d+(")', rf"\g<1>{cur_x + 22}\g<2>", body, count=1)
+        cur_x += item_w + gap
+        return f"{open_tag}{body}{close_tag}"
+
+    updated_inner = item_re.sub(_replace_item, legend_inner)
+    return html[: leg_match.start(2)] + updated_inner + html[leg_match.end(2) :]
+
+
+def _hierarchical_layout(components, connections, node_categories, *, x_step=320, y_step=210):
+    """Model 1: Layered Microservices Layout (Client App -> Edge/Gateway -> Services -> Data)."""
+    by_id = {c["id"]: c for c in components}
+    parents: dict[str, list[str]] = {cid: [] for cid in by_id}
+    children: dict[str, list[str]] = {cid: [] for cid in by_id}
+    for conn in connections:
+        u, v = conn["from"], conn["to"]
+        if u in by_id and v in by_id and u != v:
+            children[u].append(v)
+            parents[v].append(u)
+
+    def _edge_subrank(cid: str) -> int:
+        comp = by_id[cid]
+        low = f"{comp.get('label', '')} {comp.get('sublabel', '')}".casefold()
+        if any(
+            k in low
+            for k in ("cdn", "cloudfront", "cloudflare", "load balancer", "alb", "nginx", "ingress")
+        ):
+            return 0
+        return 1
+
+    tier_client: list[str] = []
+    tier_edge_outer: list[str] = []
+    tier_edge_inner: list[str] = []
+    tier_services: list[str] = []
+    tier_data: list[str] = []
+
+    def _is_gateway_service(cid: str) -> bool:
+        comp = by_id[cid]
+        low = f"{comp.get('label', '')} {comp.get('sublabel', '')}".casefold()
+        return any(
+            k in low
+            for k in (
+                "gateway",
+                "bff",
+                "ingress",
+                "proxy",
+                "nginx",
+                "envoy",
+                "traefik",
+                "kong",
+                "zuul",
+                "eureka",
+                "load balancer",
+                "alb",
+                "cdn",
+            )
+        )
+
+    for cid in by_id:
+        cat = node_categories.get(cid, "")
+        if cat in {"frontend", "mobile"}:
+            tier_client.append(cid)
+        elif cat == "infrastructure" or (cat == "backend" and _is_gateway_service(cid)):
+            if _edge_subrank(cid) == 0:
+                tier_edge_outer.append(cid)
+            else:
+                tier_edge_inner.append(cid)
+        elif cat in {"backend", "worker", "security", "cli", "pipeline"}:
+            tier_services.append(cid)
+        else:
+            tier_data.append(cid)
+
+    # Fallback to topological layout only if repo has no layered separation at all.
+    if not tier_client and not tier_edge_outer and not tier_edge_inner and not tier_data:
+        by_id, ordered_tiers, ordered_iso = _compute_tiers(
+            components, connections, node_categories, push_sinks_bottom=True
+        )
+        rows = []
+        for ordered in ordered_tiers:
+            for start in range(0, len(ordered), 5):
+                rows.append(ordered[start : start + 5])
+        for start in range(0, len(ordered_iso), 5):
+            rows.append(ordered_iso[start : start + 5])
+    else:
+        tier_client.sort(key=lambda cid: (-len(children[cid]), by_id[cid]["label"].casefold()))
+        tier_edge_outer.sort(key=lambda cid: (by_id[cid]["label"].casefold(),))
+        tier_edge_inner.sort(key=lambda cid: (-len(children[cid]), by_id[cid]["label"].casefold()))
+
+        # Order horizontal services so tightly connected / high-fanout services sit together.
+        service_set = set(tier_services)
+        tier_services.sort(
+            key=lambda cid: (
+                -sum(1 for t in children[cid] if node_categories.get(t) == "database"),
+                -len(children[cid]),
+                by_id[cid]["label"].casefold(),
+            )
+        )
+        # Re-arrange services to keep callers adjacent to callees (centered highest-degree).
+        if len(tier_services) >= 3:
+            ordered_svcs: list[str] = []
+            remaining = list(tier_services)
+            first = remaining.pop(0)
+            ordered_svcs.append(first)
+            while remaining:
+                last = ordered_svcs[-1]
+                nxt = max(
+                    remaining,
+                    key=lambda cid: (
+                        int(cid in children[last] or last in children[cid]),
+                        len(set(children[cid]) & service_set),
+                        -tier_services.index(cid),
+                    ),
+                )
+                remaining.remove(nxt)
+                ordered_svcs.append(nxt)
+            tier_services = ordered_svcs
+
+        # Build horizontal rows (services up to 5/row, data/queue/external up to 6/row).
+        rows: list[list[str]] = []
+        for grp, cap in (
+            (tier_client, 4),
+            (tier_edge_outer, 4),
+            (tier_edge_inner, 4),
+            (tier_services, 5),
+        ):
+            for start in range(0, len(grp), cap):
+                rows.append(grp[start : start + cap])
+
+        # Compute provisional X index of upper nodes so Data/Queue/External align directly below!
+        upper_x: dict[str, float] = {}
+        for row in rows:
+            n = len(row)
+            for idx, cid in enumerate(row):
+                upper_x[cid] = (idx - (n - 1) / 2.0) if n > 1 else 0.0
+
+        def _data_barycenter(cid: str) -> tuple[int, float, str]:
+            cat = node_categories.get(cid, "")
+            is_ext = 1 if cat == "external" else 0
+            callers = [upper_x[p] for p in parents[cid] if p in upper_x]
+            if not callers:
+                callers = [upper_x[c] for c in children[cid] if c in upper_x]
+            avg_x = sum(callers) / len(callers) if callers else 99.0
+            return (is_ext, avg_x, by_id[cid]["label"].casefold())
+
+        tier_data.sort(key=_data_barycenter)
+        for start in range(0, len(tier_data), 6):
+            rows.append(tier_data[start : start + 6])
+
+    card_w, card_h = 240, 84
     max_cols = max((len(row) for row in rows), default=1)
     max_width = (max_cols - 1) * x_step + card_w
     for row_idx, row in enumerate(rows):
@@ -634,7 +895,7 @@ def native_candidate(document, view="overview", group=None):
             "title": document.title,
             "subtitle": selected.label,
             "output": "architecture.html",
-            "quality_profile": "showcase",
+            "quality_profile": "standard",
             "animation": "none",
             "feedback_links": False,
         },
@@ -820,54 +1081,51 @@ def _render_native(serialized, view, group):
             )
 
         def _try_variants(base_cand):
-            variants: list[tuple[dict, float]] = [(base_cand, 45)]
-            relaxed = json.loads(json.dumps(base_cand))
-            relaxed["meta"]["quality_profile"] = "standard"
-            variants.append((relaxed, 25))
+            # Fast bounded attempts that preserve 100% of edges + protocol labels first,
+            # widening horizontal/vertical lanes before ever dropping labels or edges.
+            variants: list[tuple[dict, float]] = [(base_cand, 20)]
 
-            # Preserve edge labels via spacious layouts before falling back to unlabeled mode.
-            hierarchical_labeled = json.loads(json.dumps(relaxed))
-            hierarchical_labeled["boundaries"] = []
+            # Variant 2: Wider layered horizontal layout (gives edge labels generous breathing room)
+            wide_labeled = json.loads(json.dumps(base_cand))
+            wide_labeled["meta"]["quality_profile"] = "standard"
+            wide_labeled["boundaries"] = []
             _hierarchical_layout(
-                hierarchical_labeled["components"],
-                hierarchical_labeled["connections"],
+                wide_labeled["components"],
+                wide_labeled["connections"],
                 {n.id: n.category for n in document.components},
+                x_step=400,
+                y_step=260,
             )
-            variants.append((hierarchical_labeled, 25))
+            variants.append((wide_labeled, 18))
 
-            auto_labeled = json.loads(json.dumps(relaxed))
+            # Variant 3: Wide layered layout with fast profile (keeps ALL edges + labels)
+            fast_layered = json.loads(json.dumps(wide_labeled))
+            fast_layered["meta"]["quality_profile"] = "fast"
+            variants.append((fast_layered, 14))
+
+            # Variant 4: Wide layered layout unlabeled (keeps ALL edges & tiers)
+            unlabeled_layered = json.loads(json.dumps(wide_labeled))
+            for conn in unlabeled_layered["connections"]:
+                conn["label"] = ""
+            variants.append((unlabeled_layered, 12))
+
+            auto_labeled = json.loads(json.dumps(base_cand))
+            auto_labeled["meta"]["quality_profile"] = "standard"
             auto_labeled["boundaries"] = []
             for comp in auto_labeled["components"]:
                 comp.pop("pos", None)
                 comp.pop("size", None)
-            variants.append((auto_labeled, 20))
+            variants.append((auto_labeled, 12))
 
-            compact = json.loads(json.dumps(relaxed))
+            # Unlabeled / trimmed fallbacks only as absolute last resort for dense stress graphs.
+            compact = json.loads(json.dumps(auto_labeled))
             for conn in compact["connections"]:
                 conn["label"] = ""
-            variants.append((compact, 20))
-
-            hierarchical = json.loads(json.dumps(compact))
-            hierarchical["boundaries"] = []
-            _hierarchical_layout(
-                hierarchical["components"],
-                hierarchical["connections"],
-                {n.id: n.category for n in document.components},
-            )
-            variants.append((hierarchical, 20))
-
-            auto_spread = json.loads(json.dumps(compact))
-            auto_spread["boundaries"] = []
-            for comp in auto_spread["components"]:
-                comp.pop("pos", None)
-                comp.pop("size", None)
-            variants.append((auto_spread, 15))
-
-            for cap in (MAX_OVERVIEW_CONNECTIONS, 12, 8):
-                if len(auto_spread["connections"]) > cap:
-                    trimmed = json.loads(json.dumps(auto_spread))
-                    trimmed["connections"] = trimmed["connections"][:cap]
-                    variants.append((trimmed, 15))
+            variants.append((compact, 10))
+            if len(compact["connections"]) > 12:
+                trimmed_compact = json.loads(json.dumps(compact))
+                trimmed_compact["connections"] = trimmed_compact["connections"][:12]
+                variants.append((trimmed_compact, 10))
 
             last_err = None
             for attempt, timeout in variants:
@@ -881,6 +1139,7 @@ def _render_native(serialized, view, group):
         raw = _try_variants(candidate)
         html = raw.decode("utf-8").replace("\r\n", "\n")
     html = localize_controls(html)
+    html = _relabel_svg_legend(html)
     present_variants = {str(conn.get("variant") or "default") for conn in candidate["connections"]}
     html = _inject_edge_legend(html, present_variants)
     # Only pinned viewer programs may receive CSP permission. Never hash arbitrary
@@ -927,6 +1186,7 @@ def _render_native(serialized, view, group):
     )
     nonce = secrets.token_hex(16)
     bridge = """(()=>{'use strict';const nonce=NONCE;let silent=false;let manualTheme=false;
+ let lockedIds=null;let hoveredNodeId=null;
  const applyTheme=(theme)=>{
   if(!['light','dark'].includes(theme))return;
   document.documentElement.dataset.theme=theme;
@@ -938,6 +1198,51 @@ def _render_native(serialized, view, group):
  };
  const byAttr=(sel,attr,val)=>Array.from(
   document.querySelectorAll(sel)).find(el=>el.getAttribute(attr)===val)||null;
+ const neighborhoodOf=(centerId)=>{
+  const set=new Set([centerId]);
+  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
+   if(ed.dataset.srLeafHidden==='1')return;
+   const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
+   if(f===centerId||t===centerId){set.add(f);set.add(t);}
+  });
+  return set;
+ };
+ const applyVisualFocus=(activeSet,anchorId)=>{
+  const has=Boolean(activeSet&&activeSet.size);
+  document.querySelectorAll('[data-node-id]').forEach(n=>{
+   if(n.dataset.srLeafHidden==='1')return;
+   const nid=n.getAttribute('data-node-id');
+   const hit=!has||activeSet.has(nid);
+   n.style.opacity=hit?'1':'.16';
+   n.style.filter=anchorId&&nid===anchorId?'drop-shadow(0 0 10px rgba(16,185,129,0.55))':'';
+  });
+  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
+   if(ed.dataset.srLeafHidden==='1')return;
+   const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
+   const hit=!has||(anchorId?(f===anchorId||t===anchorId):(activeSet.has(f)&&activeSet.has(t)));
+   ed.style.opacity=hit?'1':'.08';
+  });
+ };
+ const refreshFocus=()=>{
+  if(hoveredNodeId){applyVisualFocus(neighborhoodOf(hoveredNodeId),hoveredNodeId);return;}
+  if(lockedIds&&lockedIds.set.size){applyVisualFocus(lockedIds.set,lockedIds.anchor);return;}
+  applyVisualFocus(null,null);
+ };
+ document.addEventListener('mouseover',e=>{
+  const node=e.target&&e.target.closest?e.target.closest('svg [data-node-id]'):null;
+  const nid=node?node.getAttribute('data-node-id'):null;
+  if(nid&&nid!==hoveredNodeId){hoveredNodeId=nid;refreshFocus();}
+ },true);
+ document.addEventListener('mouseout',e=>{
+  if(!hoveredNodeId)return;
+  const fromNode=e.target&&e.target.closest?e.target.closest('svg [data-node-id]'):null;
+  const rt=e.relatedTarget;
+  const toNode=rt&&rt.closest?rt.closest('svg [data-node-id]'):null;
+  if(fromNode&&fromNode!==toNode){
+   hoveredNodeId=toNode?toNode.getAttribute('data-node-id'):null;
+   refreshFocus();
+  }
+ },true);
  document.addEventListener('click',e=>{
   if(silent)return;
   const present=e.target.closest('#btn-present');
@@ -960,11 +1265,18 @@ def _render_native(serialized, view, group):
    from:edge.getAttribute('data-edge-from')||'',
    to:edge.getAttribute('data-edge-to')||''},'*');return;}
   const node=e.target.closest('[data-node-id]');
-  if(node)parent.postMessage({type:'architecture-node',nonce,
-   id:node.getAttribute('data-node-id')},'*');
+  if(node){
+   const nid=node.getAttribute('data-node-id');
+   lockedIds={set:neighborhoodOf(nid),anchor:nid};
+   refreshFocus();
+   parent.postMessage({type:'architecture-node',nonce,id:nid},'*');
+  }else if(e.target.closest('svg')&&!e.target.closest('.toolbar,button,a,.menu,.dropdown')){
+   lockedIds=null;hoveredNodeId=null;refreshFocus();
+  }
   const a=e.target.closest('a');if(a&&!a.hasAttribute('download'))e.preventDefault();},true);
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape')parent.postMessage({type:'architecture-close',nonce},'*')});
+  if(e.key==='Escape'){lockedIds=null;hoveredNodeId=null;refreshFocus();
+   parent.postMessage({type:'architecture-close',nonce},'*');}});
  addEventListener('message',e=>{if(e.source!==parent||e.data?.nonce!==nonce)return;
   if(e.data.type==='architecture-theme'&&['light','dark'].includes(e.data.theme)){
    if(!manualTheme||e.data.force){applyTheme(e.data.theme);}
@@ -973,32 +1285,33 @@ def _render_native(serialized, view, group):
      svg:window.__smartRegressionPrintSvg()},'*');
    }catch{}}}
   if(e.data.type==='architecture-focus'&&Array.isArray(e.data.ids)){
-  const focusSet=new Set(e.data.ids);
-  document.querySelectorAll('[data-node-id]').forEach(n=>{
-   if(n.dataset.srLeafHidden==='1')return;
-   n.style.opacity=focusSet.size&&!focusSet.has(n.getAttribute('data-node-id'))?'.22':'1';});
-  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
-   if(ed.dataset.srLeafHidden==='1')return;
-   const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
-   const hit=!focusSet.size||(focusSet.has(f)&&focusSet.has(t));
-   ed.style.opacity=hit?'1':'.14';});}
+   const anchor=typeof e.data.anchorId==='string'&&e.data.anchorId?e.data.anchorId:null;
+   if(!e.data.ids.length&&!anchor){lockedIds=null;}
+   else if(anchor){lockedIds={set:neighborhoodOf(anchor),anchor};}
+   else{lockedIds={set:new Set(e.data.ids),anchor:null};}
+   refreshFocus();}
   if(e.data.type==='architecture-leaves'&&Array.isArray(e.data.hiddenIds)){
-  const hide=new Set(e.data.hiddenIds);
-  document.querySelectorAll('[data-node-id]').forEach(n=>{
-   const off=hide.has(n.getAttribute('data-node-id'));
-   n.dataset.srLeafHidden=off?'1':'0';
-   n.style.opacity=off?'0':'1';
-   n.style.pointerEvents=off?'none':'';});
-  document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
-   const off=hide.has(ed.getAttribute('data-edge-from'))||hide.has(ed.getAttribute('data-edge-to'));
-   ed.dataset.srLeafHidden=off?'1':'0';
-   ed.style.opacity=off?'0':'1';
-   ed.style.pointerEvents=off?'none':'';});}
+   const hide=new Set(e.data.hiddenIds);
+   document.querySelectorAll('[data-node-id]').forEach(n=>{
+    const off=hide.has(n.getAttribute('data-node-id'));
+    n.dataset.srLeafHidden=off?'1':'0';
+    n.style.opacity=off?'0':'1';
+    n.style.pointerEvents=off?'none':'';});
+   document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
+    const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
+    const off=hide.has(f)||hide.has(t);
+    ed.dataset.srLeafHidden=off?'1':'0';
+    ed.style.opacity=off?'0':'1';
+    ed.style.pointerEvents=off?'none':'';});}
   if(e.data.type==='architecture-select'){
    const fire=(el,ev)=>{silent=true;try{el.dispatchEvent(ev);}finally{silent=false;}};
    const pickNode=id=>{
     const el=id?byAttr('svg [data-node-id]','data-node-id',id):null;
-    if(el)fire(el,new MouseEvent('click',{bubbles:true}));
+    if(el){
+     lockedIds={set:neighborhoodOf(id),anchor:id};
+     refreshFocus();
+     fire(el,new MouseEvent('click',{bubbles:true}));
+    }
     return Boolean(el);
    };
    const findRow=()=>byAttr('.relationship-lens-row','data-relationship-id',e.data.edgeId)
@@ -1014,7 +1327,26 @@ def _render_native(serialized, view, group):
     else{if(e.data.fromId)pickNode(e.data.fromId);
      requestAnimationFrame(()=>{hitRow(findRow());});}
    }else if(e.data.nodeId){pickNode(e.data.nodeId);}
-  }});})();""".replace("NONCE", json.dumps(nonce))
+  }});
+ const relabelLegend=()=>{
+  const map={
+   Frontend:'Client App',Backend:'Service',
+   Cloud:'Gateway / Edge',External:'External Service'
+  };
+  document.querySelectorAll('.legend-item,.legend-label,[data-legend-label]').forEach(el=>{
+   Array.from(el.childNodes).forEach(n=>{
+    if(n.nodeType===3){
+     const t=n.textContent.trim();
+     if(map[t])n.textContent=n.textContent.replace(t,map[t]);
+    }
+   });
+  });
+ };
+ relabelLegend();
+ const renderedIds=Array.from(document.querySelectorAll('svg [data-node-id]'))
+  .map(el=>el.getAttribute('data-node-id')).filter(Boolean);
+ parent.postMessage({type:'architecture-ready',nonce,nodeIds:renderedIds},'*');
+})();""".replace("NONCE", json.dumps(nonce))
     extra = "<style>" + "".join(css) + "</style><script>" + bridge + "</script>"
     html = html.replace("</body>", extra + "</body>")
     hashes = [

@@ -51,6 +51,7 @@ class GithubRepository:
         self.response_headers = {}
         self.deadline = time.monotonic() + 75
         self._entries: dict[str, tuple[TreeEntry, ...]] = {}
+        self._prefetched_shas: set[str] = set()
         self._blobs: dict[str, bytes] = {}
         self._verified_public = False
 
@@ -98,7 +99,7 @@ class GithubRepository:
                     return None
                 if response.headers.get("content-encoding", "identity") != "identity":
                     raise ValueError("github_unexpected_encoding")
-                limit = 20_000_000 if archive else 2_000_000
+                limit = 50_000_000 if archive else 2_000_000
                 chunks, size = [], 0
                 for chunk in response.iter_bytes(chunk_size=65536):
                     size += len(chunk)
@@ -469,7 +470,7 @@ class GithubRepository:
         validate_snapshot_paths([entry.path])
         if not 0 <= entry.size <= 1_000_000:
             raise ValueError("snapshot_limit")
-        if sha in self._entries and entry.blob_id in self._blobs:
+        if (sha in self._entries or sha in self._prefetched_shas) and entry.blob_id in self._blobs:
             raw = self._blobs[entry.blob_id]
             if len(raw) != entry.size:
                 raise ValueError("snapshot_mismatch")
@@ -509,22 +510,57 @@ class GithubRepository:
         return raw
 
     def prepare_web_batch(self, sha, tree):
-        regular = [e for e in tree.entries if e.kind != "directory"]
-        if (
-            len(regular) <= 250
-            and all(
-                e.kind == "file" and e.size is not None and e.size <= 1_000_000 for e in regular
-            )
-            and sum(e.size for e in regular) <= 16_000_000
-        ):
-            try:
-                self.snapshot_entries(sha)
-            except ValueError as error:
-                if str(error) not in {"repository_limit", "snapshot_limit"}:
-                    raise
-                # A bounded archive may fail even for small text manifests. Selected
-                # reads remain hash-verified; never cache an unverified partial ZIP.
-                self._blobs.clear()
+        """Prefetch commit blobs from a single bounded GitHub ZIP archive in memory.
+
+        Every extracted entry is strictly verified against the pinned Git tree size and
+        SHA-1 blob OID; any unverified or oversized archive is discarded cleanly so
+        `web_blob()` falls back to per-file hash-verified reads.
+        """
+        if sha in self._entries or sha in self._prefetched_shas:
+            return
+        if not re.fullmatch("[0-9a-f]{40}", sha):
+            return
+        regular = [
+            e
+            for e in tree.entries
+            if e.kind == "file" and e.blob_sha and e.size is not None and 0 <= e.size <= 1_000_000
+        ]
+        if not regular or len(regular) > 3000 or sum(e.size for e in regular) > 45_000_000:
+            return
+        try:
+            self.verify_public()
+            raw = self._get(f"{self.slug}/zip/{sha}", archive=True)
+            with zipfile.ZipFile(io.BytesIO(raw)) as zipped:
+                if len(zipped.infolist()) > 6000:
+                    raise ValueError("repository_limit")
+                by_path: dict[str, zipfile.ZipInfo] = {}
+                for member in zipped.infolist():
+                    if member.is_dir():
+                        continue
+                    parts = member.filename.split("/", 1)
+                    if len(parts) != 2 or parts[1] in by_path:
+                        continue
+                    by_path[parts[1]] = member
+                verified: dict[str, bytes] = {}
+                for entry in regular:
+                    if time.monotonic() > self.deadline:
+                        raise ValueError("github_timeout")
+                    member = by_path.get(entry.path)
+                    if member is None or member.file_size != entry.size:
+                        continue
+                    content = zipped.read(member)
+                    digest = hashlib.sha1(
+                        b"blob " + str(len(content)).encode() + b"\0" + content
+                    ).hexdigest()
+                    if digest == entry.blob_sha:
+                        verified[entry.blob_sha] = content
+            if verified:
+                self._blobs.update(verified)
+                self._prefetched_shas.add(sha)
+        except ValueError, zipfile.BadZipFile, RuntimeError:
+            # Never keep unverified partial archive data; web_blob() will fetch individually.
+            self._blobs.clear()
+            self._prefetched_shas.discard(sha)
 
     def resolve_branch(self, branch: str) -> str:
         from smartregression.contracts.repo_assistant import WatchInput

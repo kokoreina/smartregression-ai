@@ -10,6 +10,12 @@ import { FormNotice } from '../../auth/AuthViews'
 import { LegacyDiagramWorkspace } from './DiagramWorkspace'
 import { CommitPicker } from './CommitPicker'
 import { ChangeCompareBar } from './ChangeCompareBar'
+import { FocusedImpactDiagram } from './FocusedImpactDiagram'
+import {
+  ServiceImpactOverview,
+  type CommitServiceImpactOverview,
+  type ServiceOverviewAiSummary,
+} from './ServiceImpactOverview'
 import { DiagramCanvas, type DiagramFlow } from './DiagramCanvas'
 import { readDiagram } from './types'
 import { exportDiagram, diagramSvg } from './exportDiagram'
@@ -36,7 +42,7 @@ const explain = (error: unknown) => error instanceof Error ? error.message : 'Ch
 const noop = () => undefined
 const sections = [{ id: 'architecture', title: 'Kiến trúc', help: 'Dự án hoạt động như thế nào?' }, { id: 'structure', title: 'Cấu trúc', help: 'Tìm thư mục và file' }, { id: 'dependencies', title: 'Thay đổi & ảnh hưởng', help: 'Commit này tác động tới đâu?' }]
 
-function JobProgress({ project, value, onFinish }: { project: string; value: Job; onFinish: (job: Job) => void }) {
+function JobProgress({ project, value, onFinish, onUpdate }: { project: string; value: Job; onFinish: (job: Job) => void; onUpdate?: (job: Job) => void }) {
   const [job, setJob] = useState(value)
   const [error, setError] = useState('')
   const [epoch, setEpoch] = useState(0)
@@ -44,7 +50,9 @@ function JobProgress({ project, value, onFinish }: { project: string; value: Job
   const resumeFlight = useRef(false)
   const reported = useRef('')
   const callback = useRef(onFinish)
+  const updateCb = useRef(onUpdate)
   useEffect(() => { callback.current = onFinish }, [onFinish])
+  useEffect(() => { updateCb.current = onUpdate }, [onUpdate])
   useEffect(() => {
     let alive = true, busy = false
     async function poll() {
@@ -54,6 +62,7 @@ function JobProgress({ project, value, onFinish }: { project: string; value: Job
         const result = await productRequest<Job>(`/projects/${project}/analysis-jobs/${value.id}`)
         if (!alive) return
         setJob(result); setError('')
+        updateCb.current?.(result)
         if (terminal(result)) { window.clearInterval(timer); if (reported.current !== `${result.id}:${result.status}`) { reported.current = `${result.id}:${result.status}`; callback.current(result) } }
       } catch (cause) { if (alive) setError(explain(cause)) }
       finally { busy = false }
@@ -64,7 +73,7 @@ function JobProgress({ project, value, onFinish }: { project: string; value: Job
   async function resume() {
     if (resumeFlight.current) return
     resumeFlight.current = true; setResumeBusy(true)
-    try { const result = await productRequest<Job>(`/projects/${project}/analysis-jobs/${job.id}/resume`, 'POST', {}); setJob(result); setError(''); reported.current = ''; setEpoch(v => v + 1) }
+    try { const result = await productRequest<Job>(`/projects/${project}/analysis-jobs/${job.id}/resume`, 'POST', {}); setJob(result); updateCb.current?.(result); setError(''); reported.current = ''; setEpoch(v => v + 1) }
     catch (cause) { setError(explain(cause)) }
     finally { resumeFlight.current = false; setResumeBusy(false) }
   }
@@ -344,6 +353,10 @@ function ChangePanel({
   const [sortMode, setSortMode] = useState<'impact' | 'name'>('impact')
   const [copiedTests, setCopiedTests] = useState('')
   const [aiStore, setAiStore] = useState<{ scope: string; items: ImpactAiExplanation[] }>({ scope: '', items: [] })
+  const [serviceOverviewStore, setServiceOverviewStore] = useState<{ scope: string; value: CommitServiceImpactOverview | null }>({ scope: '', value: null })
+  const [impactView, setImpactView] = useState<'service' | 'file'>(() =>
+    params.get('impactView') === 'file' ? 'file' : 'service',
+  )
   const [fileQuery, setFileQuery] = useState(''), [fileFilter, setFileFilter] = useState<'all' | 'impacted' | 'unlinked' | 'test'>('all')
   const [fileSource, setFileSource] = useState<{ key: string; value: Source } | null>(null), [sourceBusy, setSourceBusy] = useState(false), [sourceError, setSourceError] = useState('')
   const flight = useRef(false)
@@ -383,6 +396,48 @@ function ChangePanel({
       .catch(() => { /* Optional on older fixtures without collaboration service. */ })
     return () => { active = false }
   }, [project, result, aiScope, scopeMode])
+  useEffect(() => {
+    if (!result || !aiScope) return
+    let active = true
+    const qs = `commit=${result.target}${result.base ? `&base=${result.base}` : ''}`
+    productRequest<CommitServiceImpactOverview>(`/projects/${project}/changes/service-overview?${qs}`)
+      .then(data => {
+        if (active) setServiceOverviewStore({ scope: aiScope, value: data })
+      })
+      .catch(() => {
+        if (active) setServiceOverviewStore({ scope: aiScope, value: null })
+      })
+    return () => { active = false }
+  }, [project, result, aiScope])
+  const serviceOverviewLoading = Boolean(result && aiScope && serviceOverviewStore.scope !== aiScope)
+  const serviceOverview = useMemo(
+    () => (serviceOverviewStore.scope === aiScope ? serviceOverviewStore.value : null),
+    [serviceOverviewStore, aiScope],
+  )
+  function switchImpactView(nextView: 'service' | 'file') {
+    setImpactView(nextView)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('impactView', nextView)
+      return next
+    }, { replace: true })
+  }
+  function handleServiceAiSaved(saved: ServiceOverviewAiSummary) {
+    setServiceOverviewStore(prev =>
+      prev.scope === aiScope && prev.value
+        ? { scope: aiScope, value: { ...prev.value, ai_summary: saved } }
+        : prev,
+    )
+  }
+  function handleInspectServiceFiles(filterPrefix: string, firstFile?: string) {
+    setFileQuery(filterPrefix)
+    setFileFilter('all')
+    if (firstFile) {
+      setSelected(firstFile)
+      setInspectedImpact(null)
+    }
+    switchImpactView('file')
+  }
   const teamStatus = useMemo(() => (teamStore.scope === aiScope ? teamStore.value : null), [teamStore, aiScope])
   const savedAiItems = useMemo(() => (aiStore.scope === aiScope ? aiStore.items : []), [aiStore, aiScope])
   function recordAiSaved(saved: ImpactAiExplanation) {
@@ -397,6 +452,16 @@ function ChangePanel({
     if (!pyPaths.length) return
     try {
       await navigator.clipboard.writeText(`pytest ${pyPaths.join(' ')}`)
+      setCopiedTests(labelKey)
+      window.setTimeout(() => setCopiedTests(prev => (prev === labelKey ? '' : prev)), 2200)
+    } catch { /* Clipboard may be unavailable in restricted contexts. */ }
+  }
+  async function copyJsTestCommand(paths: string[], labelKey: string) {
+    const jsPaths = Array.from(new Set(paths.filter(p => /\.(?:js|jsx|ts|tsx)$/i.test(p))))
+    if (!jsPaths.length) return
+    const runner = jsPaths.some(p => /\.spec\.[jt]sx?$/i.test(p)) ? 'npx jest' : 'npx vitest run'
+    try {
+      await navigator.clipboard.writeText(`${runner} ${jsPaths.join(' ')}`)
       setCopiedTests(labelKey)
       window.setTimeout(() => setCopiedTests(prev => (prev === labelKey ? '' : prev)), 2200)
     } catch { /* Clipboard may be unavailable in restricted contexts. */ }
@@ -459,6 +524,7 @@ function ChangePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, commit, advanced, base, effectiveBase])
   async function complete(value: Job) {
+    if (acceptedJob.current === value.id) setJob(value)
     if (!value.result || !['completed', 'partial'].includes(value.status)) return
     try {
       const checked = await productRequest<Impact>(`/projects/${project}/analysis-jobs/${value.id}/impact`)
@@ -807,6 +873,7 @@ function ChangePanel({
     return [...buckets.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
   })()
   const directPyTests = directPriorityTests.filter(d => d.path.endsWith('.py')).map(d => d.path)
+  const directJsTests = directPriorityTests.filter(d => /\.(?:js|jsx|ts|tsx)$/i.test(d.path)).map(d => d.path)
 
   const indirectResolvedAll = indirectItems.map(path => resolveDetail(path, 'indirect'))
   const indirectResolved = myScopeActive
@@ -841,7 +908,7 @@ function ChangePanel({
     : null
 
   const selectedUnsupported = !!selected && (
-    (result?.impact.coverage.unsupported_files ?? []).includes(selected) || !/\.(?:py|js)$/i.test(selected)
+    (result?.impact.coverage.unsupported_files ?? []).includes(selected) || !/\.(?:py|js|jsx|ts|tsx)$/i.test(selected)
   )
   const fileClues = (result?.unresolved_clues ?? []).filter(clue => !selected || clue.changed_path === selected)
   const matchedRoot = result?.source_roots?.find(r => selected === r || selected.startsWith(`${r}/`))
@@ -953,7 +1020,7 @@ function ChangePanel({
       onSwapPair={onSelectPair}
       onAnalyze={() => void submit()}
     />
-    {error && <FormNotice error>{error}</FormNotice>}{job && <JobProgress key={job.id} project={project} value={job} onFinish={value => void complete(value)} />}
+    {error && <FormNotice error>{error}</FormNotice>}{job && <JobProgress key={job.id} project={project} value={job} onUpdate={next => { if (acceptedJob.current === next.id) setJob(next) }} onFinish={value => void complete(value)} />}
     {result && <><div className="repo-pair-bar"><p className="repo-pair">{result.base ? result.base.slice(0, 10) : 'Trước commit đầu tiên'} → {result.target.slice(0, 10)}{result.merge_commit && result.first_parent ? ' · So với phiên bản cha chính của commit gộp nhánh' : ''}{result.source_roots?.length ? ` · Gốc mã nguồn: ${result.source_roots.join(', ')}` : ''}</p>{loadedFromCache && <span className="repo-cache-pill">⚡ Đã tải từ dữ liệu đã lưu</span>}</div><div className="repo-impact-stats"><div><strong>{result.changes.length}</strong><span>file thay đổi</span></div><div><strong>{result.impact.direct.length}</strong><span>có thể ảnh hưởng trực tiếp</span></div><div><strong>{result.impact.indirect.length}</strong><span>có thể ảnh hưởng qua nhiều bước</span></div></div>
       {(myWatchPaths.length > 0 || affectedMembers.length > 0) && (
         <section className="repo-team-impact-card" aria-label="Phạm vi phụ trách và xác nhận 2 chiều">
@@ -1072,6 +1139,42 @@ function ChangePanel({
           )}
         </section>
       )}
+      <div className="repo-impact-view-switch" role="region" aria-label="Chế độ xem phân tích ảnh hưởng">
+        <div className="repo-impact-view-tabs" role="group" aria-label="Chuyển đổi giữa tổng quát theo Service và chi tiết theo File">
+          <button
+            type="button"
+            aria-pressed={impactView === 'service'}
+            onClick={() => switchImpactView('service')}
+          >
+            🌐 Tổng quát theo Service
+            {serviceOverview && ` (${serviceOverview.changed_services?.length ?? 0} đổi · ${serviceOverview.cross_service_impacts?.filter(i => i.role === 'caller').length ?? 0} ảnh hưởng chéo)`}
+          </button>
+          <button
+            type="button"
+            aria-pressed={impactView === 'file'}
+            onClick={() => switchImpactView('file')}
+          >
+            📄 Chi tiết theo File ({result.changes.length})
+          </button>
+        </div>
+        <span className="repo-impact-view-hint">
+          {impactView === 'service'
+            ? 'Góc nhìn nhanh cấp hệ thống cho cả nhóm · bấm «Xem chi tiết file» trên từng Service để soi từng dòng.'
+            : 'Góc nhìn sâu cấp file, hàm (AST) và cây phụ thuộc chi tiết cho lập trình viên review code.'}
+        </span>
+      </div>
+
+      {impactView === 'service' ? (
+        <ServiceImpactOverview
+          project={project}
+          overview={serviceOverview}
+          loading={serviceOverviewLoading}
+          archived={archived}
+          onAiSaved={handleServiceAiSaved}
+          onInspectServiceFiles={handleInspectServiceFiles}
+        />
+      ) : (
+      <>
       <section className="repo-action-summary" aria-label="Tóm tắt việc cần kiểm tra trước">
         <div className="repo-action-summary-main">
           <strong>Bắt đầu từ đâu với commit này?</strong>
@@ -1216,6 +1319,11 @@ function ChangePanel({
                               {copiedTests === 'direct' ? '✓ Đã sao chép' : '📋 Copy pytest'}
                             </button>
                           )}
+                          {directJsTests.length > 0 && (
+                            <button type="button" className="impact-copy-cmd-btn is-compact" onClick={() => void copyJsTestCommand(directJsTests, 'direct-js')}>
+                              {copiedTests === 'direct-js' ? '✓ Đã sao chép' : '📋 Copy JS/TS test'}
+                            </button>
+                          )}
                         </div>
                         <ul>{directPriorityTests.map(renderDirectCard)}</ul>
                       </div>
@@ -1261,7 +1369,7 @@ function ChangePanel({
                     )}
                   </div>
                 ) : <p className="repo-impact-empty">{selectedUnsupported
-                  ? 'File thuộc định dạng ngoài phạm vi phân tích đồ thị AST (hiện hỗ trợ Python .py và JavaScript .js); vẫn xem được Diff và nội dung ở trên.'
+                  ? 'File thuộc định dạng ngoài phạm vi phân tích đồ thị AST (hiện hỗ trợ Python .py và JavaScript/TypeScript .js, .jsx, .ts, .tsx); vẫn xem được Diff và nội dung ở trên.'
                   : `Chưa ghi nhận file nào import trực tiếp trong ${result.impact.coverage.analyzed_files.length} file đã phân tích. Điều này bình thường với file mới thêm, file cấu hình hoặc import động.`}</p>}
               </div>
 
@@ -1310,7 +1418,7 @@ function ChangePanel({
                 ) : indirectResolved.length > 0 ? (
                   <p className="repo-impact-empty">Toàn bộ {indirectResolved.length} file gián tiếp đang được ẩn theo bộ lọc cầu nối trung tâm phía trên.</p>
                 ) : <p className="repo-impact-empty">{selectedUnsupported
-                  ? 'File thuộc định dạng ngoài phạm vi phân tích đồ thị AST (hiện hỗ trợ Python .py và JavaScript .js); vẫn xem được Diff và nội dung ở trên.'
+                  ? 'File thuộc định dạng ngoài phạm vi phân tích đồ thị AST (hiện hỗ trợ Python .py và JavaScript/TypeScript .js, .jsx, .ts, .tsx); vẫn xem được Diff và nội dung ở trên.'
                   : 'Chưa có chuỗi lan truyền gián tiếp cho lựa chọn hiện tại.'}</p>}
               </div>
             </div>
@@ -1334,32 +1442,23 @@ function ChangePanel({
             </details>
           </>}
         </section>
-      </div><ImpactDiagram value={result} selected={selected} onSelect={path => { setSelected(path); setInspectedImpact(null) }} />
+      </div>
+      <FocusedImpactDiagram
+        value={result}
+        selected={selected}
+        onSelectFile={path => {
+          setSelected(path)
+          setInspectedImpact(null)
+        }}
+        onInspectImpact={(sourcePath, targetPath) => {
+          setSelected(sourcePath)
+          setInspectedImpact(targetPath)
+        }}
+      />
+      </>
+      )}
         </>}
   </div>
-}
-
-function ImpactDiagram({ value, selected, onSelect }: { value: Impact; selected: string; onSelect: (path: string) => void }) {
-  const { projectId = '' } = useParams()
-  const [loaded, setLoaded] = useState<{ key: string; doc: ReturnType<typeof readDiagram> } | null>(null), [error, setError] = useState('')
-  const [proofEdge, setProofEdge] = useState('')
-  const [showFullDiagram, setShowFullDiagram] = useState(false)
-  const commit = value.changes.some(c => c.path === selected && c.change === 'deleted') && value.base ? value.base : value.target
-  const key = `${commit}:${selected}`
-  useEffect(() => {
-    if (!selected) return
-    let active = true
-    productRequest<components['schemas']['DiagramDocument']>(`/projects/${projectId}/diagrams/${commit}`, 'POST', { mode: 'dependencies', focus: selected, direction: 'dependents', depth: 10 }).then(raw => { if (active) { setLoaded({ key, doc: readDiagram(raw, commit, 'dependencies') }); setError('') } }).catch(() => { if (active) setError('File này chưa có đủ dữ liệu để dựng sơ đồ mã trong phạm vi đã phân tích.') })
-    return () => { active = false }
-  }, [projectId, commit, selected, key])
-  const doc = selected ? loaded?.key === key ? loaded.doc : null : readDiagram(value.diagram, value.diagram.commit, 'dependencies')
-  const edge = doc?.edges.find(item => item.id === proofEdge)
-  const from = doc?.nodes.find(node => node.id === edge?.source)?.path
-  const to = doc?.nodes.find(node => node.id === edge?.target)?.path
-  const edgeDetail = from ? (value.impacted_files ?? []).find(d => d.path === from && (!to || d.source_path === to)) ?? (value.impacted_files ?? []).find(d => d.path === from) : undefined
-  const deferLargeOverview = !selected && !!doc && doc.nodes.length > 25 && !showFullDiagram
-  function choose(path: string, identity = '') { if (doc?.edges.some(e => e.id === identity)) setProofEdge(identity); else { setProofEdge(''); onSelect(path) } }
-  return <section className="repo-impact-diagram"><h3>Sơ đồ những phần liên quan</h3><p>Mũi tên đi từ file sử dụng đến file được sử dụng. Ảnh hưởng được lần ngược từ file thay đổi. Nét liền: trực tiếp; nét đứt: qua nhiều bước.</p>{commit !== value.target && <p>Đang xem bằng chứng ở phiên bản trước vì file đã bị xóa.</p>}{deferLargeOverview ? <div className="repo-diagram-defer"><p>Sơ đồ tổng toàn commit có <strong>{doc.nodes.length} thành phần</strong> nên khá dày. Hãy chọn 1 file ở cột trái để xem nhánh gọn gàng hơn, hoặc mở toàn bộ sơ đồ nếu cần.</p><button type="button" onClick={() => setShowFullDiagram(true)}>Mở sơ đồ toàn commit ({doc.nodes.length} thành phần)</button></div> : doc ? <>{doc.edges.length === 0 && <p className="field-hint">Chưa có quan hệ import tĩnh giữa các file trong phạm vi này (đồ thị phụ thuộc hiện hỗ trợ Python .py và JavaScript .js; các file .md, .json, .cs… không có mũi tên nối).</p>}<div className="repo-semantic-canvas"><DiagramCanvas value={doc} selected={selected} expanded={[]} activeStep={null} onChoose={choose} onExpand={noop} onInit={noop} onMove={noop} camera={null} impactDistance={Object.fromEntries(Object.entries(value.impact.paths).map(([path, chain]) => [path, chain.length - 1]))} /></div>{edge && <div className="repo-impact-reason"><h4>Vì sao hai file liên quan?</h4><p><code>{from}</code> sử dụng <code>{to}</code>. Nếu <code>{to}</code> thay đổi, <code>{from}</code> có thể cần kiểm tra lại.</p>{edgeDetail && <div className="repo-impact-reason-extra"><span className={`impact-role-pill cat-${edgeDetail.role_category}`}>{edgeDetail.role_label}</span><span className={`impact-strength-pill is-${edgeDetail.impact_strength}`}>{strengthShortLabel[edgeDetail.impact_strength]}</span><p>{edgeDetail.purpose_summary}</p><p>{edgeDetail.reason_text}</p>{(edgeDetail.evidence_context?.length ?? 0) > 0 && <div className="impact-code-box">{edgeDetail.evidence_context!.map(item => <div key={item.line} className={`impact-code-line${item.highlighted ? ' is-highlighted' : ''}`}><span className="impact-line-no">{item.line}</span><code>{item.text || ' '}</code></div>)}</div>}</div>}{edge.evidence.map(item => <ReadEvidence key={item.id} project={projectId} evidence={item} />)}</div>}</> : <p role="status">{error || 'Đang mở sơ đồ của file đã chọn…'}</p>}</section>
 }
 
 export function RepositoryExperience({ embedded = false, archived = false, role = 'owner' }: { embedded?: boolean; archived?: boolean; role?: 'owner' | 'member' }) {

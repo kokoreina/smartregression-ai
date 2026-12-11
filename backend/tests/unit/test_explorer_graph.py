@@ -73,12 +73,12 @@ def test_dynamic_external_and_syntax_errors_remain_unresolved():
     value = graph(
         {
             "app.js": 'import fs from "fs"; const x=require(name); function broken( {',
-            "types.ts": "export const a=1;",
+            "service.go": "package main\nfunc main() {}\n",
         }
     )
     assert value.coverage.status == "partial"
     assert "app.js" in value.coverage.unparsed_files
-    assert "types.ts" in value.coverage.unsupported_files
+    assert "service.go" in value.coverage.unsupported_files
 
 
 def test_diamond_impact_has_disjoint_sets_and_explicit_denominator():

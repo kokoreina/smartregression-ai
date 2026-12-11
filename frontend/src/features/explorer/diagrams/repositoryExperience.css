@@ -324,3 +324,41 @@
 @media(max-width:768px) { .repo-section-intro,.repo-version-row { flex-direction:column; gap:16px; }.repo-version-picker { width:100%; max-width:none; }.repo-section-intro h2 { font-size:22px; }.repo-mode-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; }.repo-mode-tabs button { padding:10px 6px; font-size:12px; }.repo-mode-tabs span { display:none; }.repo-change-grid,.repo-impact-columns,.impact-symbol-compare { grid-template-columns:minmax(0,1fr); }.repo-change-sidebar { position:static; max-height:none; }.repo-change-list { max-height:360px; }.repo-impact-box { max-height:none; }.repo-impact-box > h4 { position:static; }.impact-stepper li { grid-template-columns:minmax(0,1fr); }.repo-impact-stats { gap:8px; }.repo-impact-stats > div { padding:12px; }.repo-impact-stats strong { font-size:24px; }.repo-impact-stats span { font-size:12px; }.repo-ai-section,.repo-introduction { padding:18px; }.repo-semantic-canvas { height:420px; }.repo-comparison > button { width:100%; }.repo-export-buttons { right:auto; left:-120px; flex-wrap:wrap; }.repo-diagram-actions > div { width:100%; }.repo-provenance { min-width:0; } }
 @media print { .repo-diagram-actions,.repo-role-details,.repo-ai-section,.repo-progress,.repo-mode-tabs,.repo-semantic-grid,.repo-section-intro { display:none!important; }.repo-semantic .sr-diagram-print { display:block; }.sr-diagram-print img { width:100%; max-height:240mm; object-fit:contain; }.repo-semantic { border:0; }.workspace-sidebar,.workspace-header { display:none!important; }.workspace-shell { display:block; } }
 @media(prefers-reduced-motion:reduce) { .repository-experience * { scroll-behavior:auto!important; transition:none!important; animation:none!important; } }
+
+/* Focused 3-column Impact Diagram (clean, zero white controls/attribution) */
+.fi-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.fi-header h3 { margin:0 0 4px; }
+.fi-header p { margin:0; font-size:13px; color:var(--muted); max-width:780px; line-height:1.5; }
+.fi-header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.workspace-main button.fi-action-btn { min-height:32px; padding:5px 12px; font-size:12.5px; font-weight:600; border-radius:8px; border:1px solid var(--border-strong); background:var(--surface); color:var(--foreground); }
+.workspace-main button.fi-action-btn:hover { border-color:var(--primary); color:var(--primary); background:var(--selected-surface); }
+.fi-file-strip { display:grid; gap:8px; margin-bottom:14px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--subtle-surface); }
+.fi-strip-label { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+.fi-strip-list { display:flex; flex-wrap:wrap; gap:8px; }
+.workspace-main button.fi-file-chip { display:inline-flex; align-items:center; gap:8px; padding:7px 11px; min-height:42px; border-radius:10px; border:1px solid var(--border-strong); background:var(--surface); color:var(--foreground); text-align:left; transition:border-color .15s ease, background .15s ease, transform .12s ease; }
+.workspace-main button.fi-file-chip:hover { border-color:var(--primary); background:var(--surface-hover); }
+.workspace-main button.fi-file-chip.is-active { border-color:var(--primary); background:var(--selected-surface); box-shadow:0 0 0 1px var(--primary); }
+.fi-chip-text { display:grid; gap:1px; }
+.fi-chip-text strong { font-size:13px; font-weight:700; color:var(--foreground); }
+.fi-chip-text small { font-size:11.5px; color:var(--primary); font-weight:600; }
+.fi-canvas-wrap { width:100%; border-radius:14px; border:1px solid var(--border-strong); background:var(--surface); overflow:hidden; position:relative; }
+.fi-node { width:248px; min-height:84px; padding:10px 12px; border-radius:11px; border:1.5px solid var(--border-strong); background:var(--surface); color:var(--foreground); display:grid; gap:3px; cursor:pointer; transition:opacity .18s ease, border-color .18s ease, box-shadow .18s ease; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+.fi-node.is-source { border-color:var(--primary); background:var(--selected-surface); box-shadow:0 0 0 1px var(--primary), 0 6px 18px rgba(16,185,129,.18); }
+.fi-node.is-direct.strength-high { border-color:var(--negative); }
+.fi-node.is-direct { border-color:color-mix(in srgb, var(--primary) 65%, var(--border-strong)); }
+.fi-node.is-indirect { border-style:dashed; border-color:color-mix(in srgb, #a78bfa 70%, var(--border-strong)); }
+.fi-node.is-test { border-color:var(--warning); }
+.fi-node.is-dimmed { opacity:.22; }
+.fi-node.is-highlighted { box-shadow:0 0 0 2px var(--primary), 0 8px 22px rgba(16,185,129,.25); }
+.fi-node-top { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.fi-badge { display:inline-flex; align-items:center; padding:1px 7px; border-radius:6px; font-size:10.5px; font-weight:700; letter-spacing:.02em; }
+.fi-badge.change-added { background:color-mix(in srgb, #10b981 18%, transparent); color:#34d399; }
+.fi-badge.change-modified { background:color-mix(in srgb, #f59e0b 18%, transparent); color:#fbbf24; }
+.fi-badge.change-deleted { background:color-mix(in srgb, #ef4444 18%, transparent); color:#f87171; }
+.fi-badge.tier-direct { background:color-mix(in srgb, #10b981 16%, transparent); color:#34d399; }
+.fi-badge.tier-indirect { background:color-mix(in srgb, #a78bfa 18%, transparent); color:#c4b5fd; }
+.fi-role { font-size:10.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:130px; }
+.fi-node-name { font-size:13px; font-weight:700; color:var(--foreground); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fi-node-dir { font:500 10.5px/1.3 ui-monospace,Consolas,monospace; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fi-node-meta { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fi-handle { width:8px !important; height:8px !important; background:var(--primary) !important; border:2px solid var(--surface) !important; }

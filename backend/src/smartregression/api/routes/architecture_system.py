@@ -1,9 +1,12 @@
 """Verified owner/CSRF boundary for immutable system architecture and native artifacts."""
 
+import html as html_lib
+import re
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
+from fastapi.responses import HTMLResponse
 
 from smartregression.api.project_dependencies import product_csrf, project_access, verified_owner
 from smartregression.application.auth import AuthFailure, User
@@ -159,6 +162,43 @@ def architecture_system_router():
         scope = validated_scope(commit, scope)
         return owned(request, access.owner_id, str(project_id)).render(
             access.owner_id, str(project_id), commit, view, group, scope, revision
+        )
+
+    @router.get("/render/frame", include_in_schema=False)
+    def render_frame(
+        project_id: UUID,
+        request: Request,
+        access: Access,
+        commit: str = Query(pattern=r"^[a-f0-9]{40}$"),
+        view: str = Query("overview", pattern=r"^[a-z0-9_-]{1,60}$"),
+        group: str | None = Query(None, pattern=r"^[a-z0-9_-]{1,60}$"),
+        scope: str = Query("", max_length=2048),
+        revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
+    ):
+        scope = validated_scope(commit, scope)
+        rendered = owned(request, access.owner_id, str(project_id)).render(
+            access.owner_id, str(project_id), commit, view, group, scope, revision
+        )
+        body = rendered["html"] if isinstance(rendered, dict) else rendered.html
+        if not body:
+            return HTMLResponse("", status_code=204)
+        csp_match = re.search(
+            r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"',
+            body,
+            re.I,
+        )
+        csp_policy = (
+            html_lib.unescape(csp_match.group(1))
+            if csp_match
+            else "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+        )
+        return HTMLResponse(
+            content=body,
+            headers={
+                "Content-Security-Policy": f"{csp_policy}; frame-ancestors 'self'",
+                "X-Frame-Options": "SAMEORIGIN",
+                "Cache-Control": "no-store",
+            },
         )
 
     @router.get("/source", response_model=SourceRange)

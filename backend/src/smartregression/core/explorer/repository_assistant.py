@@ -118,12 +118,12 @@ def answer(graph, sources, question, history=(), change=None):
             ),
         )
     text = normalized(question)
-    if not re.search(r"[\w./-]+\.(?:py|js)\b", question) and any(
+    if not re.search(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", question) and any(
         word in text
         for word in ["du an nay la gi", "repo nay la gi", "repository nay", "tong quan"]
     ):
         return overview(graph, sources)
-    if not re.search(r"[\w./-]+\.(?:py|js)\b", question) and (
+    if not re.search(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", question) and (
         guide_summary := topic_answer(question)
     ):
         return AssistantReply(
@@ -135,9 +135,9 @@ def answer(graph, sources, question, history=(), change=None):
             limitations=HELP_LIMITATIONS,
         )
     if any(word in text for word in ["anh huong", "thay doi", "sua ", "impact", "change"]):
-        mentioned = re.findall(r"[\w./-]+\.(?:py|js)\b", question)
+        mentioned = re.findall(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", question)
         if not mentioned and history and any(term in text for term in ["file nay", "file do"]):
-            mentioned = re.findall(r"[\w./-]+\.(?:py|js)\b", history[-1])
+            mentioned = re.findall(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", history[-1])
         if mentioned:
             known = {n.path for n in graph.nodes if n.kind == "file"}
             selected_paths = set(mentioned) & known

@@ -88,13 +88,36 @@ class FakeCollaborationStore:
         return out
 
     def create_invite(self, owner_id, project_id, *, invited_email, token_digest, expires_at):
+        if not invited_email or not invited_email.strip():
+            raise AuthFailure("invite_email_required", 422)
+        normalized = invited_email.strip().lower()
+        target = next(
+            (u for u in self.users.values() if u.email.lower() == normalized and u.enabled),
+            None,
+        )
+        if target is None:
+            raise AuthFailure("invite_user_not_found", 404)
+        if target.id == owner_id:
+            raise AuthFailure("already_project_owner", 409)
+        existing_member = self.members.get(target.id)
+        if existing_member and existing_member["status"] == "active":
+            raise AuthFailure("already_project_member", 409)
+        if any(
+            r["owner_id"] == owner_id
+            and r["project_id"] == project_id
+            and r["status"] == "pending"
+            and (r["invited_email"] or "").lower() == normalized
+            and r["expires_at"] > datetime.now(UTC)
+            for r in self.invites.values()
+        ):
+            raise AuthFailure("invite_already_pending", 409)
         iid = str(uuid4())
         row = {
             "id": iid,
             "owner_id": owner_id,
             "project_id": project_id,
             "token_digest": token_digest,
-            "invited_email": invited_email,
+            "invited_email": normalized,
             "status": "pending",
             "expires_at": expires_at,
             "created_at": datetime.now(UTC),
@@ -719,3 +742,153 @@ def test_owner_can_assign_member_watch_paths_and_member_cannot_assign_others():
         json={"paths": ["frontend/src"]},
     )
     assert forbidden_me.status_code == 403
+
+
+def test_invite_requires_registered_non_member_account():
+    client, _store, _service, actor, owner, member, _outsider, project_id, _ai_calls = _setup()
+    actor["user"] = owner
+
+    # Empty email is rejected (422)
+    empty_res = client.post(f"/api/v1/projects/{project_id}/invites", json={})
+    assert empty_res.status_code == 422
+    assert empty_res.json()["code"] == "invite_email_required"
+
+    # Unregistered email (e.g. abc@gmail.com) is rejected (404)
+    unregistered = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": "abc@gmail.com"},
+    )
+    assert unregistered.status_code == 404
+    assert unregistered.json()["code"] == "invite_user_not_found"
+
+    # Owner cannot invite themselves (409)
+    self_inv = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": owner.email},
+    )
+    assert self_inv.status_code == 409
+    assert self_inv.json()["code"] == "already_project_owner"
+
+    # Valid registered user succeeds (201)
+    ok = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": member.email},
+    )
+    assert ok.status_code == 201
+
+    # Duplicate pending invite for same email is rejected (409)
+    dup = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": member.email},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["code"] == "invite_already_pending"
+
+    # Once member accepts, inviting them again is rejected (409 already_project_member)
+    actor["user"] = member
+    assert (
+        client.post("/api/v1/invites/accept", json={"token": ok.json()["invite_token"]}).status_code
+        == 200
+    )
+    actor["user"] = owner
+    already = client.post(
+        f"/api/v1/projects/{project_id}/invites",
+        json={"invited_email": member.email},
+    )
+    assert already.status_code == 409
+    assert already.json()["code"] == "already_project_member"
+
+
+def test_watch_options_returns_architecture_services_and_supports_service_tokens():
+    from smartregression.core.architecture_system import discover_system
+    from smartregression.core.collaboration import match_watch_paths_detailed
+
+    _client, _store, service, _actor, owner, _member, _outsider, project_id, _ai_calls = _setup()
+    sha = "a" * 40
+    files = {
+        "docker-compose.yml": """
+services:
+  web-client:
+    build: ./web-client
+  api-gateway:
+    build: ./api-gateway
+    depends_on: [course-service, payment-service]
+    environment:
+      COURSE_SERVICE_URL: http://course-service:3001
+      PAYMENT_SERVICE_URL: http://payment-service:3002
+  course-service:
+    build: ./course-service
+    depends_on: [course-db-mysql, rabbitmq]
+  payment-service:
+    build: ./payment-service
+    depends_on: [payment-db-mysql, rabbitmq]
+  course-db-mysql:
+    image: mysql:8
+  payment-db-mysql:
+    image: mysql:8
+  rabbitmq:
+    image: rabbitmq:3-management
+""",
+        "web-client/package.json": '{"name": "web-client", "dependencies": {"react": "^18.0.0"}}',
+        "web-client/src/App.jsx": (
+            'import React from "react";\n'
+            'import { createRoot } from "react-dom/client";\n'
+            'createRoot(document.getElementById("root")).render(React.createElement("main"));\n'
+        ),
+        "api-gateway/package.json": '{"name": "api-gateway", "dependencies": {"express": "^4.18"}}',
+        "api-gateway/src/index.js": 'const express = require("express");\nconst app = express();\n',
+        "course-service/package.json": (
+            '{"name": "course-service", "dependencies": {"express": "^4.18", "amqplib": "^0.10"}}'
+        ),
+        "course-service/src/server.js": (
+            'const express = require("express");\n'
+            'const amqp = require("amqplib");\n'
+            "const app = express();\n"
+            'async function pub() { return amqp.connect("amqp://rabbitmq"); }\n'
+            "module.exports = { app, pub };\n"
+        ),
+        "payment-service/package.json": (
+            '{"name": "payment-service", "dependencies": {"express": "^4.18", "amqplib": "^0.10"}}'
+        ),
+        "payment-service/src/server.js": (
+            'const express = require("express");\n'
+            'const amqp = require("amqplib");\n'
+            "const app = express();\n"
+            'async function pub() { return amqp.connect("amqp://rabbitmq"); }\n'
+            "module.exports = { app, pub };\n"
+        ),
+    }
+    doc = discover_system("https://github.com/org/lms", sha, files)
+    manifest_entries = [{"path": p, "kind": "file"} for p in files]
+    manifest = {".system-manifest": {"tree": {"entries": manifest_entries}}}
+    fake_arch = SimpleNamespace(
+        store=SimpleNamespace(
+            records=lambda *_a, **_kw: manifest,
+            document=lambda *_a, **_kw: doc,
+        )
+    )
+
+    view = service.list_watch_scope_options(owner.id, project_id, system_architecture=fake_arch)
+    assert view.architecture_ready is True
+    labels = {s.label: s for s in view.services}
+    assert {"web-client", "api-gateway", "course-service", "payment-service"} <= set(labels)
+    assert labels["course-service"].watch_path == "course-service"
+    assert labels["course-service"].path_kind == "directory"
+    assert labels["RabbitMQ"].watch_path == "@service/rabbitmq"
+    assert labels["RabbitMQ"].path_kind == "service"
+
+    # Saving both directory-mapped service and @service/ token works cleanly
+    saved = service.update_member_watch_paths(
+        owner.id, project_id, owner.id, ["course-service", "@service/rabbitmq"]
+    )
+    assert saved == ["course-service", "@service/rabbitmq"]
+
+    # Matching works for both real directory and @service/ token
+    touches, matched, _files, _reason, _strength = match_watch_paths_detailed(
+        ["infra/rabbitmq/definitions.json"],
+        [],
+        [],
+        ["@service/rabbitmq"],
+    )
+    assert touches is True
+    assert matched == ["@service/rabbitmq"]

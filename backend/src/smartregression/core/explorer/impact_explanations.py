@@ -24,7 +24,12 @@ from smartregression.contracts.repository_jobs import (
 )
 from smartregression.core.explorer.assistant_policy import safe_output
 from smartregression.core.explorer.graph import python_source_roots, resolve
-from smartregression.core.explorer.parsing import ImportFact, ParsedFile
+from smartregression.core.explorer.parsing import (
+    ImportFact,
+    ParsedFile,
+    call_js_parser,
+    is_js_ts_path,
+)
 from smartregression.core.explorer.python import parse_python
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
@@ -226,8 +231,8 @@ def _parse_source(
         try:
             if path.endswith(".py"):
                 parsed = parse_python(source)
-            elif path.endswith(".js") and parse_javascript is not None:
-                parsed = parse_javascript(source)
+            elif is_js_ts_path(path) and parse_javascript is not None:
+                parsed = call_js_parser(parse_javascript, source, path)
         except ValueError, RecursionError, UnicodeError:
             parsed = None
     cache[path] = parsed

@@ -1,0 +1,138 @@
+#!/bin/bash
+set -euo pipefail
+
+# SmartRegression AI EC2 Bootstrap (Amazon Linux 2023)
+# Pulls secrets from AWS Secrets Manager (decrypted via KMS) into RAM tmpfs,
+# downloads official Amazon RDS CA bundle for mandatory sslmode=verify-full,
+# and starts hardened read-only FastAPI + repository_sync Docker containers
+# streaming logs directly to Amazon CloudWatch via awslogs.
+
+dnf update -y
+dnf install -y docker jq awscli
+systemctl enable --now docker
+
+# 1. Official Amazon RDS TLS CA bundle (required by DatabaseSettings sslmode=verify-full)
+mkdir -p /opt/smartregression/tls /opt/smartregression/var
+curl -fsSL "https://truststore.pki.rds.amazonaws.com/${aws_region}/${aws_region}-bundle.pem" \
+  -o /opt/smartregression/tls/rds-ca.pem
+chmod 0444 /opt/smartregression/tls/rds-ca.pem
+chown -R 10001:10001 /opt/smartregression/var
+
+# 2. RAM-only tmpfs directory for runtime secrets (never stored plaintext on EBS)
+mkdir -p /run/smartregression
+mount -t tmpfs -o size=16m,mode=0700 tmpfs /run/smartregression
+
+# 3. Create reusable runtime launcher script (also invoked by SSM on release updates)
+cat <<'LAUNCHER' > /usr/local/bin/smartregression-start.sh
+#!/bin/bash
+set -euo pipefail
+
+AWS_REGION="${aws_region}"
+ECR_REPO="${ecr_repository_url}"
+IMAGE_TAG="$${1:-${image_tag}}"
+DB_SECRET_ARN="${db_secret_arn}"
+APP_SECRET_ARN="${app_secret_arn}"
+RDS_ADDRESS="${rds_address}"
+RDS_PORT="${rds_port}"
+RDS_DB_NAME="${rds_db_name}"
+VPC_CIDR="${vpc_cidr}"
+BACKEND_PORT="${backend_port}"
+FRONTEND_ORIGIN="${frontend_origin}"
+BACKEND_LOG_GROUP="${backend_log_group}"
+WORKER_LOG_GROUP="${worker_log_group}"
+DB_POOL_SIZE="${db_pool_size}"
+DB_MAX_OVERFLOW="${db_max_overflow}"
+ENABLE_WORKER="${enable_repository_worker}"
+
+DB_JSON=$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$DB_SECRET_ARN" --query SecretString --output text)
+APP_JSON=$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$APP_SECRET_ARN" --query SecretString --output text)
+
+RUNTIME_USER=$(echo "$DB_JSON" | jq -r '.runtime_username')
+RUNTIME_PASS=$(echo "$DB_JSON" | jq -r '.runtime_password')
+RUNTIME_PASS_ENC=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$RUNTIME_PASS")
+
+DB_URL="postgresql+psycopg://$${RUNTIME_USER}:$${RUNTIME_PASS_ENC}@$${RDS_ADDRESS}:$${RDS_PORT}/$${RDS_DB_NAME}?sslmode=verify-full&sslrootcert=/run/tls/rds-ca.pem"
+
+# Write runtime.env into RAM tmpfs (never echoed to CloudWatch logs)
+umask 0077
+{
+  echo "SMARTREGRESSION_WEB_MODE=product"
+  echo "SMARTREGRESSION_AUTH_LOCAL_HTTP=0"
+  echo "SMARTREGRESSION_FRONTEND_ORIGIN=$${FRONTEND_ORIGIN}"
+  echo "SMARTREGRESSION_DATABASE_URL=$${DB_URL}"
+  echo "SMARTREGRESSION_DB_POOL_SIZE=$${DB_POOL_SIZE}"
+  echo "SMARTREGRESSION_DB_MAX_OVERFLOW=$${DB_MAX_OVERFLOW}"
+  echo "SMARTREGRESSION_NVIDIA_ENV_FILE=/run/secrets/nvidia.env"
+  echo "SMARTREGRESSION_GEMINI_ENV_FILE=/run/secrets/gemini.env"
+  echo "SMARTREGRESSION_REPOSITORY_SYNC_ENABLED=1"
+  echo "$APP_JSON" | jq -r 'to_entries[] | select(.key | startswith("SMARTREGRESSION_")) | select(.value != "") | "\(.key)=\(.value)"'
+} > /run/smartregression/runtime.env
+
+# Provider key files mounted read-only for UID 10001
+NVIDIA_KEY=$(echo "$APP_JSON" | jq -r '.NVIDIA_API_KEY // ""')
+GEMINI_KEY=$(echo "$APP_JSON" | jq -r '.GEMINI_API_KEY // ""')
+printf 'NVIDIA_API_KEY=%s\n' "$NVIDIA_KEY" > /run/smartregression/nvidia.env
+printf 'GEMINI_API_KEY=%s\n' "$GEMINI_KEY" > /run/smartregression/gemini.env
+chown 10001:10001 /run/smartregression/nvidia.env /run/smartregression/gemini.env
+chmod 0400 /run/smartregression/nvidia.env /run/smartregression/gemini.env
+
+# Authenticate & pull release image from Amazon ECR (if pushed)
+ECR_REGISTRY=$(echo "$ECR_REPO" | cut -d'/' -f1)
+aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+if ! docker pull "$${ECR_REPO}:$${IMAGE_TAG}"; then
+  echo "Backend image $${ECR_REPO}:$${IMAGE_TAG} not pushed to ECR yet; waiting for deploy_release.ps1."
+  exit 0
+fi
+
+# Recreate hardened read-only FastAPI backend container
+docker rm -f smartregression-backend smartregression-worker 2>/dev/null || true
+
+docker run -d \
+  --name smartregression-backend \
+  --restart unless-stopped \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --tmpfs /tmp:size=128m,mode=1777 \
+  -p "$${BACKEND_PORT}:$${BACKEND_PORT}" \
+  --env-file /run/smartregression/runtime.env \
+  -v /opt/smartregression/tls/rds-ca.pem:/run/tls/rds-ca.pem:ro \
+  -v /run/smartregression/nvidia.env:/run/secrets/nvidia.env:ro \
+  -v /run/smartregression/gemini.env:/run/secrets/gemini.env:ro \
+  -v /opt/smartregression/var:/app/var \
+  --log-driver awslogs \
+  --log-opt awslogs-region="$AWS_REGION" \
+  --log-opt awslogs-group="$BACKEND_LOG_GROUP" \
+  --log-opt awslogs-create-group=false \
+  "$${ECR_REPO}:$${IMAGE_TAG}" \
+  /app/.venv/bin/uvicorn smartregression.api.main:app \
+    --host 0.0.0.0 \
+    --port "$${BACKEND_PORT}" \
+    --no-access-log \
+    --proxy-headers \
+    --forwarded-allow-ips "$${VPC_CIDR}"
+
+if [ "$ENABLE_WORKER" = "true" ]; then
+  docker run -d \
+    --name smartregression-worker \
+    --restart unless-stopped \
+    --read-only \
+    --cap-drop ALL \
+    --security-opt no-new-privileges:true \
+    --tmpfs /tmp:size=64m,mode=1777 \
+    --env-file /run/smartregression/runtime.env \
+    -v /opt/smartregression/tls/rds-ca.pem:/run/tls/rds-ca.pem:ro \
+    -v /run/smartregression/nvidia.env:/run/secrets/nvidia.env:ro \
+    -v /run/smartregression/gemini.env:/run/secrets/gemini.env:ro \
+    -v /opt/smartregression/var:/app/var \
+    --log-driver awslogs \
+    --log-opt awslogs-region="$AWS_REGION" \
+    --log-opt awslogs-group="$WORKER_LOG_GROUP" \
+    --log-opt awslogs-create-group=false \
+    "$${ECR_REPO}:$${IMAGE_TAG}" \
+    /app/.venv/bin/python -m smartregression.workers.repository_sync
+fi
+LAUNCHER
+
+chmod 0750 /usr/local/bin/smartregression-start.sh
+/usr/local/bin/smartregression-start.sh "${image_tag}"

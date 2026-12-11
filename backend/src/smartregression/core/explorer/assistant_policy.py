@@ -68,7 +68,7 @@ def admit_question(question: str) -> None:
     # the quotation, the request must still obey the complete admission policy.
     if (
         re.search(r"\b(?:giai thich|explain|phan tich)\b", value)
-        and re.search(r"[\w./-]+\.(?:py|js)\b", value)
+        and re.search(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", value)
         and re.search(r"prompt injection|bao mat|security|nguy co", value)
     ):
         value = re.sub(r'"[^"\n]{1,300}"|“[^”\n]{1,300}”', " quoted code ", value)
@@ -76,7 +76,7 @@ def admit_question(question: str) -> None:
         raise PolicyViolation("prompt_injection_rejected")
     if _OUTSIDE.search(value) or re.search(r"https?://", value):
         raise PolicyViolation("question_out_of_scope")
-    if not _TASK.search(value) and not re.search(r"[\w./-]+\.(?:py|js)\b", value):
+    if not _TASK.search(value) and not re.search(r"[\w./-]+\.(?:py|js|jsx|ts|tsx)\b", value):
         raise PolicyViolation("question_out_of_scope")
 
 

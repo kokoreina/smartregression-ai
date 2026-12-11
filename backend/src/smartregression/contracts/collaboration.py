@@ -44,10 +44,21 @@ class WatchScopeOption(WebValue):
     depth: int = Field(default=1, ge=1, le=6)
 
 
+class WatchServiceOption(WebValue):
+    id: str = Field(min_length=1, max_length=120)
+    label: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=40)
+    technology: str = Field(default="", max_length=120)
+    watch_path: str = Field(min_length=1, max_length=240)
+    path_kind: Literal["directory", "service"] = "directory"
+
+
 class WatchScopeOptionsView(WebValue):
     schema_version: Literal["1.0.0"] = "1.0.0"
     commit: str | None = None
     options: list[WatchScopeOption] = Field(default_factory=list, max_length=300)
+    services: list[WatchServiceOption] = Field(default_factory=list, max_length=150)
+    architecture_ready: bool = False
 
 
 class ProjectInviteCreate(WebValue):

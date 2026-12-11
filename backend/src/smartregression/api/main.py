@@ -1,6 +1,7 @@
 """API composition root. Demo data is a static frontend fixture, not an API result."""
 
 import os
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -227,6 +228,12 @@ def create_app(
                         "message": "Địa chỉ mở ứng dụng không khớp cấu hình server.",
                     },
                 )
+            is_architecture_frame = request.method == "GET" and bool(
+                re.fullmatch(
+                    r"/api/v1/projects/[0-9a-f-]{36}/architecture/system/render/frame",
+                    request.url.path,
+                )
+            )
             if sec_fetch_mode == "navigate" or sec_fetch_dest in {
                 "document",
                 "iframe",
@@ -234,13 +241,18 @@ def create_app(
                 "object",
                 "embed",
             }:
-                return JSONResponse(
-                    status_code=403,
-                    content={
-                        "code": "direct_api_navigation_blocked",
-                        "message": "Không cho phép mở trực tiếp đường dẫn API từ trình duyệt.",
-                    },
-                )
+                if not (
+                    is_architecture_frame
+                    and sec_fetch_dest == "iframe"
+                    and sec_fetch_site in {"same-origin", ""}
+                ):
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "code": "direct_api_navigation_blocked",
+                            "message": "Không cho phép mở trực tiếp đường dẫn API từ trình duyệt.",
+                        },
+                    )
         if request.method in {"POST", "PATCH", "PUT", "DELETE"} and (
             auth_path
             or request.url.path

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { components } from '../../../types/generated'
 import { productRequest } from '../../auth/authClient'
 import { FormNotice } from '../../auth/AuthViews'
@@ -72,14 +72,9 @@ export function ImpactInspector({
   const [sourceBusy, setSourceBusy] = useState(false)
   const [sourceError, setSourceError] = useState('')
 
-  const [preview, setPreview] = useState<ImpactAiPreview | null>(null)
-  const [previewBusy, setPreviewBusy] = useState(false)
-  const [generateBusy, setGenerateBusy] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState('')
-  const [allowMetadata, setAllowMetadata] = useState(false)
-  const [allowExcerpt, setAllowExcerpt] = useState(true)
   const [copiedCmd, setCopiedCmd] = useState(false)
-  const dialogRef = useRef<HTMLDialogElement>(null)
 
   const sourceKey = `${commit}:${detail.path}`
   const isSourceVisible = fullSource?.key === sourceKey
@@ -97,16 +92,6 @@ export function ImpactInspector({
       /* Clipboard unavailable in headless/non-HTTPS contexts. */
     }
   }
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (preview && !dialog.open) {
-      dialog.showModal()
-    } else if (!preview && dialog.open) {
-      dialog.close()
-    }
-  }, [preview])
 
   async function toggleFullSource() {
     if (sourceBusy) return
@@ -133,12 +118,12 @@ export function ImpactInspector({
     }
   }
 
-  async function openAiPreview() {
-    if (previewBusy || archived) return
-    setPreviewBusy(true)
+  async function generateAiDirect() {
+    if (aiBusy || archived) return
+    setAiBusy(true)
     setAiError('')
     try {
-      const result = await productRequest<ImpactAiPreview>(
+      const previewResult = await productRequest<ImpactAiPreview>(
         `/projects/${project}/impact-explanations/preview`,
         'POST',
         {
@@ -148,26 +133,10 @@ export function ImpactInspector({
           impacted_path: detail.path,
         },
       )
-      if (result.existing) {
-        onAiSaved(result.existing)
-        setPreview(null)
+      if (previewResult.existing) {
+        onAiSaved(previewResult.existing)
         return
       }
-      setAllowMetadata(false)
-      setAllowExcerpt(true)
-      setPreview(result)
-    } catch (cause) {
-      setAiError(explainError(cause))
-    } finally {
-      setPreviewBusy(false)
-    }
-  }
-
-  async function confirmAiGenerate() {
-    if (!preview || !allowMetadata || generateBusy) return
-    setGenerateBusy(true)
-    setAiError('')
-    try {
       const saved = await productRequest<ImpactAiExplanation>(
         `/projects/${project}/impact-explanations`,
         'POST',
@@ -176,18 +145,17 @@ export function ImpactInspector({
           ...(base ? { base } : {}),
           source_path: detail.source_path,
           impacted_path: detail.path,
-          context_hash: preview.context_hash,
-          allow_metadata_egress: allowMetadata,
-          allow_excerpt_egress: allowExcerpt,
+          context_hash: previewResult.context_hash,
+          allow_metadata_egress: true,
+          allow_excerpt_egress: true,
           idempotency_key: `impact-ai-${crypto.randomUUID().slice(0, 24)}`,
         },
       )
       onAiSaved(saved)
-      setPreview(null)
     } catch (cause) {
       setAiError(explainError(cause))
     } finally {
-      setGenerateBusy(false)
+      setAiBusy(false)
     }
   }
 
@@ -513,19 +481,19 @@ export function ImpactInspector({
         ) : role === 'owner' ? (
           <div className="impact-ai-cta">
             <p>
-              Nhờ AI đọc trích đoạn diff và ngữ cảnh ±3 dòng đã lọc bí mật để phân tích sâu mối liên hệ
+              Nhờ AI đọc trích đoạn diff ngắn và ngữ cảnh ±3 dòng đã lọc bí mật để phân tích sâu mối liên hệ
               này. Kết quả sẽ <strong>tự động lưu</strong> để toàn bộ thành viên trong dự án cùng đọc
               miễn phí mà không gọi AI lại.
             </p>
             <button
               type="button"
               className="primary-button"
-              disabled={previewBusy || archived}
-              onClick={() => void openAiPreview()}
+              disabled={aiBusy || archived}
+              onClick={() => void generateAiDirect()}
             >
-              {previewBusy
-                ? 'Đang chuẩn bị xem trước…'
-                : '✨ Nhờ AI giải thích sâu mối liên hệ này'}
+              {aiBusy
+                ? '✨ AI đang phân tích & lưu…'
+                : '✨ Nhờ AI giải thích sâu mối quan hệ này'}
             </button>
           </div>
         ) : (
@@ -535,88 +503,6 @@ export function ImpactInspector({
           </p>
         )}
       </section>
-
-      {/* Consent Preview Modal */}
-      <dialog
-        ref={dialogRef}
-        className="confirm-dialog impact-ai-dialog"
-        aria-labelledby="impact-ai-dialog-title"
-        onCancel={event => {
-          event.preventDefault()
-          if (!generateBusy) setPreview(null)
-        }}
-      >
-        {preview && (
-          <div className="impact-ai-dialog-body">
-            <h3 id="impact-ai-dialog-title">Xác nhận dữ liệu gửi AI giải thích ảnh hưởng</h3>
-            <p className="impact-ai-dialog-meta">
-              Nhà cung cấp: <strong>{preview.provider}</strong> · Mô hình:{' '}
-              <code>{preview.model}</code> · Dung lượng gói: <strong>{preview.bytes} byte</strong>
-            </p>
-            <div className="impact-ai-dialog-files">
-              <strong>File nằm trong ngữ cảnh ({preview.files?.length ?? 0}):</strong>
-              <ul>
-                {(preview.files ?? []).map(f => (
-                  <li key={f}>
-                    <code>{f}</code>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {(preview.limitations?.length ?? 0) > 0 && (
-              <ul className="impact-ai-dialog-limits">
-                {preview.limitations!.map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
-            )}
-            <label className="impact-consent-check">
-              <input
-                type="checkbox"
-                checked={allowMetadata}
-                onChange={e => setAllowMetadata(e.target.checked)}
-              />
-              <span>
-                Tôi đồng ý gửi tên file, symbol đã đổi và cấu trúc phụ thuộc ở trên cho{' '}
-                {preview.provider}.
-              </span>
-            </label>
-            <label className="impact-consent-check">
-              <input
-                type="checkbox"
-                checked={allowExcerpt}
-                onChange={e => setAllowExcerpt(e.target.checked)}
-              />
-              <span>
-                Cho phép gửi kèm trích đoạn diff ngắn và ngữ cảnh ±3 dòng (đã tự động ẩn bí mật).
-              </span>
-            </label>
-            {aiError && <FormNotice error>{aiError}</FormNotice>}
-            <div className="dialog-actions">
-              <button
-                type="button"
-                disabled={generateBusy}
-                onClick={() => {
-                  setPreview(null)
-                  setAiError('')
-                }}
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={!allowMetadata || generateBusy}
-                onClick={() => void confirmAiGenerate()}
-              >
-                {generateBusy
-                  ? 'AI đang phân tích & lưu…'
-                  : 'Xác nhận tạo & tự động lưu cho nhóm'}
-              </button>
-            </div>
-          </div>
-        )}
-      </dialog>
     </div>
   )
 }

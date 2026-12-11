@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type { components } from '../../types/generated'
 import { AccountError, productRequest } from '../auth/authClient'
 import { FormNotice } from '../auth/AuthViews'
@@ -1032,48 +1032,46 @@ function ProjectWorkspace({ projectId }: { projectId: string | undefined }) {
                     ['architecture', 'Kiến trúc'],
                     ['structure', 'Cấu trúc'],
                     ['dependencies', 'Thay đổi & ảnh hưởng'],
-                  ].map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={section === 'explorer' && (searchParams.get('mode') ?? 'architecture') === mode}
-                      onClick={() =>
-                        setSearchParams(previous => {
-                          const next = new URLSearchParams(previous)
-                          next.set('section', 'explorer')
-                          next.set('mode', mode!)
-                          next.delete('job')
-                          next.delete('scope')
-                          next.delete('path')
-                          next.delete('legacy')
-                          if (mode === 'architecture') next.delete('commit')
-                          return next
-                        })
-                      }
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  ].map(([mode, label]) => {
+                    const active = section === 'explorer' && (searchParams.get('mode') ?? 'architecture') === mode
+                    const next = new URLSearchParams(searchParams)
+                    next.set('section', 'explorer')
+                    next.set('mode', mode!)
+                    next.delete('job')
+                    next.delete('scope')
+                    next.delete('path')
+                    next.delete('legacy')
+                    if (mode === 'architecture') next.delete('commit')
+                    return (
+                      <Link
+                        key={mode}
+                        to={`/app/projects/${project.id}?${next.toString()}`}
+                        aria-current={active ? 'page' : undefined}
+                        className={active ? 'is-active' : undefined}
+                      >
+                        {label}
+                      </Link>
+                    )
+                  })}
                   {[
                     ['updates', 'Nhật ký thay đổi'],
                     ['members', 'Thành viên'],
                     ...(isOwner ? [['runs', 'Lịch sử']] : []),
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={section === value}
-                      onClick={() =>
-                        setSearchParams(previous => {
-                          const next = new URLSearchParams(previous)
-                          next.set('section', value ?? 'explorer')
-                          return next
-                        })
-                      }
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  ].map(([value, label]) => {
+                    const active = section === value
+                    const next = new URLSearchParams(searchParams)
+                    next.set('section', value ?? 'explorer')
+                    return (
+                      <Link
+                        key={value}
+                        to={`/app/projects/${project.id}?${next.toString()}`}
+                        aria-current={active ? 'page' : undefined}
+                        className={active ? 'is-active' : undefined}
+                      >
+                        {label}
+                      </Link>
+                    )
+                  })}
                 </nav>
               </>
             )}

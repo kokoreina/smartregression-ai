@@ -250,12 +250,19 @@ def _detect_language_from_context(ctx_prefix: str, clean: dict) -> str | None:
 
 
 def _compose_category(name, ctx_prefix, clean, image=""):
+    lower = name.casefold()
+    if re.search(
+        r"(?:^|[-_.])(external|mock|stub|simulator|sandbox|thirdparty|third-party)(?:$|[-_.])",
+        lower,
+    ):
+        lang_tech = _detect_language_from_context(ctx_prefix, clean)
+        proxy_tech = _detect_proxy_tech_from_context(ctx_prefix, clean)
+        return "external", lang_tech or proxy_tech or "External Service"
     inferred = _infer_infra_store_or_broker(name, image)
     if inferred is not None:
         return inferred
     proxy_tech = _detect_proxy_tech_from_context(ctx_prefix, clean)
     lang_tech = _detect_language_from_context(ctx_prefix, clean)
-    lower = name.casefold()
     if re.search(r"(?:front|web|ui|client|portal)", lower):
         if proxy_tech and lang_tech == "JavaScript":
             return "frontend", f"{proxy_tech} · JS"
@@ -1181,17 +1188,57 @@ def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -
         merged_into[drop_id] = keep_id
         del components[drop_id]
 
+    _WRAPPER_ROOT_DIRS = frozenset({"src", "services", "microservices", "apps", "packages"})
+    _NOISE_PACKAGE_NAMES = frozenset(
+        {
+            "e2e",
+            "end-to-end",
+            "end-to-end-tests",
+            "load-generator",
+            "loadgenerator",
+            "load-gen",
+            "loadgen",
+            "loadtest",
+            "load-test",
+            "tests",
+            "test",
+            "benchmarks",
+            "benchmark",
+            "mocks",
+            "fixtures",
+            "scripts",
+            "demo-stage",
+        }
+    )
+
+    def _service_slug(raw: str) -> str:
+        text = re.sub(r"^(?:dịch vụ|package|phần dự án|service)\s+", "", raw.strip(), flags=re.I)
+        text = re.sub(r"[-_]?services?$", "", text.strip(), flags=re.I)
+        return re.sub(r"[^a-z0-9]+", "-", text.casefold()).strip("-")
+
+    def _singular_slug(slug: str) -> str:
+        if len(slug) > 3 and slug.endswith("s") and not slug.endswith(("ss", "us", "is")):
+            return slug[:-1]
+        return slug
+
     def _evidence_top_dirs(comp) -> set[str]:
         dirs: set[str] = set()
         for eid in comp.evidence_ids:
             ev = proofs.get(eid)
             if not ev or not ev.path or "/" not in ev.path:
                 continue
-            dirs.add(ev.path.split("/", 1)[0].casefold())
+            parts = [p.casefold() for p in ev.path.split("/")[:-1] if p]
+            if not parts:
+                continue
+            if parts[0] in _WRAPPER_ROOT_DIRS and len(parts) >= 2:
+                dirs.add(parts[1])
+            else:
+                dirs.add(parts[0])
         return dirs
 
     # Pass A: Merge Compose service nodes with language-detected services
-    # whose evidence files live inside the same `<service_name>/` or `*-<service_name>/` folder.
+    # whose evidence files live inside the same `<service_name>/` or `src/<service_name>/` folder,
+    # or whose normalized service slug matches (e.g. `Dịch vụ cart` / `cart-service` <-> `cart`).
     compose_placeholders = [
         cid
         for cid, comp in list(components.items())
@@ -1204,6 +1251,7 @@ def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -
             continue
         comp = components[cid]
         svc_name = comp.label.strip().casefold()
+        svc_slug = _service_slug(comp.label)
         for other_id, other in list(components.items()):
             if other_id == cid or other_id not in components:
                 continue
@@ -1213,15 +1261,35 @@ def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -
                 continue
             if other.technology in {"Docker service", "Logical module", "Logical service"}:
                 continue
+            other_slug = _service_slug(other.label)
             top_dirs = _evidence_top_dirs(other)
+            dir_match = False
             if len(top_dirs) == 1:
                 only_dir = next(iter(top_dirs))
-                if only_dir == svc_name or (
-                    len(svc_name) >= 4 and only_dir.endswith("-" + svc_name)
-                ):
-                    _merge(cid, other_id, upgrade_tech=True)
+                only_dir_slug = _service_slug(only_dir)
+                dir_match = (
+                    only_dir == svc_name
+                    or (
+                        svc_slug
+                        and (
+                            only_dir_slug == svc_slug
+                            or _singular_slug(only_dir_slug) == _singular_slug(svc_slug)
+                        )
+                    )
+                    or (len(svc_name) >= 4 and only_dir.endswith("-" + svc_name))
+                )
+            slug_match = bool(
+                svc_slug
+                and other_slug
+                and (
+                    other_slug == svc_slug or _singular_slug(other_slug) == _singular_slug(svc_slug)
+                )
+            )
+            if dir_match or slug_match:
+                _merge(cid, other_id, upgrade_tech=True)
 
-    # Drop root aggregator `Package Dự án chính` library when child microservices exist.
+    # Drop root aggregator `Package Dự án chính` and non-runtime test/e2e/loadgen packages
+    # when multiple real runtime microservices exist on Overview.
     app_service_count = sum(
         1
         for comp in components.values()
@@ -1230,12 +1298,28 @@ def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -
     )
     if app_service_count >= 2:
         for cid, comp in list(components.items()):
-            if (
-                comp.environment == "application"
-                and comp.category == "library"
-                and comp.label.strip().casefold() == "package dự án chính"
-            ):
+            if comp.environment != "application":
+                continue
+            stripped = _strip_service_prefix(comp.label)
+            norm_slug = _service_slug(comp.label)
+            top_dirs = _evidence_top_dirs(comp)
+            is_root_agg = comp.category == "library" and comp.label.strip().casefold() in {
+                "package dự án chính",
+                "dự án chính",
+            }
+            is_noise_pkg = (
+                stripped in _NOISE_PACKAGE_NAMES
+                or norm_slug in _NOISE_PACKAGE_NAMES
+                or (
+                    comp.category in {"library", "tooling", "cli"}
+                    and bool(top_dirs & _NOISE_PACKAGE_NAMES)
+                )
+            )
+            if is_root_agg or is_noise_pkg:
                 del components[cid]
+                for eid, edge in list(edges.items()):
+                    if edge.source == cid or edge.target == cid:
+                        del edges[eid]
 
     # Pass B: Merge code-detected stores (e.g. 2x `Redis` from server.js) into a single shared
     # Compose infrastructure container of the same tech family (e.g. `redis` / `Redis Cache`).

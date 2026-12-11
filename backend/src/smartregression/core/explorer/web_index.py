@@ -3,16 +3,25 @@
 from dataclasses import asdict
 from pathlib import PurePosixPath
 
-from smartregression.core.explorer.parsing import CallFact, ImportFact, ParsedFile, SymbolFact
+from smartregression.core.explorer.parsing import (
+    CallFact,
+    ImportFact,
+    ParsedFile,
+    SymbolFact,
+    call_js_parser,
+    is_js_ts_path,
+    is_supported_code_path,
+)
 from smartregression.core.explorer.python import parse_python
 from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
-PROFILE = "web-selected-sources/1"
+PROFILE = "web-selected-sources/2"
 DOC_NAMES = {
     "readme.md",
     "pyproject.toml",
     "package.json",
+    "tsconfig.json",
     "setup.cfg",
     "dockerfile",
     "docker-compose.yml",
@@ -33,7 +42,7 @@ def candidate_path(path):
     if reason in {"forbidden_path", "evaluation_data"}:
         return False
     return (
-        path.endswith((".py", ".js"))
+        is_supported_code_path(path)
         or PurePosixPath(path).name.casefold() in DOC_NAMES
         or (
             path.startswith(("docs/", "workflows/"))
@@ -63,7 +72,7 @@ def selected_manifest(entries):
         )
 
     for entry in sorted(entries, key=priority):
-        is_code = entry.path.endswith((".py", ".js"))
+        is_code = is_supported_code_path(entry.path)
         if is_code and len(code) < 2000 and code_bytes + entry.size <= 16_000_000:
             code.append(entry)
             code_bytes += entry.size
@@ -84,13 +93,17 @@ def parse_record(path, raw, parse_javascript):
         return {"source": None, "facts": None, "reason": "encoding"}
     if contains_recognized_secret(content):
         return {"source": None, "facts": None, "reason": "recognized_secret"}
-    if path.endswith((".py", ".js")):
-        probe = path[:-3] + ".py" if path.endswith(".js") else path
+    if is_supported_code_path(path):
+        probe = str(PurePosixPath(path).with_suffix(".py")) if is_js_ts_path(path) else path
         reason = exclusion_reason(probe, raw)
         if reason:
             return {"source": None, "facts": None, "reason": reason}
         try:
-            parsed = parse_python(content) if path.endswith(".py") else parse_javascript(content)
+            parsed = (
+                parse_python(content)
+                if path.endswith(".py")
+                else call_js_parser(parse_javascript, content, path)
+            )
         except ValueError, RecursionError:
             parsed = ParsedFile(syntax_error=True)
         facts = asdict(parsed)

@@ -1,0 +1,50 @@
+# Copy this file to `terraform.tfvars` (git-ignored) and pick ONE of the two modes below.
+# NEVER put API keys, SMTP passwords, or OAuth client secrets in this file —
+# store those exclusively in AWS Secrets Manager (`app_secret_arn` output).
+
+project_name = "smartregression"
+environment  = "prod"
+aws_region   = "ap-southeast-1"
+
+# Operator email for Amazon SNS CloudWatch & RDS failover alerts (confirm subscription email after apply)
+alert_email = "team-c1se26@example.com"
+
+# ==============================================================================
+# MODE A: PRE-DOMAIN / COST-SAVING DEPLOYMENT (Use now before purchasing domain)
+# Deploys full Edge (WAF + CloudFront + OAC + S3), VPC, ALB, EC2 ASG, RDS,
+# Secrets Manager, KMS, CloudWatch, SNS — without Route 53 or custom ACM yet.
+# After the first `terraform apply`, copy `output.cloudfront_domain_name` into
+# `frontend_origin_override` below and re-apply so __Host-* cookies & OAuth work!
+# ==============================================================================
+enable_custom_domain     = false
+domain_name              = ""
+route53_zone_id          = ""
+frontend_origin_override = "" # e.g. "https://d111111abcdef8.cloudfront.net" after 1st apply
+
+# Cost-saving toggles (flip to `false` / `true` below for full Multi-AZ demo/defense)
+single_nat_gateway  = true  # true = 1 NAT GW (~$32/mo); false = 2x Multi-AZ NAT GW (~$64/mo)
+enable_multi_az_rds = false # false = Single-AZ (~$14/mo); true = Multi-AZ Primary+Standby (~$28/mo)
+
+asg_min_size         = 2
+asg_desired_capacity = 2
+asg_max_size         = 4
+instance_type        = "t3.small"
+db_instance_class    = "db.t4g.micro"
+
+# Convenient capstone teardown flags (set deletion_protection=true & skip_final_snapshot=false for live prod)
+db_deletion_protection        = false
+db_skip_final_snapshot        = true
+alb_deletion_protection       = false
+ecr_force_delete              = true
+frontend_bucket_force_destroy = true
+
+# ==============================================================================
+# MODE B: FULL PRODUCTION / CAPSTONE DEFENSE (100% Architecture Diagram Parity)
+# Once you buy a domain and create a Route 53 Hosted Zone, uncomment/replace:
+# ==============================================================================
+# enable_custom_domain     = true
+# domain_name              = "app.smartregression.io"
+# route53_zone_id          = "Z0123456789ABCDEFGHIJ"
+# frontend_origin_override = ""
+# single_nat_gateway       = false   # 2x NAT Gateways (AZ1a + AZ1b)
+# enable_multi_az_rds      = true    # Primary RDS (AZ1a) + Standby RDS (AZ1b)
