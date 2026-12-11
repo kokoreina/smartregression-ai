@@ -67,9 +67,7 @@ def main() -> None:
         sslmode="verify-full",
         sslrootcert=str(options.query["sslrootcert"]),
     ) as connection:
-        exists = connection.execute(
-            "SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)
-        ).fetchone()
+        exists = connection.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
         if not exists:
             connection.execute(
                 sql.SQL(

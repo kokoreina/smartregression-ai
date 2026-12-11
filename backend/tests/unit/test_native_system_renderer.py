@@ -174,7 +174,7 @@ def test_short_edge_label_formats_raw_routes_and_long_names_cleanly():
         _short_edge_label(
             SimpleNamespace(label="/api/v1/projects/{project_id}/runs", assessment="observed")
         )
-        == "API · /projects"
+        == "HTTP · /projects"
     )
     assert (
         _short_edge_label(

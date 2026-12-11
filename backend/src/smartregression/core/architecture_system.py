@@ -110,9 +110,7 @@ def detect_client_platform(
         if not mobile_path:
             if name == "pubspec.yaml" and re.search(r"^\s*flutter\s*:", content, re.M):
                 mobile_tech, mobile_path = "Flutter", path
-            elif name == "package.json" and re.search(
-                r'"(?:react-native|expo)"\s*:', content
-            ):
+            elif name == "package.json" and re.search(r'"(?:react-native|expo)"\s*:', content):
                 mobile_tech = "Expo" if '"expo"' in content else "React Native"
                 mobile_path = path
             elif name == "androidmanifest.xml" or (
@@ -144,9 +142,7 @@ def detect_client_platform(
                 else:
                     web_tech = "Web"
                 web_path = path
-            elif name == "index.html" or (
-                "/templates/" in low_path and low_path.endswith(".html")
-            ):
+            elif name == "index.html" or ("/templates/" in low_path and low_path.endswith(".html")):
                 web_tech = web_tech or "Web UI"
                 web_path = path
 
@@ -235,12 +231,8 @@ def _attach_client_and_edge_entry(
                 or "alb.ingress.kubernetes.io" in content
             ):
                 lb_ev = ("Load Balancer", "AWS ALB", path)
-            elif (
-                PurePosixPath(path).name.casefold() == "nginx.conf"
-                or (
-                    low_path.endswith((".yml", ".yaml"))
-                    and re.search(r"kind\s*:\s*Ingress\b", content)
-                )
+            elif PurePosixPath(path).name.casefold() == "nginx.conf" or (
+                low_path.endswith((".yml", ".yaml")) and re.search(r"kind\s*:\s*Ingress\b", content)
             ):
                 is_nginx = "nginx" in low_path or "nginx" in content.casefold()
                 tech = "Nginx" if is_nginx else "Ingress"
@@ -353,9 +345,7 @@ def _attach_client_and_edge_entry(
         if any(k in c.label.casefold() for k in ("gateway", "bff", "router", "edge"))
     ]
     downstream_targets = (
-        [c.id for c in bff_entries]
-        or gateway_backends
-        or [c.id for c in backend_services[:4]]
+        [c.id for c in bff_entries] or gateway_backends or [c.id for c in backend_services[:4]]
     )
     if edge_chain:
         first_edge = edge_chain[0]
@@ -749,9 +739,7 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         # Shared Event Buses (RabbitMQ/Kafka), External APIs, and Auth libs belong to one
         # canonical system-wide node rather than duplicating per service folder.
         scope_key = (
-            "shared"
-            if category in {"messaging", "external", "security"}
-            else package_scope(path)
+            "shared" if category in {"messaging", "external", "security"} else package_scope(path)
         )
         return node(
             "store:" + scope_key + ":" + technology,
@@ -966,9 +954,7 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             if not observed(path, pattern):
                 continue
             own = (
-                actor
-                or owner(path)
-                or (module_node(path, pattern) if is_primary_source else None)
+                actor or owner(path) or (module_node(path, pattern) if is_primary_source else None)
             )
             if not own:
                 continue

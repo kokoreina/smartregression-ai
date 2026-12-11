@@ -25,7 +25,7 @@ def call_js_parser(
         accepts_path = len(params) >= 2 or any(
             p.kind == inspect.Parameter.VAR_POSITIONAL for p in params
         )
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         accepts_path = False
     if accepts_path:
         return parse_javascript(source, path)

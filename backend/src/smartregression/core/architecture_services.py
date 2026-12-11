@@ -1282,8 +1282,7 @@ def reconcile_overview_components(components: dict, edges: dict, proofs: dict) -
                 svc_slug
                 and other_slug
                 and (
-                    other_slug == svc_slug
-                    or _singular_slug(other_slug) == _singular_slug(svc_slug)
+                    other_slug == svc_slug or _singular_slug(other_slug) == _singular_slug(svc_slug)
                 )
             )
             if dir_match or slug_match:

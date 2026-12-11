@@ -105,8 +105,11 @@ def _collapse_to_c4_containers(nodes, links):
                     return kept_by_label[part]
         if label_low in kept_by_label:
             return kept_by_label[label_low]
-        # 2. Direct neighbor container linked via entrypoint/integration/request edge.
+        # 2. Direct neighbor container linked via internal entrypoint/integration edge
+        #    (never fold a backend module into a frontend caller via an API request edge).
         for edge in links:
+            if edge.kind != "integration":
+                continue
             if edge.source == node.id and edge.target in kept_ids:
                 return edge.target
             if edge.target == node.id and edge.source in kept_ids:
@@ -115,6 +118,11 @@ def _collapse_to_c4_containers(nodes, links):
             return by_cat["frontend"][0].id
         if node.category in by_cat:
             return by_cat[node.category][0].id
+        for edge in links:
+            if edge.source == node.id and edge.target in kept_ids:
+                return edge.target
+            if edge.target == node.id and edge.source in kept_ids:
+                return edge.source
         return by_cat.get("backend", kept)[0].id
 
     for sub in sub_nodes:
@@ -507,9 +515,7 @@ def _relabel_svg_legend(html: str) -> str:
     if not leg_match:
         return html
     legend_inner = leg_match.group(2)
-    item_re = re.compile(
-        r'(<g\b[^>]*\bdata-legend-semantic-kind="([^"]+)"[^>]*>)([\s\S]*?)(</g>)'
-    )
+    item_re = re.compile(r'(<g\b[^>]*\bdata-legend-semantic-kind="([^"]+)"[^>]*>)([\s\S]*?)(</g>)')
     cur_x = 40
     gap = 24
 
@@ -524,12 +530,12 @@ def _relabel_svg_legend(html: str) -> str:
                 open_tag,
             )
             body = re.sub(
-                r'(<text\b[^>]*>)[^<]*(</text>)',
+                r"(<text\b[^>]*>)[^<]*(</text>)",
                 rf"\g<1>{new_label}\g<2>",
                 body,
                 count=1,
             )
-        text_m = re.search(r'<text\b[^>]*>([^<]*)</text>', body)
+        text_m = re.search(r"<text\b[^>]*>([^<]*)</text>", body)
         display_text = text_m.group(1) if text_m else kind
         item_w = max(72, int(round(28 + len(display_text) * 6.8 + 14)))
         open_tag = re.sub(r'data-legend-x="\d+"', f'data-legend-x="{cur_x}"', open_tag)

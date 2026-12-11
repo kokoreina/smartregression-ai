@@ -101,7 +101,7 @@ services:
         "src/orders/src/main/java/OrdersApp.java": (
             "@SpringBootApplication\n"
             "public class OrdersApp {\n"
-            "  String gateway = \"https://api.stripe.com/v1/charges\";\n"
+            '  String gateway = "https://api.stripe.com/v1/charges";\n'
             "}\n"
         ),
         "src/ui/pom.xml": "<project><artifactId>ui</artifactId></project>",
@@ -176,9 +176,9 @@ def test_render_frame_endpoint_allows_same_origin_iframe_and_preserves_sha256_cs
 
     project_id = str(uuid4())
     sample_html = (
-        '<!doctype html><html><head>'
+        "<!doctype html><html><head>"
         '<meta http-equiv="Content-Security-Policy" '
-        'content="default-src \'none\'; script-src \'sha256-abc123=\'">'
+        "content=\"default-src 'none'; script-src 'sha256-abc123='\">"
         "</head><body><svg></svg></body></html>"
     )
     fake_arch = NS(render=lambda *args, **kwargs: {"html": sample_html, "nonce": "n1"})

@@ -843,7 +843,7 @@ services:
         "course-service/src/server.js": (
             'const express = require("express");\n'
             'const amqp = require("amqplib");\n'
-            'const app = express();\n'
+            "const app = express();\n"
             'async function pub() { return amqp.connect("amqp://rabbitmq"); }\n'
             "module.exports = { app, pub };\n"
         ),
@@ -853,7 +853,7 @@ services:
         "payment-service/src/server.js": (
             'const express = require("express");\n'
             'const amqp = require("amqplib");\n'
-            'const app = express();\n'
+            "const app = express();\n"
             'async function pub() { return amqp.connect("amqp://rabbitmq"); }\n'
             "module.exports = { app, pub };\n"
         ),

@@ -523,10 +523,7 @@ class GithubRepository:
         regular = [
             e
             for e in tree.entries
-            if e.kind == "file"
-            and e.blob_sha
-            and e.size is not None
-            and 0 <= e.size <= 1_000_000
+            if e.kind == "file" and e.blob_sha and e.size is not None and 0 <= e.size <= 1_000_000
         ]
         if not regular or len(regular) > 3000 or sum(e.size for e in regular) > 45_000_000:
             return
@@ -560,7 +557,7 @@ class GithubRepository:
             if verified:
                 self._blobs.update(verified)
                 self._prefetched_shas.add(sha)
-        except (ValueError, zipfile.BadZipFile, RuntimeError):
+        except ValueError, zipfile.BadZipFile, RuntimeError:
             # Never keep unverified partial archive data; web_blob() will fetch individually.
             self._blobs.clear()
             self._prefetched_shas.discard(sha)

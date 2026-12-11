@@ -288,11 +288,7 @@ def parse_javascript(source: str, path: str = "") -> ParsedFile:
             if tag_text and (tag_text[0].isupper() or "." in tag_text):
                 result.calls.append(CallFact(scope, tag_text, line))
         # TypeScript type references (: OrderDto, implements ICart, <Order[]>) -> symbol CallFact.
-        if (
-            node.type == "type_identifier"
-            and node.parent
-            and node.parent.type in _TYPE_REF_PARENTS
-        ):
+        if node.type == "type_identifier" and node.parent and node.parent.type in _TYPE_REF_PARENTS:
             type_name = text(node)
             if type_name:
                 result.calls.append(CallFact(scope, type_name, line))
