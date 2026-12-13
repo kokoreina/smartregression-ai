@@ -80,6 +80,10 @@ class AuthSettings:
         return "sr_dev_google_state" if self.local_http else "__Host-sr_google_state"
 
     @property
+    def pending_verify_cookie(self):
+        return "sr_dev_pending_verify" if self.local_http else "__Host-sr_pending_verify"
+
+    @property
     def github_oauth_configured(self) -> bool:
         return bool(self.github_oauth_client_id and self.github_oauth_client_secret)
 

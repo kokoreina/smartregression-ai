@@ -291,6 +291,61 @@ def test_microservice_gate_rejects_monolith_and_accepts_microservices():
     )
     assert is_microservice_project(monolith_doc) is False
 
+    # Modular monolith with migrate & repository-sync sidecars (SmartRegression AI style)
+    monolith_with_sidecars = discover_system(
+        URL,
+        SHA,
+        {
+            "deploy/local/compose.yaml": """
+services:
+  postgres:
+    image: postgres:16
+  migrate:
+    build: ../../backend
+    command: alembic upgrade head
+  backend:
+    build: ../../backend
+    depends_on: [postgres, migrate]
+  repository-sync:
+    build: ../../backend
+    depends_on: [postgres]
+""",
+            "frontend/package.json": '{"dependencies": {"react": "^19.0.0"}}',
+            "backend/pyproject.toml": '[project]\nname = "backend"\ndependencies = ["fastapi"]\n',
+        },
+    )
+    assert is_microservice_project(monolith_with_sidecars) is False
+
+    # Modular monolith + 1 AI runtime + Celery worker (MathVisionKid style)
+    monolith_with_ai_worker = discover_system(
+        URL,
+        SHA,
+        {
+            "infra/docker/docker-compose.yml": """
+services:
+  postgres:
+    image: postgres:16
+  redis:
+    image: redis:7
+  backend:
+    build: ../../backend/business-api
+    depends_on: [postgres, redis]
+  ai-service:
+    build: ../../ai/runtime
+    depends_on: [redis]
+  celery-worker:
+    build: ../../ai/runtime
+    command: celery -A app.jobs worker
+    depends_on: [redis]
+""",
+            "ai/runtime/pyproject.toml": (
+                '[project]\nname = "ai-service"\ndependencies = ["fastapi", "celery"]\n'
+            ),
+            "apps/portal-web/package.json": '{"dependencies": {"react": "^19.0.0"}}',
+        },
+    )
+    assert is_microservice_project(monolith_with_ai_worker) is False
+
     ms_doc = discover_system(
         URL,
         SHA,

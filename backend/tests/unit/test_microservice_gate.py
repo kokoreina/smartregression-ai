@@ -19,11 +19,21 @@ def test_accepts_microservice_repositories():
             "README.md",
         ]
     )
-    assert is_microservice_repository(["deploy/local/compose.yaml", "backend/app.py"])
-    assert is_microservice_repository(["api/Dockerfile", "worker/Dockerfile", "README.md"])
-    assert is_microservice_repository(["k8s/deployment.yaml", "src/main.py"])
+    assert is_microservice_repository(
+        ["src/cart/pom.xml", "src/orders/pom.xml", "docker-compose.yml"]
+    )
+    assert is_microservice_repository(["orders/Dockerfile", "inventory/Dockerfile", "README.md"])
+    assert is_microservice_repository(
+        ["k8s/auth-deployment.yaml", "k8s/orders-deployment.yaml", "src/main.py"]
+    )
     assert is_microservice_repository(
         ["auth-service/pyproject.toml", "payment-service/pyproject.toml"]
+    )
+    assert is_microservice_repository(
+        ["apps/user-service/package.json", "apps/order-service/package.json"]
+    )
+    assert is_microservice_repository(
+        ["services/orders-api/pyproject.toml", "services/billing-core/pyproject.toml"]
     )
 
 
@@ -31,6 +41,36 @@ def test_rejects_non_microservice_repositories():
     assert not is_microservice_repository(["README.md", "docs/notes.md"])
     assert not is_microservice_repository(["pyproject.toml", "src/lib/core.py", "tests/test_a.py"])
     assert not is_microservice_repository(["package.json", "src/index.js", "Dockerfile"])
+    # Single-backend web monolith with compose + migrate/sync sidecars (SmartRegression style)
+    assert not is_microservice_repository(
+        [
+            "deploy/local/compose.yaml",
+            "backend/Dockerfile",
+            "backend/pyproject.toml",
+            "frontend/Dockerfile",
+            "frontend/package.json",
+        ]
+    )
+    # Modular monolith + AI worker + multiple frontend/mobile apps (MathVisionKid style)
+    assert not is_microservice_repository(
+        [
+            "infra/docker/docker-compose.yml",
+            "infra/production/compose.yml",
+            "infra/production/storage/Dockerfile",
+            "backend/business-api/Dockerfile",
+            "ai/runtime/Dockerfile",
+            "ai/runtime/pyproject.toml",
+            "apps/admin-web/package.json",
+            "apps/portal-web/package.json",
+            "apps/student-mobile/package.json",
+            "apps/teacher-web/package.json",
+            "packages/shared-contracts/package.json",
+        ]
+    )
+    # Single API + single worker Dockerfile is not a multi-service domain decomposition
+    assert not is_microservice_repository(["api/Dockerfile", "worker/Dockerfile", "README.md"])
+    # Single k8s manifest is not a multi-service orchestration
+    assert not is_microservice_repository(["k8s/deployment.yaml", "src/main.py"])
 
 
 def test_project_service_create_enforces_microservice_gate():

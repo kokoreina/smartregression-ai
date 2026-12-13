@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
+  Handle,
   MarkerType,
   Position,
   ReactFlow,
   type Edge,
   type Node,
+  type NodeProps,
 } from '@xyflow/react'
 import type { components } from '../../../types/generated'
 import { productRequest } from '../../auth/authClient'
@@ -13,7 +15,19 @@ import { FormNotice } from '../../auth/AuthViews'
 import './serviceImpactOverview.css'
 
 export type CommitServiceImpactOverview = components['schemas']['CommitServiceImpactOverview']
-export type ServiceOverviewAiSummary = components['schemas']['ServiceOverviewAiSummary']
+export type ServiceDeepAiExplanation = components['schemas']['ServiceDeepAiExplanation']
+
+type BlastNodeData = {
+  label: string
+  categoryText: string
+  statusText: string
+  status: 'changed' | 'caller' | 'dependency'
+}
+
+type BlastFlowNode = Node<BlastNodeData, 'serviceBlast'>
+
+const FIT_VIEW_OPTIONS = { padding: 0.22 }
+const PRO_OPTIONS = { hideAttribution: true }
 
 const categoryLabel = (cat: string): string => {
   switch (cat.toLowerCase()) {
@@ -42,34 +56,141 @@ const riskLabel: Record<'high' | 'medium' | 'low', string> = {
   low: 'Rủi ro thấp',
 }
 
+const boundaryScopeLabel: Record<'boundary' | 'internal_logic' | 'contained', string> = {
+  boundary: 'Chạm bề mặt API / DB',
+  internal_logic: 'Logic nội bộ',
+  contained: 'Gói gọn nội bộ',
+}
+
+const confidenceLabel: Record<'high' | 'medium' | 'low', string> = {
+  high: '● Xác nhận mạnh',
+  medium: '○ Tiềm ẩn cấp Service',
+  low: '○ Tham khảo',
+}
+
+const ServiceBlastNode = memo(function ServiceBlastNode({ data }: NodeProps<BlastFlowNode>) {
+  return (
+    <div className="sio-flow-card">
+      <Handle type="target" position={Position.Left} className="sio-flow-handle" isConnectable={false} />
+      <div className="sio-flow-card-head">
+        <span className={`sio-status-dot is-${data.status}`} />
+        <strong title={data.label}>{data.label}</strong>
+      </div>
+      <div className="sio-flow-card-sub">
+        <span>{data.categoryText}</span>
+        <span>·</span>
+        <span>{data.statusText}</span>
+      </div>
+      <Handle type="source" position={Position.Right} className="sio-flow-handle" isConnectable={false} />
+    </div>
+  )
+})
+
+const NODE_TYPES = { serviceBlast: ServiceBlastNode }
+
+function ServiceDeepAiBlock({
+  serviceLabel,
+  explanation,
+  busy,
+  error,
+  archived,
+  onRequest,
+}: {
+  serviceLabel: string
+  explanation: ServiceDeepAiExplanation | null
+  busy: boolean
+  error: string
+  archived: boolean
+  onRequest: () => void
+}) {
+  if (explanation) {
+    return (
+      <div className="sio-deep-ai-box" aria-label={`Giải thích sâu từ AI cho ${serviceLabel}`}>
+        <div className="sio-deep-ai-head">
+          <div className="sio-deep-ai-title">
+            <span className={`sio-risk-pill is-${explanation.overall_risk}`}>
+              {riskLabel[explanation.overall_risk]}
+            </span>
+            <strong>{explanation.headline}</strong>
+          </div>
+          <span className="sio-ai-meta">
+            ✨ {explanation.provider} · {explanation.model} · Lưu dùng chung
+          </span>
+        </div>
+
+        <div className="sio-deep-ai-grid">
+          <div>
+            <span className="sio-deep-ai-label">Thay đổi cụ thể (AI phân tích)</span>
+            <p>{explanation.what_changed}</p>
+          </div>
+          <div>
+            <span className="sio-deep-ai-label">Tác động &amp; lan truyền chi tiết</span>
+            <p>{explanation.impact_detail}</p>
+          </div>
+        </div>
+
+        {(explanation.recommended_checks?.length ?? 0) > 0 && (
+          <div className="sio-ai-checks">
+            <strong>Kịch bản / luồng nên ưu tiên kiểm tra cho {serviceLabel}:</strong>
+            <ul>
+              {explanation.recommended_checks!.map((chk, idx) => (
+                <li key={idx}>{chk}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {explanation.who_should_care && (
+          <p className="sio-care-note">👉 Ai nên chú ý: {explanation.who_should_care}</p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="sio-deep-ai-cta-row">
+      <button
+        type="button"
+        className="sio-deep-ai-btn"
+        disabled={busy || archived}
+        onClick={onRequest}
+      >
+        {busy ? (
+          <>
+            <span className="sio-btn-spinner" aria-hidden="true" />
+            Đang nhờ AI phân tích sâu {serviceLabel}…
+          </>
+        ) : (
+          '✨ Nhờ AI giải thích sâu về Service này'
+        )}
+      </button>
+      {error && <FormNotice error>{error}</FormNotice>}
+    </div>
+  )
+}
+
 export function ServiceImpactOverview({
   project,
   overview,
   loading,
   archived,
-  onAiSaved,
+  onServiceAiSaved,
   onInspectServiceFiles,
 }: {
   project: string
   overview: CommitServiceImpactOverview | null
   loading: boolean
   archived: boolean
-  onAiSaved: (saved: ServiceOverviewAiSummary) => void
+  onServiceAiSaved: (saved: ServiceDeepAiExplanation) => void
   onInspectServiceFiles: (filterPrefix: string, firstFile?: string) => void
 }) {
-  const [aiBusy, setAiBusy] = useState(false)
-  const [aiError, setAiError] = useState('')
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null)
+  const [busyByService, setBusyByService] = useState<Record<string, boolean>>({})
+  const [errorByService, setErrorByService] = useState<Record<string, string>>({})
   const [focusedServiceId, setFocusedServiceId] = useState<string | null>(null)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const hoverRafRef = useRef<number | null>(null)
 
-  const aiSummary = overview?.ai_summary ?? null
-  const aiByService = useMemo(() => {
-    const map = new Map<string, NonNullable<ServiceOverviewAiSummary['service_summaries']>[number]>()
-    for (const item of aiSummary?.service_summaries ?? []) {
-      map.set(item.service_label.toLowerCase(), item)
-    }
-    return map
-  }, [aiSummary])
+  const deepAiMap = overview?.service_ai_explanations ?? {}
 
   const callers = useMemo(
     () => (overview?.cross_service_impacts ?? []).filter(item => item.role === 'caller'),
@@ -91,11 +212,28 @@ export function ServiceImpactOverview({
     return [...set]
   }, [overview])
 
-  const { flowNodes, flowEdges, canvasHeight } = useMemo(() => {
+  // Build static graph layout & adjacency map ONCE per overview (zero React re-renders on hover!)
+  const { flowNodes, flowEdges, canvasHeight, adjacency } = useMemo(() => {
     const rawNodes = overview?.graph_nodes ?? []
     const rawEdges = overview?.graph_edges ?? []
+    const adj = new Map<string, { nodes: Set<string>; edges: Set<string> }>()
     if (!rawNodes.length) {
-      return { flowNodes: [] as Node[], flowEdges: [] as Edge[], canvasHeight: 220 }
+      return {
+        flowNodes: [] as BlastFlowNode[],
+        flowEdges: [] as Edge[],
+        canvasHeight: 220,
+        adjacency: adj,
+      }
+    }
+
+    for (const n of rawNodes) {
+      adj.set(n.id, { nodes: new Set([n.id]), edges: new Set() })
+    }
+    for (const e of rawEdges) {
+      adj.get(e.source)?.nodes.add(e.target)
+      adj.get(e.source)?.edges.add(e.id)
+      adj.get(e.target)?.nodes.add(e.source)
+      adj.get(e.target)?.edges.add(e.id)
     }
 
     const colCaller = rawNodes.filter(n => n.status === 'caller')
@@ -107,27 +245,16 @@ export function ServiceImpactOverview({
     if (colChanged.length) columns.push({ key: 'changed', items: colChanged })
     if (colDep.length) columns.push({ key: 'dependency', items: colDep })
 
-    const xGap = 320
-    const yGap = 112
+    const xGap = 370
+    const yGap = 118
     const maxColLen = Math.max(...columns.map(c => c.items.length), 1)
-    const totalH = Math.max(240, maxColLen * yGap + 60)
+    const totalH = Math.max(240, maxColLen * yGap + 64)
 
-    const connectedToHover = new Set<string>()
-    if (hoveredNodeId) {
-      connectedToHover.add(hoveredNodeId)
-      for (const e of rawEdges) {
-        if (e.source === hoveredNodeId) connectedToHover.add(e.target)
-        if (e.target === hoveredNodeId) connectedToHover.add(e.source)
-      }
-    }
-
-    const nodes: Node[] = []
+    const nodes: BlastFlowNode[] = []
     columns.forEach((col, colIdx) => {
       const colHeight = (col.items.length - 1) * yGap + 78
       const startY = Math.max(24, (totalH - colHeight) / 2)
       col.items.forEach((item, rowIdx) => {
-        const dimmed = Boolean(hoveredNodeId && !connectedToHover.has(item.id))
-        const isSelected = focusedServiceId === item.id
         const statusText =
           item.status === 'changed'
             ? `Sửa ${item.changed_file_count ?? 0} file`
@@ -136,33 +263,23 @@ export function ServiceImpactOverview({
               : 'DB / Hạ tầng liên quan'
         nodes.push({
           id: item.id,
+          type: 'serviceBlast',
           position: { x: 24 + colIdx * xGap, y: startY + rowIdx * yGap },
-          sourcePosition: Position.Right,
-          targetPosition: Position.Left,
           draggable: false,
           selectable: true,
-          className: `sio-flow-node is-${item.status}${dimmed ? ' is-dimmed' : ''}${isSelected ? ' is-focused' : ''}`,
+          className: `sio-flow-node is-${item.status}`,
           data: {
-            label: (
-              <div className="sio-flow-card">
-                <div className="sio-flow-card-head">
-                  <span className={`sio-status-dot is-${item.status}`} />
-                  <strong>{item.label}</strong>
-                </div>
-                <div className="sio-flow-card-sub">
-                  <span>{categoryLabel(item.category)}</span>
-                  <span>·</span>
-                  <span>{statusText}</span>
-                </div>
-              </div>
-            ),
+            label: item.label,
+            categoryText: categoryLabel(item.category),
+            statusText,
+            status: item.status,
           },
         })
       })
     })
 
     const edges: Edge[] = rawEdges.map(edge => {
-      const active = !hoveredNodeId || edge.source === hoveredNodeId || edge.target === hoveredNodeId
+      const isHigh = (edge.confidence ?? 'medium') === 'high'
       const stroke =
         edge.relation === 'calls_changed'
           ? '#f59e0b'
@@ -174,64 +291,127 @@ export function ServiceImpactOverview({
         source: edge.source,
         target: edge.target,
         type: 'smoothstep',
-        animated: edge.relation === 'calls_changed' && active,
+        animated: false,
+        className: `sio-flow-edge is-${edge.relation}${isHigh ? ' is-high-conf' : ''}`,
         label: edge.protocol || undefined,
         style: {
           stroke,
-          strokeWidth: active ? 2.1 : 1.2,
-          opacity: active ? 0.95 : 0.16,
+          strokeWidth: isHigh ? 2.2 : 1.6,
+          strokeDasharray: isHigh ? undefined : '6 4',
         },
         labelStyle: {
           fill: '#e2e8f0',
-          fontSize: 11,
+          fontSize: 10.5,
           fontWeight: 600,
-          opacity: active ? 1 : 0.18,
         },
         labelBgStyle: {
           fill: '#0f172a',
-          fillOpacity: active ? 0.92 : 0.25,
+          fillOpacity: 0.9,
         },
         labelBgPadding: [6, 3] as [number, number],
         labelBgBorderRadius: 4,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: stroke,
-          width: 16,
-          height: 16,
+          width: 15,
+          height: 15,
         },
       }
     })
 
-    return { flowNodes: nodes, flowEdges: edges, canvasHeight: Math.min(520, totalH + 30) }
-  }, [overview, hoveredNodeId, focusedServiceId])
+    return {
+      flowNodes: nodes,
+      flowEdges: edges,
+      canvasHeight: Math.min(540, totalH + 30),
+      adjacency: adj,
+    }
+  }, [overview])
 
-  async function requestAiSummary() {
-    if (!overview || aiBusy || archived) return
-    setAiBusy(true)
-    setAiError('')
+  const applyHoverHighlight = useCallback(
+    (nodeId: string | null) => {
+      if (hoverRafRef.current !== null) {
+        window.cancelAnimationFrame(hoverRafRef.current)
+      }
+      hoverRafRef.current = window.requestAnimationFrame(() => {
+        hoverRafRef.current = null
+        const wrap = wrapRef.current
+        if (!wrap) return
+        if (!nodeId) {
+          wrap.classList.remove('sio-is-hovering')
+          wrap.querySelectorAll('.sio-hi').forEach(el => el.classList.remove('sio-hi'))
+          return
+        }
+        const adj = adjacency.get(nodeId)
+        if (!adj) return
+        wrap.classList.add('sio-is-hovering')
+        wrap.querySelectorAll<HTMLElement>('.react-flow__node').forEach(el => {
+          const id = el.getAttribute('data-id') ?? ''
+          el.classList.toggle('sio-hi', adj.nodes.has(id))
+        })
+        wrap.querySelectorAll<Element>('.react-flow__edge').forEach(el => {
+          const id =
+            el.getAttribute('data-id') ??
+            (el.getAttribute('data-testid') ?? '').replace(/^rf__edge-/, '')
+          el.classList.toggle('sio-hi', adj.edges.has(id))
+        })
+      })
+    },
+    [adjacency],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) {
+        window.cancelAnimationFrame(hoverRafRef.current)
+      }
+    }
+  }, [])
+
+  const handleNodeMouseEnter = useCallback(
+    (_evt: React.MouseEvent, node: BlastFlowNode) => {
+      applyHoverHighlight(node.id)
+    },
+    [applyHoverHighlight],
+  )
+
+  const handleNodeMouseLeave = useCallback(() => {
+    applyHoverHighlight(null)
+  }, [applyHoverHighlight])
+
+  const handleNodeClick = useCallback((_evt: React.MouseEvent, node: BlastFlowNode) => {
+    setFocusedServiceId(node.id)
+    const target = document.getElementById(`sio-card-${node.id}`)
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [])
+
+  async function requestServiceDeepAi(serviceId: string) {
+    if (!overview || busyByService[serviceId] || archived) return
+    setBusyByService(prev => ({ ...prev, [serviceId]: true }))
+    setErrorByService(prev => ({ ...prev, [serviceId]: '' }))
     try {
-      const generated = await productRequest<ServiceOverviewAiSummary>(
-        `/projects/${project}/changes/service-overview/ai-summary`,
+      const saved = await productRequest<ServiceDeepAiExplanation>(
+        `/projects/${project}/changes/service-overview/service-ai`,
         'POST',
         {
           commit: overview.target_commit,
           ...(overview.base_commit ? { base: overview.base_commit } : {}),
-          idempotency_key: `svc-ov-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
+          service_id: serviceId,
+          idempotency_key: `svc-ai-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
         },
       )
-      onAiSaved(generated)
+      onServiceAiSaved(saved)
     } catch (cause) {
-      setAiError(cause instanceof Error ? cause.message : 'Chưa tạo được bản tóm tắt AI theo Service.')
+      setErrorByService(prev => ({
+        ...prev,
+        [serviceId]:
+          cause instanceof Error
+            ? cause.message
+            : 'Chưa tạo được giải thích AI sâu cho Service này.',
+      }))
     } finally {
-      setAiBusy(false)
-    }
-  }
-
-  function handleNodeClick(serviceId: string) {
-    setFocusedServiceId(serviceId)
-    const target = document.getElementById(`sio-card-${serviceId}`)
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      setBusyByService(prev => ({ ...prev, [serviceId]: false }))
     }
   }
 
@@ -256,7 +436,7 @@ export function ServiceImpactOverview({
 
   return (
     <div className="sio-shell">
-      {/* 1. Blast Radius KPI & 1-Click AI Summary Header */}
+      {/* 1. Blast Radius KPI Summary */}
       <section className="sio-hero" aria-label="Tổng quan vùng ảnh hưởng cấp Service">
         <div className="sio-hero-top">
           <div className="sio-kpis">
@@ -276,23 +456,6 @@ export function ServiceImpactOverview({
               <strong>{unaffected.length}</strong>
               <span>Service không bị ảnh hưởng</span>
             </div>
-          </div>
-
-          <div className="sio-ai-cta">
-            {aiSummary ? (
-              <span className="sio-ai-saved-badge">
-                ✨ Đã lưu tóm tắt AI ({aiSummary.provider})
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="sio-ai-btn"
-                disabled={aiBusy || archived || changedServices.length === 0}
-                onClick={() => void requestAiSummary()}
-              >
-                {aiBusy ? 'Đang tạo tóm tắt AI theo Service…' : '✨ AI tóm tắt nhanh theo Service'}
-              </button>
-            )}
           </div>
         </div>
 
@@ -314,45 +477,16 @@ export function ServiceImpactOverview({
             ))}
           </div>
         )}
-
-        {aiError && <FormNotice error>{aiError}</FormNotice>}
-
-        {aiSummary && (
-          <article className="sio-ai-panel" aria-label="Tóm tắt tổng quát theo Service từ AI">
-            <div className="sio-ai-panel-head">
-              <div className="sio-ai-title-row">
-                <span className={`sio-risk-pill is-${aiSummary.overall_risk}`}>
-                  {riskLabel[aiSummary.overall_risk]}
-                </span>
-                <h3>{aiSummary.headline}</h3>
-              </div>
-              <span className="sio-ai-meta">
-                {aiSummary.provider} · {aiSummary.model} · Lưu dùng chung cho cả nhóm
-              </span>
-            </div>
-            <p className="sio-ai-risk-reason">{aiSummary.risk_reason}</p>
-            {(aiSummary.recommended_checks?.length ?? 0) > 0 && (
-              <div className="sio-ai-checks">
-                <strong>Luồng nghiệp vụ / kiểm thử nên ưu tiên kiểm tra:</strong>
-                <ul>
-                  {aiSummary.recommended_checks!.map((chk, idx) => (
-                    <li key={idx}>{chk}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </article>
-        )}
       </section>
 
-      {/* 2. Blast Radius Mini-Graph (Service-to-Service) */}
+      {/* 2. Blast Radius Mini-Graph (Service-to-Service, 60 FPS CSS hover) */}
       {flowNodes.length > 0 && (
         <section className="sio-graph-card" aria-label="Sơ đồ vùng ảnh hưởng cấp Service">
           <div className="sio-section-head">
             <div>
               <h3>Sơ đồ vùng ảnh hưởng cấp Service</h3>
               <p>
-                Chỉ hiển thị các service liên quan tới commit này (rê chuột để làm sáng luồng, bấm vào service để nhảy xuống thẻ tóm tắt bên dưới).
+                Chỉ hiển thị các service liên quan tới commit này (rê chuột để làm sáng luồng, bấm vào service để nhảy xuống thẻ giải thích bên dưới).
               </p>
             </div>
             <div className="sio-graph-legend">
@@ -368,21 +502,22 @@ export function ServiceImpactOverview({
             </div>
           </div>
 
-          <div className="sio-flow-wrap" style={{ height: `${canvasHeight}px` }}>
+          <div ref={wrapRef} className="sio-flow-wrap" style={{ height: `${canvasHeight}px` }}>
             <ReactFlow
               nodes={flowNodes}
               edges={flowEdges}
+              nodeTypes={NODE_TYPES}
               fitView
-              fitViewOptions={{ padding: 0.2 }}
-              proOptions={{ hideAttribution: true }}
+              fitViewOptions={FIT_VIEW_OPTIONS}
+              proOptions={PRO_OPTIONS}
               nodesDraggable={false}
               nodesConnectable={false}
               elementsSelectable
               panOnDrag
               zoomOnScroll={false}
-              onNodeMouseEnter={(_evt, node) => setHoveredNodeId(node.id)}
-              onNodeMouseLeave={() => setHoveredNodeId(null)}
-              onNodeClick={(_evt, node) => handleNodeClick(node.id)}
+              onNodeMouseEnter={handleNodeMouseEnter}
+              onNodeMouseLeave={handleNodeMouseLeave}
+              onNodeClick={handleNodeClick}
             >
               <Background color="rgba(148, 163, 184, 0.14)" gap={20} size={1} />
             </ReactFlow>
@@ -390,18 +525,18 @@ export function ServiceImpactOverview({
         </section>
       )}
 
-      {/* 3. Changed Services Summary Cards */}
+      {/* 3. Changed Services Summary Cards with Per-Service 1-Click AI */}
       <section className="sio-group" aria-label="Danh sách Service có mã nguồn thay đổi">
         <div className="sio-section-head">
           <div>
             <h3>1. Service có mã nguồn thay đổi ({changedServices.length})</h3>
-            <p>Tóm tắt nhanh commit đã sửa gì bên trong từng service và tác động ra các service khác.</p>
+            <p>Tóm tắt nhanh commit đã sửa gì bên trong từng service — bấm «Nhờ AI giải thích sâu» trên từng service khi cần phân tích chi tiết.</p>
           </div>
         </div>
 
         <div className="sio-cards-grid">
           {changedServices.map(svc => {
-            const aiItem = aiByService.get(svc.label.toLowerCase())
+            const deepAi = deepAiMap[svc.id] ?? null
             const isFocused = focusedServiceId === svc.id
             return (
               <article
@@ -433,28 +568,38 @@ export function ServiceImpactOverview({
                   </div>
                 )}
 
-                {(svc.touched_layers?.length ?? 0) > 0 && (
-                  <div className="sio-layer-row">
-                    {svc.touched_layers!.map(layer => (
-                      <span key={layer} className="sio-layer-pill">
-                        {layer}
-                      </span>
+                <div className="sio-layer-row">
+                  <span
+                    className={`sio-boundary-pill is-${svc.boundary_scope ?? 'boundary'}`}
+                  >
+                    {boundaryScopeLabel[svc.boundary_scope ?? 'boundary']}
+                  </span>
+                  {(svc.touched_layers ?? []).map(layer => (
+                    <span key={layer} className="sio-layer-pill">
+                      {layer}
+                    </span>
+                  ))}
+                </div>
+
+                {(svc.impacted_endpoints?.length ?? 0) > 0 && (
+                  <div className="sio-endpoint-row">
+                    <span className="sio-endpoint-label">Endpoint / Queue chạm tới:</span>
+                    {svc.impacted_endpoints!.slice(0, 6).map(ep => (
+                      <code key={ep} className="sio-endpoint-chip">
+                        {ep}
+                      </code>
                     ))}
                   </div>
                 )}
 
                 <div className="sio-card-body">
                   <div className="sio-block">
-                    <strong>Đã thay đổi gì:</strong>
-                    <p>{aiItem ? aiItem.what_changed : svc.what_changed_summary}</p>
-                    {aiItem && (
-                      <p className="sio-static-sub">Bằng chứng tĩnh: {svc.what_changed_summary}</p>
-                    )}
+                    <strong>Đã thay đổi gì (phân tích tĩnh):</strong>
+                    <p>{svc.what_changed_summary}</p>
                   </div>
 
                   <div className="sio-block">
                     <strong>Ảnh hưởng ra sao:</strong>
-                    {aiItem && <p>{aiItem.impact_summary}</p>}
                     <ul className="sio-impact-bullets">
                       <li>
                         Nội bộ <code>{svc.label}</code>: <strong>{svc.internal_direct_count ?? 0}</strong> file trực tiếp
@@ -475,10 +620,16 @@ export function ServiceImpactOverview({
                         </li>
                       )}
                     </ul>
-                    {aiItem?.who_should_care && (
-                      <p className="sio-care-note">👉 Ai nên chú ý: {aiItem.who_should_care}</p>
-                    )}
                   </div>
+
+                  <ServiceDeepAiBlock
+                    serviceLabel={svc.label}
+                    explanation={deepAi}
+                    busy={Boolean(busyByService[svc.id])}
+                    error={errorByService[svc.id] ?? ''}
+                    archived={archived}
+                    onRequest={() => void requestServiceDeepAi(svc.id)}
+                  />
                 </div>
 
                 <div className="sio-card-footer">
@@ -506,7 +657,7 @@ export function ServiceImpactOverview({
         </div>
       </section>
 
-      {/* 4. Cross-Service Impacted Components (Callers & Dependencies) */}
+      {/* 4. Cross-Service Impacted Components (Callers & Dependencies) with Per-Service 1-Click AI */}
       {(callers.length > 0 || dependencies.length > 0) && (
         <section className="sio-group" aria-label="Service và hạ tầng bị ảnh hưởng chéo">
           <div className="sio-section-head">
@@ -518,7 +669,7 @@ export function ServiceImpactOverview({
 
           <div className="sio-cross-grid">
             {[...callers, ...dependencies].map(item => {
-              const aiItem = aiByService.get(item.label.toLowerCase())
+              const deepAi = deepAiMap[item.id] ?? null
               const isFocused = focusedServiceId === item.id
               return (
                 <article
@@ -532,9 +683,14 @@ export function ServiceImpactOverview({
                       <h4>{item.label}</h4>
                       <span className="sio-cat-pill">{categoryLabel(item.category)}</span>
                     </div>
-                    <span className={`sio-role-tag is-${item.role}`}>
-                      {item.role === 'caller' ? 'Gọi vào service sửa' : 'DB / Hạ tầng liên quan'}
-                    </span>
+                    <div className="sio-card-badges">
+                      <span className={`sio-conf-pill is-${item.confidence ?? 'medium'}`}>
+                        {confidenceLabel[item.confidence ?? 'medium']}
+                      </span>
+                      <span className={`sio-role-tag is-${item.role}`}>
+                        {item.role === 'caller' ? 'Gọi vào service sửa' : 'DB / Hạ tầng liên quan'}
+                      </span>
+                    </div>
                   </div>
 
                   {(item.owner_names?.length ?? 0) > 0 && (
@@ -546,12 +702,42 @@ export function ServiceImpactOverview({
                     </div>
                   )}
 
+                  {(item.matched_endpoints?.length ?? 0) > 0 && (
+                    <div className="sio-endpoint-row">
+                      <span className="sio-endpoint-label">Khớp Endpoint / Queue:</span>
+                      {item.matched_endpoints!.map(ep => (
+                        <code key={ep} className="sio-endpoint-chip is-matched">
+                          {ep}
+                        </code>
+                      ))}
+                    </div>
+                  )}
+
                   <ul className="sio-impact-bullets">
                     {(item.reasons ?? []).map((r, idx) => (
                       <li key={idx}>{r}</li>
                     ))}
                   </ul>
-                  {aiItem && <p className="sio-ai-cross-note">✨ {aiItem.impact_summary}</p>}
+
+                  {(item.evidence_chain?.length ?? 0) > 0 && (
+                    <div className="sio-evidence-box">
+                      <span className="sio-evidence-title">Chuỗi bằng chứng truy vết</span>
+                      <ul>
+                        {item.evidence_chain!.map((line, idx) => (
+                          <li key={idx}>{line}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <ServiceDeepAiBlock
+                    serviceLabel={item.label}
+                    explanation={deepAi}
+                    busy={Boolean(busyByService[item.id])}
+                    error={errorByService[item.id] ?? ''}
+                    archived={archived}
+                    onRequest={() => void requestServiceDeepAi(item.id)}
+                  />
                 </article>
               )
             })}

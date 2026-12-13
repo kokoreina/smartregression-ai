@@ -37,7 +37,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader6-detectors16-python2-ts5.9.3-java0.23.5-context7"
+ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context7"
 CATEGORIES = {
     "frontend": "Client App",
     "backend": "Service",
@@ -70,18 +70,124 @@ IGNORED = {
 }
 
 
+_NON_MICROSERVICE_TECHS = frozenset(
+    {
+        "Logical module",
+        "Logical service",
+        "Documentation",
+        "Terraform",
+        "Celery",
+        "Sidekiq",
+        "BullMQ",
+        "RQ",
+        "Dramatiq",
+        "Temporal",
+        "Cron",
+    }
+)
+_AUXILIARY_SERVICE_TOKENS = frozenset(
+    {
+        "migrate",
+        "migration",
+        "migrations",
+        "migrator",
+        "seed",
+        "seeder",
+        "init",
+        "setup",
+        "backup",
+        "cron",
+        "scheduler",
+        "beat",
+        "flower",
+        "celery",
+        "worker",
+        "workers",
+        "sync",
+        "poller",
+        "healthcheck",
+        "gateway",
+        "bff",
+        "proxy",
+        "nginx",
+        "caddy",
+        "traefik",
+        "envoy",
+        "ingress",
+        "alb",
+        "cdn",
+        "balancer",
+        "mock",
+        "stub",
+        "simulator",
+        "sandbox",
+        "external",
+        "e2e",
+        "test",
+        "tests",
+        "playwright",
+        "cypress",
+        "docs",
+        "storybook",
+        "storage",
+        "minio",
+        "adminer",
+        "pgadmin",
+        "mailhog",
+        "mailpit",
+        "prometheus",
+        "grafana",
+        "jaeger",
+        "otel",
+        "collector",
+    }
+)
+
+
+_MONOLITH_GENERIC_NAMES = frozenset(
+    {
+        "backend",
+        "server",
+        "app",
+        "api",
+        "monolith",
+        "core",
+        "main",
+        "web-api",
+        "business-api",
+        "backend-api",
+        "app-server",
+        "api-server",
+    }
+)
+
+
 def is_microservice_project(doc: SystemDocument) -> bool:
-    """Return True when the repository has >= 2 distinct deployable backend/worker services."""
-    excluded_tech = {"Logical module", "Logical service", "Documentation", "Terraform"}
-    backend_services = [
-        c
-        for c in doc.components
-        if c.environment == "application"
-        and c.unit_kind != "logical"
-        and c.technology not in excluded_tech
-        and c.category in {"backend", "worker"}
-    ]
-    return len(backend_services) >= 2
+    """Return True only when the repository has >= 2 distinct bounded-context microservices.
+
+    Excludes auxiliary containers (migrate, repository-sync, worker, celery, gateway,
+    proxy, mock, storage) and generic single-monolith labels (backend, server, business-api)
+    so modular monoliths with 1 backend + 1 helper/AI runtime or sidecars are accurately rejected.
+    """
+    bounded_context_names: set[str] = set()
+    for c in doc.components:
+        if c.environment != "application" or c.unit_kind == "logical":
+            continue
+        if c.category != "backend":
+            continue
+        if c.technology in _NON_MICROSERVICE_TECHS:
+            continue
+        tokens = [t for t in re.split(r"[^a-z0-9]+", c.label.strip().casefold()) if t]
+        if not tokens or any(t in _AUXILIARY_SERVICE_TOKENS for t in tokens):
+            continue
+        full_slug = "-".join(tokens)
+        if full_slug in _MONOLITH_GENERIC_NAMES:
+            continue
+        canonical = "-".join(t for t in tokens if t not in {"api", "local"}) or full_slug
+        if canonical in _MONOLITH_GENERIC_NAMES:
+            continue
+        bounded_context_names.add(canonical)
+    return len(bounded_context_names) >= 2
 
 
 def detect_client_platform(

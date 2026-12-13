@@ -2,11 +2,12 @@
 
 from typing import Annotated
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
-from smartregression.adapters.auth_security import CsrfSigner
+from smartregression.adapters.auth_security import CsrfSigner, PendingVerifySigner
 from smartregression.adapters.github_oauth import (
     STATE_TTL_SECONDS,
     GithubOAuthError,
@@ -118,10 +119,22 @@ def auth_router() -> APIRouter:
         "/register", status_code=202, response_model=AuthMessage, dependencies=[Depends(csrf)]
     )
     def register(
-        body: Registration, request: Request, auth: Annotated[AuthService, Depends(service)]
+        body: Registration,
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
     ):
-        auth.register(
+        pending_id = auth.register(
             str(body.email), body.password.get_secret_value(), body.display_name, ip(request)
+        )
+        signer = PendingVerifySigner(settings.csrf_secret)
+        cookie(
+            response,
+            settings.pending_verify_cookie,
+            signer.issue(pending_id or str(uuid4())),
+            signer.ttl,
+            settings,
         )
         return AuthMessage(message=NEUTRAL)
 
@@ -432,14 +445,48 @@ def auth_router() -> APIRouter:
         auth.verify_email(body.token.get_secret_value())
         return AuthMessage(message="Email đã được xác thực. Bạn có thể đăng nhập.")
 
+    @router.get("/verification-status", include_in_schema=False)
+    def verification_status(
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        raw_cookie = request.cookies.get(settings.pending_verify_cookie, "")
+        uid = PendingVerifySigner(settings.csrf_secret).user_id(raw_cookie)
+        verified = auth.is_user_verified(uid) if uid else False
+        if verified:
+            response.delete_cookie(
+                settings.pending_verify_cookie,
+                path="/",
+                httponly=True,
+                secure=not settings.local_http,
+                samesite="lax",
+            )
+        return {"verified": verified}
+
     @router.post(
         "/resend-verification",
         status_code=202,
         response_model=AuthMessage,
         dependencies=[Depends(csrf)],
     )
-    def resend(body: EmailInput, request: Request, auth: Annotated[AuthService, Depends(service)]):
-        auth.request_token(str(body.email), "verify", ip(request))
+    def resend(
+        body: EmailInput,
+        request: Request,
+        response: Response,
+        auth: Annotated[AuthService, Depends(service)],
+        settings: Annotated[AuthSettings, Depends(configuration)],
+    ):
+        pending_id = auth.request_token(str(body.email), "verify", ip(request))
+        signer = PendingVerifySigner(settings.csrf_secret)
+        cookie(
+            response,
+            settings.pending_verify_cookie,
+            signer.issue(pending_id or str(uuid4())),
+            signer.ttl,
+            settings,
+        )
         return AuthMessage(message=NEUTRAL)
 
     @router.post(

@@ -1647,6 +1647,16 @@
             "title": "Added Lines",
             "type": "integer"
           },
+          "boundary_scope": {
+            "default": "boundary",
+            "enum": [
+              "boundary",
+              "internal_logic",
+              "contained"
+            ],
+            "title": "Boundary Scope",
+            "type": "string"
+          },
           "category": {
             "maxLength": 40,
             "minLength": 1,
@@ -1699,6 +1709,14 @@
             "minLength": 1,
             "title": "Id",
             "type": "string"
+          },
+          "impacted_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Impacted Endpoints",
+            "type": "array"
           },
           "internal_direct_count": {
             "default": 0,
@@ -3473,6 +3491,13 @@
             "title": "Schema Version",
             "type": "string"
           },
+          "service_ai_explanations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ServiceDeepAiExplanation"
+            },
+            "title": "Service Ai Explanations",
+            "type": "object"
+          },
           "target_commit": {
             "pattern": "^[0-9a-f]{40}$",
             "title": "Target Commit",
@@ -3596,6 +3621,24 @@
             "title": "Category",
             "type": "string"
           },
+          "confidence": {
+            "default": "medium",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "evidence_chain": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Evidence Chain",
+            "type": "array"
+          },
           "id": {
             "maxLength": 120,
             "minLength": 1,
@@ -3607,6 +3650,14 @@
             "minLength": 1,
             "title": "Label",
             "type": "string"
+          },
+          "matched_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Matched Endpoints",
+            "type": "array"
           },
           "owner_names": {
             "items": {
@@ -10592,9 +10643,189 @@
         "title": "ServiceAiItem",
         "type": "object"
       },
+      "ServiceDeepAiExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Request Id"
+          },
+          "base_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Commit"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "headline": {
+            "maxLength": 320,
+            "minLength": 4,
+            "title": "Headline",
+            "type": "string"
+          },
+          "impact_detail": {
+            "maxLength": 800,
+            "minLength": 4,
+            "title": "Impact Detail",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "overall_risk": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Overall Risk",
+            "type": "string"
+          },
+          "provider": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Provider",
+            "type": "string"
+          },
+          "recommended_checks": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Recommended Checks",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "1.0.0",
+            "default": "1.0.0",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "service_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Service Id",
+            "type": "string"
+          },
+          "service_label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Service Label",
+            "type": "string"
+          },
+          "target_commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Target Commit",
+            "type": "string"
+          },
+          "what_changed": {
+            "maxLength": 700,
+            "minLength": 4,
+            "title": "What Changed",
+            "type": "string"
+          },
+          "who_should_care": {
+            "default": "",
+            "maxLength": 320,
+            "title": "Who Should Care",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_commit",
+          "service_id",
+          "service_label",
+          "provider",
+          "model",
+          "created_at",
+          "overall_risk",
+          "headline",
+          "what_changed",
+          "impact_detail"
+        ],
+        "title": "ServiceDeepAiExplanation",
+        "type": "object"
+      },
+      "ServiceDeepAiRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[A-Za-z0-9_-]{8,100}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "service_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Service Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "service_id",
+          "idempotency_key"
+        ],
+        "title": "ServiceDeepAiRequest",
+        "type": "object"
+      },
       "ServiceImpactEdge": {
         "additionalProperties": false,
         "properties": {
+          "confidence": {
+            "default": "medium",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
           "id": {
             "maxLength": 160,
             "minLength": 1,
@@ -19002,6 +19233,59 @@
           }
         },
         "summary": "Generate Service Overview Ai",
+        "tags": [
+          "repository preparation"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/changes/service-overview/service-ai": {
+      "post": {
+        "operationId": "generate_service_deep_ai_api_v1_projects__project_id__changes_service_overview_service_ai_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceDeepAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceDeepAiExplanation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Service Deep Ai",
         "tags": [
           "repository preparation"
         ]

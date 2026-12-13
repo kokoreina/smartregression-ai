@@ -6,7 +6,7 @@ const SYNC_CHANNEL_NAME = 'sr.auth.sync.v1'
 const SYNC_STORAGE_KEY = 'sr.auth.sync.event.v1'
 const OAUTH_PENDING_TTL_MS = 10 * 60 * 1000
 
-export type AuthSyncEvent = 'logout' | 'session-replaced'
+export type AuthSyncEvent = 'logout' | 'session-replaced' | 'email-verified'
 
 const TAB_INSTANCE_ID = (() => {
   try {
@@ -116,7 +116,13 @@ function parseSyncPayload(raw: unknown): AuthSyncEvent | null {
   if (!raw || typeof raw !== 'object') return null
   const record = raw as Record<string, unknown>
   if (record.sender === TAB_INSTANCE_ID) return null
-  if (record.kind === 'logout' || record.kind === 'session-replaced') return record.kind
+  if (
+    record.kind === 'logout'
+    || record.kind === 'session-replaced'
+    || record.kind === 'email-verified'
+  ) {
+    return record.kind
+  }
   return null
 }
 

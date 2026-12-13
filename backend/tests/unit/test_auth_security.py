@@ -6,7 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from smartregression.adapters.auth_security import CsrfSigner, PasswordHasher
+from smartregression.adapters.auth_security import (
+    CsrfSigner,
+    PasswordHasher,
+    PendingVerifySigner,
+)
 from smartregression.api.main import create_app
 from smartregression.application.auth import AuthFailure, AuthService, User
 from smartregression.auth_config import AuthSettings
@@ -178,3 +182,117 @@ def test_session_cookie_is_session_only_and_duplicate_github_link_rejected():
     assert "HttpOnly" in session_headers[0]
     assert "SameSite=lax" in session_headers[0]
     assert "Max-Age=" not in session_headers[0]
+
+
+def test_cross_profile_verification_status_polling_and_anti_enumeration():
+    signer = PendingVerifySigner(b"x" * 32)
+    signed = signer.issue("11111111-1111-4111-8111-111111111111", now=100)
+    assert signer.user_id(signed, now=150) == "11111111-1111-4111-8111-111111111111"
+    assert signer.user_id(signed, now=1901) is None
+    assert signer.user_id(signed + "x", now=150) is None
+
+    users: dict[str, User] = {}
+    tokens: dict[str, tuple[str, str]] = {}
+    sent: list[tuple[str, str, str]] = []
+
+    class _Tx:
+        def take_limit(self, *_a):
+            return True
+
+        def user_by_email(self, email):
+            return next((u for u in users.values() if u.email == email), None)
+
+        def user_by_id(self, uid):
+            return users.get(uid)
+
+        def insert_user(self, user):
+            if any(u.email == user.email for u in users.values()):
+                return False
+            users[user.id] = user
+            return True
+
+        def create_token(self, digest, uid, purpose, _expires):
+            tokens[digest] = (uid, purpose)
+
+        def token_user(self, digest, purpose, _now):
+            entry = tokens.get(digest)
+            return entry[0] if entry and entry[1] == purpose else None
+
+        def consume_token(self, digest, purpose, _now):
+            entry = tokens.get(digest)
+            if not entry or entry[1] != purpose:
+                return False
+            del tokens[digest]
+            return True
+
+        def set_verified(self, uid):
+            u = users[uid]
+            users[uid] = User(u.id, u.email, u.display_name, u.password_hash, True, u.enabled)
+
+    class _Store:
+        @contextmanager
+        def transaction(self):
+            yield _Tx()
+
+    class _Hasher:
+        def hash(self, v):
+            return v
+
+        def verify(self, pw, digest):
+            return pw == digest
+
+    class _Mailer:
+        def send(self, email, purpose, token):
+            sent.append((email, purpose, token))
+
+    auth_service = AuthService(_Store(), _Hasher(), _Mailer(), digest=lambda v: f"d:{v}")
+    origin = "http://127.0.0.1:5173"
+    settings = AuthSettings(origin, b"x" * 32, local_http=True)
+    app = create_app(auth_service=auth_service, auth_settings=settings, mode="product")
+
+    # Profile A registers and waits on /check-email
+    profile_a = TestClient(app, base_url=origin)
+    csrf_a = profile_a.get("/api/v1/auth/csrf").json()["token"]
+    reg = profile_a.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "newuser@example.com",
+            "password": "very-secure-password-123",
+            "display_name": "New User",
+        },
+        headers={"Origin": origin, "X-CSRF-Token": csrf_a},
+    )
+    assert reg.status_code == 202
+    assert profile_a.get("/api/v1/auth/verification-status").json() == {"verified": False}
+
+    # Profile B (separate browser profile) opens Gmail and verifies the token
+    assert len(sent) == 1
+    verify_token = sent[0][2]
+    profile_b = TestClient(app, base_url=origin)
+    csrf_b = profile_b.get("/api/v1/auth/csrf").json()["token"]
+    verified_resp = profile_b.post(
+        "/api/v1/auth/verify-email",
+        json={"token": verify_token},
+        headers={"Origin": origin, "X-CSRF-Token": csrf_b},
+    )
+    assert verified_resp.status_code == 200
+
+    # Profile A polls verification-status and immediately learns the account is verified
+    status_after = profile_a.get("/api/v1/auth/verification-status")
+    assert status_after.status_code == 200
+    assert status_after.json() == {"verified": True}
+
+    # Anti-enumeration: probing an already-verified email via /register never yields verified=True
+    attacker = TestClient(app, base_url=origin)
+    csrf_atk = attacker.get("/api/v1/auth/csrf").json()["token"]
+    probe = attacker.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "newuser@example.com",
+            "password": "very-secure-password-999",
+            "display_name": "Probe",
+        },
+        headers={"Origin": origin, "X-CSRF-Token": csrf_atk},
+    )
+    assert probe.status_code == 202
+    assert attacker.get("/api/v1/auth/verification-status").json() == {"verified": False}

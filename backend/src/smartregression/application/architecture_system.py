@@ -492,6 +492,71 @@ class SystemArchitectureService:
             records = self.store.sources(owner, project, job.commit)
         done = sum(e.path in records for e in selected)
         pending = [e for e in selected if e.path not in records]
+
+        # Fast 2-second microservice pre-check on large repositories before downloading
+        # or AST-parsing hundreds/thousands of source files (e.g., 600 MB monolith repos).
+        if not scope and len(selected) > 40:
+            from pathlib import PurePosixPath
+
+            from smartregression.core.microservice_gate import is_microservice_repository
+
+            all_tree_paths = [e.path for e in tree.entries]
+            if not is_microservice_repository(all_tree_paths):
+                manifest_names = {
+                    "docker-compose.yml",
+                    "docker-compose.yaml",
+                    "compose.yml",
+                    "compose.yaml",
+                    "package.json",
+                    "pom.xml",
+                    "build.gradle",
+                    "build.gradle.kts",
+                    "pyproject.toml",
+                    "go.mod",
+                    "cargo.toml",
+                }
+                manifest_entries = [
+                    e
+                    for e in selected
+                    if (
+                        PurePosixPath(e.path).name.casefold() in manifest_names
+                        or PurePosixPath(e.path)
+                        .name.casefold()
+                        .startswith(("docker-compose", "compose.", "dockerfile"))
+                        or PurePosixPath(e.path).suffix.casefold() == ".csproj"
+                    )
+                ][:30]
+                manifest_sources = {
+                    e.path: records[e.path]["source"]
+                    for e in manifest_entries
+                    if e.path in records and records[e.path].get("source") is not None
+                }
+                missing_manifests = [e for e in manifest_entries if e.path not in records]
+                if missing_manifests:
+                    with self.source_factory(current.repository_url) as pre_src:
+                        pre_src.verify_public()
+                        for entry in missing_manifests:
+                            try:
+                                raw = pre_src.web_blob(job.commit, entry)
+                                text_val = raw.decode("utf-8")
+                                if "\0" not in text_val and not contains_recognized_secret(
+                                    text_val
+                                ):
+                                    manifest_sources[entry.path] = text_val
+                            except Exception:
+                                continue
+                if not manifest_sources:
+                    raise AuthFailure("not_microservice", 422)
+                pre_doc = discover_system(
+                    current.repository_url,
+                    job.commit,
+                    manifest_sources,
+                    syntax={},
+                    inventory_entries=len(tree.entries),
+                )
+                if not is_microservice_project(pre_doc):
+                    raise AuthFailure("not_microservice", 422)
+
         if pending:
             with self.source_factory(current.repository_url) as source:
                 source.verify_public()
