@@ -431,3 +431,47 @@ def test_cli_library_auto_selects_horizontal_pipeline_model():
     assert by_label["Module engine"]["pos"][0] < by_label["Module filters"]["pos"][0]
     rendered = render_native(doc, "overview")
     assert "<svg" in rendered["html"]
+
+
+def test_render_native_includes_projector_styles_and_stage_bridge_with_valid_csp():
+    import base64
+    import hashlib
+    import re
+
+    from smartregression.adapters.architecture_renderer import (
+        _presentation_svg_css,
+        render_native,
+    )
+
+    svg_css = _presentation_svg_css()
+    assert "<" not in svg_css and ">" not in svg_css
+    assert "non-scaling-stroke" in svg_css
+    assert 'data-sr-mode="projector"' in svg_css
+    assert 'data-sr-mode="dark-hc"' in svg_css
+    assert "font-size:19px!important" in svg_css
+
+    doc = discover_system(URL, SHA, MICROSERVICES)
+    rendered = render_native(doc, "overview")
+    html = rendered["html"]
+    assert 'data-sr-mode="projector"' in html
+    assert 'markerUnits="userSpaceOnUse"' in html
+    assert 'markerWidth="9"' in html
+    assert "data-sr-region-filter" in html
+    assert "architecture-stage" in html
+    assert "architecture-display-mode" in html
+    assert "architecture-compact-labels" in html
+    assert "architecture-flow-animate" in html
+    assert "architecture-camera" in html
+    assert "architecture-spotlight" in html
+    assert "fitNodeTexts" in html
+
+    csp = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', html)
+    assert csp
+    scripts = [
+        script
+        for attrs, script in re.findall(r"<script\b([^>]*)>([\s\S]*?)</script>", html, re.I)
+        if 'type="application/json"' not in attrs
+    ]
+    for script in scripts:
+        digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+        assert f"'sha256-{digest}'" in csp[1]

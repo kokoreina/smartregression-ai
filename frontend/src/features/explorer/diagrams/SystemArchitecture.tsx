@@ -177,10 +177,27 @@ export function SystemArchitecture({ project, archived, legacy }: { project: str
   </div>
 }
 
+type StageDisplayMode = 'projector' | 'dark-hc'
+type StageRegion = 'all' | 'upper' | 'data' | ''
+interface StageSpotlight {
+  id: string
+  label: string
+  inCount: number
+  outCount: number
+}
+
 function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc: Document; project: string; versionInfo: ArchitectureVersionInfo; updateTrigger?: { disabled: boolean; onUpdate: () => void } }) {
   const [params,setParams] = useSearchParams(), [loaded,setLoaded] = useState<{key:string;value:Render} | null>(null), [error,setError] = useState('')
   const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [activeProofId,setActiveProofId] = useState(''), [expanded,setExpanded] = useState(false)
   const [renderedIds, setRenderedIds] = useState<{ key: string; ids: string[] } | null>(null)
+  const [stageMode, setStageMode] = useState<StageDisplayMode>('projector')
+  const [compactLabels, setCompactLabels] = useState(false)
+  const [flowAnimated, setFlowAnimated] = useState(false)
+  const [activeRegion, setActiveRegion] = useState<StageRegion>('all')
+  const [zoomPercent, setZoomPercent] = useState(100)
+  const [stageLegendOpen, setStageLegendOpen] = useState(false)
+  const [spotlight, setSpotlight] = useState<StageSpotlight | null>(null)
+  const [stageEvidenceOpen, setStageEvidenceOpen] = useState(false)
   const sourceFlight = useRef(0)
   const iframe = useRef<HTMLIFrameElement>(null), dialog = useRef<HTMLDialogElement>(null)
   const filteredViews = doc.views.filter(v => v.id !== 'ci' && v.id !== 'local')
@@ -204,30 +221,81 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   },[base,renderQuery,renderKey,retry])
   const focusNodesKey = focusedServiceId ?? ''
   const focusAnchorId = focusedServiceId ?? ''
-  function postThemeSignal(nonce: string, force = false) {
+  const postThemeSignal = useCallback((nonce: string, force = false) => {
     const win = iframe.current?.contentWindow
     if (!win) return
     const theme = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     win.postMessage({ type: 'architecture-theme', nonce, theme, force }, '*')
-  }
-  function postFocusSignal(nonce: string, focusKey: string, anchorId = '') {
+  }, [])
+  const postFocusSignal = useCallback((nonce: string, focusKey: string, anchorId = '') => {
     const win = iframe.current?.contentWindow
     if (!win) return
     const ids = focusKey ? focusKey.split(',') : []
     win.postMessage({ type: 'architecture-focus', nonce, ids, anchorId }, '*')
-  }
+  }, [])
+  const postStageSignals = useCallback((nonce: string, isStage: boolean, mode: StageDisplayMode, compact: boolean, flow: boolean) => {
+    const win = iframe.current?.contentWindow
+    if (!win) return
+    win.postMessage({ type: 'architecture-stage', nonce, stage: isStage }, '*')
+    if (isStage) {
+      win.postMessage({ type: 'architecture-display-mode', nonce, mode }, '*')
+    }
+    win.postMessage({ type: 'architecture-compact-labels', nonce, compact: isStage && compact }, '*')
+    win.postMessage({ type: 'architecture-flow-animate', nonce, enabled: isStage && flow }, '*')
+  }, [])
   const renderNonce = render?.nonce ?? ''
+  const openProjectorStage = useCallback(() => {
+    setStageMode('projector')
+    setActiveRegion('all')
+    setZoomPercent(100)
+    setStageLegendOpen(false)
+    setStageEvidenceOpen(false)
+    setSpotlight(null)
+    setExpanded(true)
+  }, [])
+  const closeProjectorStage = useCallback(() => {
+    setExpanded(false)
+    setStageLegendOpen(false)
+    setStageEvidenceOpen(false)
+    setSpotlight(null)
+  }, [])
+  const postCamera = useCallback((payload: { action: 'region'; region: 'all' | 'upper' | 'data' } | { action: 'zoom'; factor: number } | { action: 'reset' }) => {
+    if (!renderNonce || !iframe.current?.contentWindow) return
+    iframe.current.contentWindow.postMessage({ type: 'architecture-camera', nonce: renderNonce, ...payload }, '*')
+  }, [renderNonce])
+  const clearStageSpotlight = useCallback(() => {
+    setSpotlight(null)
+    setStageEvidenceOpen(false)
+    if (renderNonce && iframe.current?.contentWindow) {
+      iframe.current.contentWindow.postMessage({ type: 'architecture-clear-spotlight', nonce: renderNonce }, '*')
+    }
+  }, [renderNonce])
   useEffect(() => {
-    if (!renderNonce) return
+    if (!renderNonce || expanded) return
     postThemeSignal(renderNonce, false)
     const observer = new MutationObserver(() => postThemeSignal(renderNonce, true))
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     return () => observer.disconnect()
-  }, [renderNonce])
+  }, [renderNonce, expanded, postThemeSignal])
+  useEffect(() => {
+    if (!renderNonce) return
+    postStageSignals(renderNonce, expanded, stageMode, compactLabels, flowAnimated)
+  }, [renderNonce, expanded, stageMode, compactLabels, flowAnimated, postStageSignals])
   useEffect(() => {
     if (!renderNonce) return
     postFocusSignal(renderNonce, focusNodesKey, focusAnchorId)
-  }, [renderNonce, focusNodesKey, focusAnchorId])
+  }, [renderNonce, focusNodesKey, focusAnchorId, postFocusSignal])
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (event.key === '1') setStageMode('projector')
+      else if (event.key === '2') setStageMode('dark-hc')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [expanded])
   const read = useCallback(async (proof:Document['evidence'][number])=>{
     const request = ++sourceFlight.current
     setActiveProofId(proof.id)
@@ -253,10 +321,42 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       if(event.source!==iframe.current?.contentWindow || event.origin!=='null' || !render || event.data?.nonce!==render.nonce)return
       if(event.data.type==='architecture-ready' && Array.isArray(event.data.nodeIds)){
         setRenderedIds({ key: renderKey, ids: event.data.nodeIds.filter((x: unknown): x is string => typeof x === 'string') })
+        if (expanded) {
+          postStageSignals(render.nonce, true, stageMode, compactLabels, flowAnimated)
+        }
         return
       }
-      if(event.data.type==='architecture-close'){setExpanded(false);return}
-      if(event.data.type==='architecture-fullscreen'){setExpanded(prev => !prev);return}
+      if(event.data.type==='architecture-zoom' && typeof event.data.percent==='number'){
+        setZoomPercent(event.data.percent)
+        if (typeof event.data.region==='string' && ['all','upper','data',''].includes(event.data.region)) {
+          setActiveRegion(event.data.region as StageRegion)
+        }
+        return
+      }
+      if(event.data.type==='architecture-mode-shortcut' && ['projector','dark-hc'].includes(event.data.mode)){
+        setStageMode(event.data.mode as StageDisplayMode)
+        return
+      }
+      if(event.data.type==='architecture-spotlight'){
+        if (typeof event.data.id==='string' && event.data.id) {
+          setSpotlight({
+            id: event.data.id,
+            label: typeof event.data.label==='string' ? event.data.label : event.data.id,
+            inCount: typeof event.data.inCount==='number' ? event.data.inCount : 0,
+            outCount: typeof event.data.outCount==='number' ? event.data.outCount : 0,
+          })
+        } else {
+          setSpotlight(null)
+          setStageEvidenceOpen(false)
+        }
+        return
+      }
+      if(event.data.type==='architecture-close'){closeProjectorStage();return}
+      if(event.data.type==='architecture-fullscreen'){
+        if (expanded) closeProjectorStage()
+        else openProjectorStage()
+        return
+      }
       if(event.data.type==='architecture-node' && typeof event.data.id==='string' && doc.components.some(c=>c.id===event.data.id)){openSelection(event.data.id);return}
       if(event.data.type==='architecture-edge'){
         const id=typeof event.data.id==='string' ? event.data.id : ''
@@ -267,7 +367,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       }
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[render,renderKey,doc.components,doc.relationships,openSelection])
+  },[render,renderKey,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,postStageSignals,openProjectorStage,closeProjectorStage])
   useEffect(()=>{ if(expanded) dialog.current?.showModal();else if(dialog.current?.open){dialog.current.close()} },[expanded])
   function select(key:string,value:string){
     sourceFlight.current++;setSource(null);setActiveProofId('')
@@ -285,7 +385,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       return next
     })
   }
-  const frame=frameUrl ? <iframe key={renderKey} ref={iframe} title="Sơ đồ kiến trúc Archify" src={frameUrl} sandbox="allow-scripts allow-downloads allow-modals" allow="fullscreen" allowFullScreen onLoad={() => { if (renderNonce) { postThemeSignal(renderNonce, false); postFocusSignal(renderNonce, focusNodesKey, focusAnchorId) } }} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
+  const frame=frameUrl ? <iframe key={`${renderKey}:${expanded ? 'stage' : 'inline'}`} ref={iframe} title="Sơ đồ kiến trúc Archify" src={frameUrl} sandbox="allow-scripts allow-downloads allow-modals" allow="fullscreen" allowFullScreen onLoad={() => { if (renderNonce) { if (expanded) { postStageSignals(renderNonce, true, stageMode, compactLabels, flowAnimated) } else { postThemeSignal(renderNonce, false); postStageSignals(renderNonce, false, stageMode, false, false) } postFocusSignal(renderNonce, focusNodesKey, focusAnchorId) } }} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
   const defaultViewId = (views.find(v => v.component_ids.length) ?? views[0])?.id ?? 'overview'
   const categoryOrder: Record<string, number> = {
     frontend: 0,
@@ -353,6 +453,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       onSelectView={id => select('architecture_view', id)}
       onSelectGroup={id => select('architecture_service', id)}
       onResetAll={resetFilters}
+      onOpenProjector={frameUrl ? openProjectorStage : undefined}
     />
     {error && <p role="alert" className="system-notice is-error">{error}<button onClick={()=>setRetry(n=>n+1)}>Thử hiển thị lại</button></p>}
     {render?.truncated && <p className="system-notice">Đang hiển thị tối đa 150 thành phần. Chọn service để xem phần còn lại.</p>}
@@ -388,6 +489,165 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
         }}
       />
     )}</div>
-    <dialog ref={dialog} className="system-fullscreen" onCancel={()=>setExpanded(false)}><button onClick={()=>setExpanded(false)}>Thu gọn kiến trúc</button>{expanded && frame}</dialog>
+    <dialog
+      ref={dialog}
+      className={`system-fullscreen is-stage is-mode-${stageMode}`}
+      onCancel={event => {
+        event.preventDefault()
+        if (stageLegendOpen) { setStageLegendOpen(false); return }
+        if (stageEvidenceOpen) { setStageEvidenceOpen(false); return }
+        if (spotlight) { clearStageSpotlight(); return }
+        closeProjectorStage()
+      }}
+    >
+      {expanded && (
+        <div className="sr-stage-shell">
+          {/* Top-Left Floating Pill Bar */}
+          <div className="sr-stage-bar is-left" role="toolbar" aria-label="Điều khiển chế độ hiển thị máy chiếu">
+            <button type="button" className="sr-stage-pill sr-stage-btn" onClick={closeProjectorStage}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 14h6v6" /><path d="M20 10h-6V4" /><path d="m14 10 7-7" /><path d="m3 21 7-7" />
+              </svg>
+              <span>Thu gọn</span>
+              <kbd className="sr-stage-kbd">Esc</kbd>
+            </button>
+
+            <div className="sr-stage-pill sr-stage-seg" role="group" aria-label="Chế độ màu sắc sơ đồ">
+              <button type="button" className={`sr-stage-btn${stageMode === 'projector' ? ' is-active' : ''}`} aria-pressed={stageMode === 'projector'} onClick={() => setStageMode('projector')}>
+                <span aria-hidden="true">☀</span><span>Sáng</span>
+              </button>
+              <button type="button" className={`sr-stage-btn${stageMode === 'dark-hc' ? ' is-active' : ''}`} aria-pressed={stageMode === 'dark-hc'} onClick={() => setStageMode('dark-hc')}>
+                <span aria-hidden="true">◐</span><span>Dark</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className={`sr-stage-pill sr-stage-btn${compactLabels ? ' is-active' : ''}`}
+              aria-pressed={compactLabels}
+              title="Ẩn chữ phụ và nhãn cạnh để phóng to tên dịch vụ tối đa"
+              onClick={() => setCompactLabels(v => !v)}
+            >
+              <span className={`sr-stage-dot${compactLabels ? ' is-on' : ''}`} aria-hidden="true" />
+              <span>Gọn nhãn</span>
+            </button>
+          </div>
+
+          {/* Top-Right Floating Pill Bar */}
+          <div className="sr-stage-bar is-right" role="toolbar" aria-label="Điều khiển góc nhìn và phóng to sơ đồ">
+            <div className="sr-stage-pill sr-stage-seg sr-stage-regions" role="group" aria-label="Chọn vùng hiển thị nhanh">
+              <button type="button" className={`sr-stage-btn${activeRegion === 'all' ? ' is-active' : ''}`} onClick={() => { setActiveRegion('all'); postCamera({ action: 'region', region: 'all' }) }}>
+                Toàn cảnh
+              </button>
+              <button type="button" className={`sr-stage-btn${activeRegion === 'upper' ? ' is-active' : ''}`} onClick={() => { setActiveRegion('upper'); postCamera({ action: 'region', region: 'upper' }) }}>
+                Gateway &amp; Service
+              </button>
+              <button type="button" className={`sr-stage-btn${activeRegion === 'data' ? ' is-active' : ''}`} onClick={() => { setActiveRegion('data'); postCamera({ action: 'region', region: 'data' }) }}>
+                Tầng Data
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className={`sr-stage-pill sr-stage-btn${flowAnimated ? ' is-active' : ''}`}
+              aria-pressed={flowAnimated}
+              onClick={() => setFlowAnimated(v => !v)}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" />
+              </svg>
+              <span>Đường đi</span>
+            </button>
+
+            <div className="sr-stage-pill sr-stage-seg" role="group" aria-label="Thu phóng sơ đồ">
+              <button type="button" className="sr-stage-btn sr-stage-icon" aria-label="Thu nhỏ" title="Thu nhỏ" onClick={() => postCamera({ action: 'zoom', factor: 1.18 })}>−</button>
+              <span className="sr-stage-zoom">{zoomPercent}%</span>
+              <button type="button" className="sr-stage-btn sr-stage-icon" aria-label="Phóng to" title="Phóng to" onClick={() => postCamera({ action: 'zoom', factor: 0.84 })}>+</button>
+              <span className="sr-stage-vsep" aria-hidden="true" />
+              <button type="button" className="sr-stage-btn" title="Căn giữa sơ đồ" onClick={() => { setActiveRegion('all'); postCamera({ action: 'reset' }) }}>Căn giữa</button>
+            </div>
+
+            <div className="sr-stage-legend-wrap">
+              <button
+                type="button"
+                className={`sr-stage-pill sr-stage-btn sr-stage-help${stageLegendOpen ? ' is-active' : ''}`}
+                aria-label="Chú giải màu sắc và phím tắt"
+                aria-expanded={stageLegendOpen}
+                onClick={() => setStageLegendOpen(v => !v)}
+              >
+                ?
+              </button>
+              {stageLegendOpen && (
+                <div className="sr-stage-pill sr-stage-popover" role="region" aria-label="Chú giải tầng kiến trúc">
+                  <div className="sr-stage-pop-title">Chú giải tầng kiến trúc</div>
+                  <ul className="sr-stage-legend-list">
+                    <li><span className="sr-swatch is-client" />Client App</li>
+                    <li><span className="sr-swatch is-gw" />Gateway / Edge</li>
+                    <li><span className="sr-swatch is-svc" />Core Service</li>
+                    <li><span className="sr-swatch is-db" />Database</li>
+                    <li><span className="sr-swatch is-mq" />Hàng đợi / Sự kiện</li>
+                    <li><span className="sr-swatch is-ext" />External Service</li>
+                  </ul>
+                  <div className="sr-stage-pop-hints">
+                    <div>• Di chuột hoặc bấm vào 1 khối để <strong>chỉ hiện khối &amp; luồng liên quan</strong>.</div>
+                    <div>• Bấm <strong>Đường đi</strong> để chỉ hiện các luồng kết nối.</div>
+                    <div>• Phím <kbd>1</kbd> / <kbd>2</kbd> đổi nhanh <strong>Sáng / Dark</strong>.</div>
+                    <div>• Kéo thả để di chuyển, cuộn chuột để phóng to/thu nhỏ.</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Full-Bleed Diagram Canvas */}
+          <div className="sr-stage-canvas">{frame}</div>
+
+          {/* Bottom-Center Presentation Spotlight Bar */}
+          {spotlight && (
+            <div className="sr-stage-pill sr-stage-spotlight" role="status">
+              <span className="sr-stage-pulse" aria-hidden="true" />
+              <span className="sr-stage-spot-text">
+                Đang rọi: <strong>{spotlight.label}</strong> · {spotlight.inCount} đầu vào · {spotlight.outCount} đầu ra
+              </span>
+              <button
+                type="button"
+                className="sr-stage-spot-primary"
+                onClick={() => {
+                  openSelection(spotlight.id)
+                  setStageEvidenceOpen(v => !v)
+                }}
+              >
+                {stageEvidenceOpen ? 'Ẩn bằng chứng' : 'Xem bằng chứng'}
+              </button>
+              <button type="button" className="sr-stage-spot-close" onClick={clearStageSpotlight}>
+                Bỏ rọi (Esc)
+              </button>
+            </div>
+          )}
+
+          {/* Optional Slide-Over Evidence Drawer (only when user clicks "Xem bằng chứng") */}
+          {stageEvidenceOpen && selected && (
+            <div className="sr-stage-drawer">
+              <EvidenceInspector
+                doc={doc}
+                node={node}
+                edge={edge}
+                proofs={proofs}
+                activeProofId={activeProofId}
+                source={source}
+                outgoing={outgoing}
+                incoming={incoming}
+                onSelectProof={proof => void read(proof)}
+                onSelectTarget={(id, focusOpts) => {
+                  openSelection(id)
+                  focusInDiagram(focusOpts)
+                }}
+                onClose={() => setStageEvidenceOpen(false)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </dialog>
   </section>
 }
