@@ -137,8 +137,25 @@ def _structured_ai_summarizer(max_output: int = 1200):
                         raise ValueError("provider_invalid_output")
                     return json.loads(response.text or "")
             except Exception as error:
-                if isinstance(error, ValueError) and str(error) == "provider_invalid_output":
+                known_codes = {
+                    "provider_invalid_output",
+                    "provider_budget",
+                    "provider_truncated",
+                    "provider_refusal",
+                    "provider_timeout",
+                    "provider_unavailable",
+                    "provider_auth",
+                    "provider_permission",
+                    "provider_configuration",
+                    "provider_quota",
+                    "provider_rate_limit",
+                    "provider_transport",
+                }
+                if isinstance(error, ValueError) and str(error) in known_codes:
                     raise
+                public_code = getattr(error, "public_code", None)
+                if isinstance(public_code, str) and public_code in known_codes:
+                    raise ValueError(public_code) from None
                 if isinstance(error, (ValueError, json.JSONDecodeError)):
                     raise ValueError("provider_invalid_output") from None
                 raise ValueError(_error_code(error)) from None
@@ -322,7 +339,7 @@ def product_repository_job_service(auth, projects, explorer, ai, *, recover=Fals
         ArchifyLayout(),
         ai,
         generate,
-        ai_summarizer=_structured_ai_summarizer(1400),
+        ai_summarizer=_structured_ai_summarizer(1800),
         ai_settings=AiSettings.load(web_environment()),
     )
 

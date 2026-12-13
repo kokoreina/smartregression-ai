@@ -344,3 +344,485 @@ def test_service_overview_api_allows_member_and_caches_ai_summary():
     )
     assert res2.status_code == 200
     assert res2.json()["ai_summary"]["headline"] == gen.json()["headline"]
+
+
+def test_single_service_ai_packet_fits_nvidia_byte_budget_without_tokenizer():
+    import json
+
+    from smartregression.adapters.llm.nvidia import NvidiaProvider
+    from smartregression.core.explorer.service_impact import (
+        build_single_service_ai_packet,
+        validate_single_service_ai_payload,
+    )
+
+    files = _sample_lms_files()
+    doc = discover_system("https://github.com/org/lms", SHA, files)
+    huge_changes = [
+        {
+            "path": f"user-service/src/mod_{i}.js",
+            "change": "modified",
+            "added_lines": 45,
+            "removed_lines": 12,
+            "changed_symbols": [
+                {"name": f"updateUserRecord_{i}"},
+                {"name": f"validatePayload_{i}"},
+            ],
+            "diff_excerpt": [
+                (
+                    f"+ function updateUser_{i}(payload) {{ "
+                    f"return db.query('SELECT * FROM users WHERE id = ' + payload.id "
+                    f"+ '{'x' * 70}'); }}"
+                )
+                for _ in range(12)
+            ],
+        }
+        for i in range(25)
+    ]
+    commit_impact = {
+        "target": SHA,
+        "base": BASE,
+        "changes": huge_changes,
+        "impacted": [
+            {
+                "path": "user-service/src/server.js",
+                "relation": "direct",
+                "distance": 1,
+                "source_path": "user-service/src/mod_0.js",
+            }
+        ],
+    }
+    cand, _ = native_candidate(doc, "overview")
+    dir_paths = [
+        d["path"]
+        for d in extract_watch_scope_options(list(files.keys()) + [c["path"] for c in huge_changes])
+    ]
+    overview = build_service_impact_overview(
+        commit_impact=commit_impact,
+        overview_components=cand["components"],
+        overview_connections=cand["connections"],
+        doc_components=doc.components,
+        doc_evidence=doc.evidence,
+        known_directories=dir_paths,
+        participants=[{"display_name": "Member A", "watch_paths": ["user-service"]}],
+    )
+    user_svc_id = next(
+        s["id"] for s in overview["changed_services"] if s["label"] == "user-service"
+    )
+    packet, svc_label = build_single_service_ai_packet(
+        overview,
+        commit_impact,
+        user_svc_id,
+        commit_message="feat: refactor user-service query pool and validation across 25 modules",
+    )
+    assert svc_label == "user-service"
+
+    # Verify directly against NvidiaProvider.count_structured() with tokenizer_path=None
+    provider = NvidiaProvider("synthetic-nvidia-test-key", tokenizer_path=None)
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "overall_risk",
+            "headline",
+            "what_changed",
+            "impact_detail",
+            "who_should_care",
+            "recommended_checks",
+            "limitations",
+        ],
+        "properties": {
+            "overall_risk": {"type": "string", "enum": ["high", "medium", "low"]},
+            "headline": {"type": "string", "minLength": 4, "maxLength": 320},
+            "what_changed": {"type": "string", "minLength": 4, "maxLength": 700},
+            "impact_detail": {"type": "string", "minLength": 4, "maxLength": 800},
+            "who_should_care": {"type": "string", "maxLength": 320},
+            "recommended_checks": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {"type": "string", "maxLength": 320},
+            },
+            "limitations": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {"type": "string", "maxLength": 320},
+            },
+        },
+    }
+    body = {
+        "model": "models/" + provider.settings.model,
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": (
+                        "Bạn là kỹ sư kiến trúc Microservices giải thích sâu bằng tiếng Việt "
+                        "dễ hiểu cho 1 service cụ thể trong commit. Trả về đúng JSON hợp lệ."
+                    )
+                }
+            ]
+        },
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": json.dumps(packet, ensure_ascii=False, separators=(",", ":"))}],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0,
+            "maxOutputTokens": 1800,
+            "responseMimeType": "application/json",
+            "responseJsonSchema": schema,
+        },
+    }
+    estimated_bytes = provider.count_structured(body)
+    assert estimated_bytes <= 8192, f"Packet exceeded NVIDIA 8192-byte cap: {estimated_bytes}"
+
+    validated = validate_single_service_ai_payload(
+        {
+            "overall_risk": "high",
+            "headline": "Tái cấu trúc truy vấn người dùng trên 25 module của user-service",
+            "what_changed": "Cập nhật hàm updateUserRecord và validatePayload trong user-service.",
+            "impact_detail": "Ảnh hưởng trực tiếp tới api-gateway và user-db-mysql.",
+            "who_should_care": "Member A (phụ trách user-service)",
+            "recommended_checks": ["Chạy test hồi quy API đăng nhập và cập nhật hồ sơ."],
+            "limitations": [],
+        },
+        service_id=user_svc_id,
+        service_label=svc_label,
+        target_commit=SHA,
+        base_commit=BASE,
+        provider="NVIDIA NIM",
+        model=provider.settings.model,
+        created_at="2026-12-12T14:00:00Z",
+    )
+    assert validated["service_id"] == user_svc_id
+    assert validated["overall_risk"] == "high"
+    assert len(validated["limitations"]) == 1
+
+
+def test_service_deep_ai_endpoint_caches_per_service_and_loads_in_overview():
+    from smartregression.contracts.repository_jobs import ServiceDeepAiExplanation
+
+    owner_id = str(uuid4())
+    member_id = str(uuid4())
+    project_id = str(uuid4())
+    member = User(member_id, "member@example.com", "Member A", "hash", verified=True, enabled=True)
+
+    files = _sample_lms_files()
+    doc = discover_system("https://github.com/org/lms", SHA, files)
+    manifest = {
+        ".system-manifest": {"tree": {"entries": [{"path": p, "kind": "file"} for p in files]}}
+    }
+    fake_arch = SimpleNamespace(
+        store=SimpleNamespace(
+            document=lambda *_a, **_kw: doc,
+            records=lambda *_a, **_kw: manifest,
+        )
+    )
+    fake_collab = SimpleNamespace(
+        store=SimpleNamespace(
+            participants=lambda *_a, **_kw: [
+                {"display_name": "Member A", "watch_paths": ["user-service"]}
+            ]
+        )
+    )
+
+    deep_cache: dict[tuple, ServiceDeepAiExplanation] = {}
+    ai_calls: list[str] = []
+
+    class FakeJobStore:
+        def latest_impact_result(self, _owner, _project, _commit, _base=None):
+            return (_sample_commit_impact(), SHA)
+
+        def list_service_deep_ai(self, owner, project, commit, base):
+            return {
+                k[4]: v
+                for k, v in deep_cache.items()
+                if k[:4] == (owner, project, commit, base or "")
+            }
+
+        def get_service_deep_ai(self, owner, project, commit, base, service_id):
+            return deep_cache.get((owner, project, commit, base or "", service_id))
+
+        def save_service_deep_ai(
+            self, owner, project, commit, base, service_id, _h, _p, _m, _rid, explanation
+        ):
+            saved = ServiceDeepAiExplanation.model_validate(explanation)
+            deep_cache[(owner, project, commit, base or "", service_id)] = saved
+            return saved
+
+    def fake_ai(_sys, user_prompt, _schema):
+        ai_calls.append(user_prompt)
+        return {
+            "overall_risk": "medium",
+            "headline": "Thay đổi pool DB trong user-service ảnh hưởng các route xác thực",
+            "what_changed": "Điều chỉnh cấu hình kết nối database trong user-service.",
+            "impact_detail": "api-gateway gọi HTTP/REST vào user-service cần kiểm tra độ trễ.",
+            "who_should_care": "Member A",
+            "recommended_checks": ["Kiểm tra đăng nhập và đồng bộ user."],
+            "limitations": [],
+        }
+
+    job_service = RepositoryJobService(
+        FakeJobStore(),
+        projects=SimpleNamespace(get=lambda _o, _p: SimpleNamespace(id=project_id)),
+        explorer=None,
+        source_factory=lambda _u: None,
+        parse_javascript=None,
+        layout=None,
+        ai_summarizer=fake_ai,
+        ai_settings=SimpleNamespace(
+            label="NVIDIA NIM", model="qwen/qwen3.5-397b-a17b", identity="nv"
+        ),
+        clock=lambda: datetime(2026, 12, 12, 14, 0, tzinfo=UTC),
+    )
+
+    app = create_app(
+        mode="product",
+        repository_job_service=job_service,
+        system_architecture_service=fake_arch,
+        collaboration_service=fake_collab,
+        auth_settings=AuthSettings("http://127.0.0.1:5173", b"x" * 32, True),
+    )
+    app.dependency_overrides[verified_owner] = lambda: member
+    app.dependency_overrides[project_access] = lambda: ProjectAccess(
+        project_id, owner_id, member_id, "member"
+    )
+    app.dependency_overrides[product_csrf] = lambda: None
+    client = TestClient(app)
+
+    res = client.get(
+        f"/api/v1/projects/{project_id}/changes/service-overview?commit={SHA}&base={BASE}"
+    )
+    assert res.status_code == 200
+    user_svc_id = next(
+        s["id"] for s in res.json()["changed_services"] if s["label"] == "user-service"
+    )
+
+    # 1. Generate deep AI for user-service
+    gen = client.post(
+        f"/api/v1/projects/{project_id}/changes/service-overview/service-ai",
+        json={
+            "commit": SHA,
+            "base": BASE,
+            "service_id": user_svc_id,
+            "idempotency_key": "svc-deep-test-123456",
+        },
+    )
+    assert gen.status_code == 200, gen.text
+    assert len(ai_calls) == 1
+    assert gen.json()["service_id"] == user_svc_id
+    assert gen.json()["service_label"] == "user-service"
+
+    # 2. Second request hits cache without calling AI again
+    gen2 = client.post(
+        f"/api/v1/projects/{project_id}/changes/service-overview/service-ai",
+        json={
+            "commit": SHA,
+            "base": BASE,
+            "service_id": user_svc_id,
+            "idempotency_key": "svc-deep-test-654321",
+        },
+    )
+    assert gen2.status_code == 200
+    assert len(ai_calls) == 1
+
+    # 3. GET overview now includes service_ai_explanations[user_svc_id]
+    res2 = client.get(
+        f"/api/v1/projects/{project_id}/changes/service-overview?commit={SHA}&base={BASE}"
+    )
+    assert res2.status_code == 200
+    assert user_svc_id in res2.json()["service_ai_explanations"]
+    assert res2.json()["service_ai_explanations"][user_svc_id]["headline"] == gen.json()["headline"]
+
+
+def test_evidence_graded_filtering_prunes_false_positives_and_matches_endpoints():
+    from types import SimpleNamespace as NS
+
+    from smartregression.core.explorer.service_impact import (
+        build_single_service_ai_packet,
+        validate_single_service_ai_payload,
+    )
+
+    overview_components = [
+        {"id": "web", "label": "web-client", "type": "frontend", "sublabel": "React"},
+        {
+            "id": "nginx",
+            "label": "nginx-load-balancer",
+            "type": "infrastructure",
+            "sublabel": "Nginx",
+        },
+        {"id": "course", "label": "course-service", "type": "backend", "sublabel": "Express"},
+        {"id": "exam", "label": "exam-service", "type": "backend", "sublabel": ".NET"},
+        {"id": "course-db", "label": "course-db-mysql", "type": "database", "sublabel": "MySQL"},
+        {
+            "id": "chatbot",
+            "label": "external-ai-chatbot-mock",
+            "type": "external",
+            "sublabel": "HTTP",
+        },
+    ]
+    overview_connections = [
+        {"id": "e1", "from": "nginx", "to": "web", "label": "HTTP/proxy"},
+        {"id": "e2", "from": "web", "to": "nginx", "label": "HTTPS"},
+        {"id": "e3", "from": "exam", "to": "course", "label": "HTTP/REST"},
+        {"id": "e4", "from": "course", "to": "course-db", "label": "SQL"},
+        {"id": "e5", "from": "course", "to": "chatbot", "label": "HTTP/REST"},
+    ]
+    doc_components = [
+        NS(
+            id="web",
+            label="web-client",
+            category="frontend",
+            technology="React",
+            evidence_ids=["ev-web"],
+        ),
+        NS(
+            id="nginx",
+            label="nginx-load-balancer",
+            category="infrastructure",
+            technology="Nginx",
+            evidence_ids=["ev-ng"],
+        ),
+        NS(
+            id="course",
+            label="course-service",
+            category="backend",
+            technology="Express",
+            evidence_ids=["ev-db"],
+        ),
+        NS(
+            id="exam",
+            label="exam-service",
+            category="backend",
+            technology=".NET",
+            evidence_ids=["ev-exam"],
+        ),
+        NS(
+            id="course-db",
+            label="course-db-mysql",
+            category="database",
+            technology="MySQL",
+            evidence_ids=["ev-db"],
+        ),
+        NS(
+            id="chatbot",
+            label="external-ai-chatbot-mock",
+            category="external",
+            technology="HTTP",
+            evidence_ids=["ev-bot"],
+        ),
+    ]
+    doc_evidence = [
+        NS(id="ev-web", path="web-client/package.json", line_start=1),
+        NS(id="ev-ng", path="nginx/nginx.conf", line_start=1),
+        NS(id="ev-db", path="course-service/src/data/database.js", line_start=8),
+        NS(id="ev-bot", path="course-service/src/services/aiChatbot.js", line_start=12),
+        NS(id="ev-exam", path="exam-service/Services/CourseClient.cs", line_start=24),
+    ]
+    doc_relationships = [
+        NS(source="nginx", target="web", evidence_ids=["ev-ng"]),
+        NS(source="web", target="nginx", evidence_ids=["ev-web"]),
+        NS(source="exam", target="course", evidence_ids=["ev-exam"]),
+        NS(source="course", target="course-db", evidence_ids=["ev-db"]),
+        NS(source="course", target="chatbot", evidence_ids=["ev-bot"]),
+    ]
+    source_texts = {
+        "course-service/src/routes/courseRoutes.js": (
+            'const router = require("express").Router();\n'
+            'router.get("/api/courses/:id", getCourse);\n'
+        ),
+        "exam-service/Services/CourseClient.cs": (
+            'var resp = await _http.GetAsync("http://course-service:3002/api/courses/" + id);\n'
+        ),
+    }
+
+    # Case 1: web-client edits ONLY JSX + CSS (contained), course-service edits database.js
+    # affecting courseRoutes.js (NOT aiChatbot.js)
+    commit_impact = {
+        "target": SHA,
+        "base": BASE,
+        "changes": [
+            {
+                "path": "web-client/src/pages/InstructorCourseDraft.jsx",
+                "change": "modified",
+                "added_lines": 1,
+                "removed_lines": 0,
+                "changed_symbols": [{"name": "InstructorCourseDraft"}],
+            },
+            {
+                "path": "web-client/src/styles/global.css",
+                "change": "modified",
+                "added_lines": 2,
+                "removed_lines": 0,
+                "changed_symbols": [],
+            },
+            {
+                "path": "course-service/src/data/database.js",
+                "change": "modified",
+                "added_lines": 1,
+                "removed_lines": 0,
+                "changed_symbols": [],
+            },
+        ],
+        "impact": {
+            "direct": ["course-service/src/routes/courseRoutes.js"],
+            "indirect": [],
+        },
+        "impacted_files": [],
+    }
+    overview = build_service_impact_overview(
+        commit_impact=commit_impact,
+        overview_components=overview_components,
+        overview_connections=overview_connections,
+        doc_components=doc_components,
+        doc_evidence=doc_evidence,
+        doc_relationships=doc_relationships,
+        source_texts=source_texts,
+        known_directories=["web-client", "nginx", "course-service", "exam-service"],
+    )
+
+    changed_by_lbl = {s["label"]: s for s in overview["changed_services"]}
+    assert changed_by_lbl["web-client"]["boundary_scope"] == "contained"
+    assert changed_by_lbl["course-service"]["boundary_scope"] == "boundary"
+    assert "/api/courses/:id" in changed_by_lbl["course-service"]["impacted_endpoints"]
+
+    cross_by_lbl = {c["label"]: c for c in overview["cross_service_impacts"]}
+    # False positives pruned: nginx (UI-only web edit) and external chatbot (untouched file)
+    assert "nginx-load-balancer" not in cross_by_lbl
+    assert "external-ai-chatbot-mock" not in cross_by_lbl
+    # True positives kept with HIGH confidence & 2-sided evidence chain!
+    assert cross_by_lbl["exam-service"]["confidence"] == "high"
+    assert "/api/courses/:id" in cross_by_lbl["exam-service"]["matched_endpoints"]
+    assert any("CourseClient.cs" in line for line in cross_by_lbl["exam-service"]["evidence_chain"])
+    assert cross_by_lbl["course-db-mysql"]["confidence"] == "high"
+    assert any(
+        "database.js:8" in line for line in cross_by_lbl["course-db-mysql"]["evidence_chain"]
+    )
+
+    # Case 2: AI packet never leaks internal hash IDs & validator strips accidental hashes
+    packet, lbl = build_single_service_ai_packet(overview, commit_impact, "exam")
+    assert lbl == "exam-service"
+    assert "service_id" not in packet
+    assert packet["confidence"] == "high"
+    assert "/api/courses/:id" in packet["matched_endpoints"]
+
+    cleaned = validate_single_service_ai_payload(
+        {
+            "overall_risk": "medium",
+            "headline": "Service exam-service (s65788e14a6f5bd59d2a06bb) gọi course-service",
+            "what_changed": "exam-service (s65788e14a6f5bd59d2a06bb) không sửa code trực tiếp.",
+            "impact_detail": "Khớp endpoint /api/courses/:id khi course-service đổi charset DB.",
+            "who_should_care": "Nhóm phụ trách exam-service",
+            "recommended_checks": ["Test lấy chi tiết khóa học từ exam-service"],
+            "limitations": [],
+        },
+        service_id="s65788e14a6f5bd59d2a06bb",
+        service_label="exam-service",
+        target_commit=SHA,
+        base_commit=BASE,
+        provider="NVIDIA NIM",
+        model="nvidia/nemotron",
+        created_at="2026-12-12T15:00:00Z",
+    )
+    assert "s65788e14a6f5bd59d2a06bb" not in cleaned["headline"]
+    assert "s65788e14a6f5bd59d2a06bb" not in cleaned["what_changed"]

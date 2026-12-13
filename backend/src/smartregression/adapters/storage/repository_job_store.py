@@ -13,12 +13,14 @@ from smartregression.contracts.repository_jobs import (
     ArchitectureArtifact,
     ImpactAiExplanation,
     RepositoryJob,
+    ServiceDeepAiExplanation,
     ServiceOverviewAiSummary,
 )
 from smartregression.core.explorer.graph import PARSER_CONFIG
 from smartregression.core.explorer.web_index import PROFILE
 
 SERVICE_OVERVIEW_CACHE_KEY = "__service_overview__"
+SERVICE_DEEP_AI_SOURCE_KEY = "__service_ai__"
 
 
 def packed(value):
@@ -712,3 +714,111 @@ class PostgresRepositoryJobStore:
                 .one()
             )
             return ServiceOverviewAiSummary.model_validate(row["explanation"])
+
+    def list_service_deep_ai(
+        self, owner, project, target_commit, base_commit
+    ) -> dict[str, ServiceDeepAiExplanation]:
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            rows = (
+                tx.execute(
+                    "SELECT impacted_path, explanation "
+                    "FROM smartregression.web_impact_explanations "
+                    "WHERE owner_id=:owner AND project_id=:project "
+                    "AND target_commit=:commit AND base_commit_key=:base_key "
+                    "AND source_path=:src_key",
+                    owner=owner,
+                    project=project,
+                    commit=target_commit,
+                    base_key=base_key,
+                    src_key=SERVICE_DEEP_AI_SOURCE_KEY,
+                )
+                .mappings()
+                .all()
+            )
+            result: dict[str, ServiceDeepAiExplanation] = {}
+            for row in rows:
+                try:
+                    item = ServiceDeepAiExplanation.model_validate(row["explanation"])
+                    result[item.service_id] = item
+                except Exception:
+                    continue
+            return result
+
+    def get_service_deep_ai(
+        self, owner, project, target_commit, base_commit, service_id
+    ) -> ServiceDeepAiExplanation | None:
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "SELECT explanation FROM smartregression.web_impact_explanations "
+                    "WHERE owner_id=:owner AND project_id=:project "
+                    "AND target_commit=:commit AND base_commit_key=:base_key "
+                    "AND source_path=:src_key AND impacted_path=:svc_id",
+                    owner=owner,
+                    project=project,
+                    commit=target_commit,
+                    base_key=base_key,
+                    src_key=SERVICE_DEEP_AI_SOURCE_KEY,
+                    svc_id=service_id,
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return None
+            return ServiceDeepAiExplanation.model_validate(row["explanation"])
+
+    def save_service_deep_ai(
+        self,
+        owner,
+        project,
+        target_commit,
+        base_commit,
+        service_id,
+        context_hash,
+        provider,
+        model,
+        ai_request_id,
+        explanation,
+    ) -> ServiceDeepAiExplanation:
+        base_key = base_commit or ""
+        with database_transaction(self.engine) as conn:
+            tx = BoundProjectStore(conn)
+            tx.get(owner, project)
+            row = (
+                tx.execute(
+                    "INSERT INTO smartregression.web_impact_explanations("
+                    "id,owner_id,project_id,target_commit,base_commit_key,"
+                    "source_path,impacted_path,context_hash,provider,model,"
+                    "ai_request_id,explanation) VALUES("
+                    ":id,:owner,:project,:commit,:base_key,:src_key,:svc_id,"
+                    ":context_hash,:provider,:model,:ai_request_id,CAST(:explanation AS jsonb)) "
+                    "ON CONFLICT (owner_id,project_id,target_commit,base_commit_key,"
+                    "source_path,impacted_path) DO UPDATE SET "
+                    "context_hash=EXCLUDED.context_hash,provider=EXCLUDED.provider,"
+                    "model=EXCLUDED.model,ai_request_id=EXCLUDED.ai_request_id,"
+                    "explanation=EXCLUDED.explanation,updated_at=CURRENT_TIMESTAMP "
+                    "RETURNING explanation",
+                    id=str(uuid4()),
+                    owner=owner,
+                    project=project,
+                    commit=target_commit,
+                    base_key=base_key,
+                    src_key=SERVICE_DEEP_AI_SOURCE_KEY,
+                    svc_id=service_id,
+                    context_hash=context_hash,
+                    provider=provider,
+                    model=model,
+                    ai_request_id=ai_request_id,
+                    explanation=packed(explanation),
+                )
+                .mappings()
+                .one()
+            )
+            return ServiceDeepAiExplanation.model_validate(row["explanation"])

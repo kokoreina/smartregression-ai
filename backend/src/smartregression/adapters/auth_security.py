@@ -65,3 +65,35 @@ class CsrfSigner:
             and len(nonce) == 43
             and hmac.compare_digest(signature, self._signature(stamp + "." + nonce, session))
         )
+
+
+class PendingVerifySigner:
+    ttl = 1800
+
+    def __init__(self, secret: bytes):
+        if len(secret) < 32:
+            raise ValueError("csrf_configuration_required")
+        self._secret = secret
+
+    def _signature(self, value: str) -> str:
+        payload = f"pending_verify:{value}".encode()
+        return hmac.new(self._secret, payload, hashlib.sha256).hexdigest()
+
+    def issue(self, user_id: str, *, now: int | None = None) -> str:
+        timestamp = int(time.time()) if now is None else now
+        value = f"{timestamp}.{user_id}"
+        return value + "." + self._signature(value)
+
+    def user_id(self, cookie: str, *, now: int | None = None) -> str | None:
+        if not cookie or len(cookie) > 256 or not cookie.isascii():
+            return None
+        try:
+            stamp, uid, signature = cookie.split(".")
+            age = (int(time.time()) if now is None else now) - int(stamp)
+        except ValueError:
+            return None
+        if not (0 <= age <= self.ttl):
+            return None
+        if not hmac.compare_digest(signature, self._signature(f"{stamp}.{uid}")):
+            return None
+        return uid

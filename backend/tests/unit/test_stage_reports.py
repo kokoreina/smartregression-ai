@@ -431,6 +431,7 @@ def test_public_stage_models_export_with_explicit_repository_routes() -> None:
         "/api/v1/projects/{project_id}/changes/cached",
         "/api/v1/projects/{project_id}/changes/service-overview",
         "/api/v1/projects/{project_id}/changes/service-overview/ai-summary",
+        "/api/v1/projects/{project_id}/changes/service-overview/service-ai",
         "/api/v1/projects/{project_id}/impact-explanations",
         "/api/v1/projects/{project_id}/impact-explanations/preview",
         "/api/v1/projects/{project_id}/repository/commits/{commit}",

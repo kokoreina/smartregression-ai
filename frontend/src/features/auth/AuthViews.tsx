@@ -3,7 +3,12 @@ import { Link, Navigate, Outlet, useLocation, useNavigate, useSearchParams } fro
 import type { components } from '../../types/generated'
 import { accountApi, AccountError, productRequest, type CurrentUser } from './authClient'
 import { useAuth } from './authContext'
-import { isSafeOAuthAuthorizeUrl, markOAuthPending } from './tabSession'
+import {
+  broadcastAuthEvent,
+  isSafeOAuthAuthorizeUrl,
+  markOAuthPending,
+  subscribeAuthEvents,
+} from './tabSession'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { BrandLogo } from '../../components/BrandLogo'
 import { RepositoryArtwork } from './RepositoryArtwork'
@@ -147,16 +152,63 @@ export function AuthForm({ kind }: { kind: Kind }) {
     }
   }
 
-  if ((kind === 'login' || kind === 'register') && state.kind === 'user') {
-    return <Navigate to={state.user.verified ? '/app' : '/check-email'} replace />
-  }
-
   const userEmail = state.kind === 'user' ? state.user.email : ''
   const fromRegistration: unknown = location.state
   const email = userEmail || (typeof fromRegistration === 'object' && fromRegistration !== null
     && 'email' in fromRegistration && typeof fromRegistration.email === 'string' ? fromRegistration.email : '')
   const navigationMessage = typeof fromRegistration === 'object' && fromRegistration !== null
     && 'message' in fromRegistration && typeof fromRegistration.message === 'string' ? fromRegistration.message : ''
+
+  useEffect(() => {
+    if (kind !== 'check') return
+    let stopped = false
+    let checking = false
+    const goToLogin = () => {
+      if (stopped || !active.current) return
+      stopped = true
+      navigate('/login', {
+        replace: true,
+        state: {
+          ...(email ? { email } : {}),
+          message: 'Email đã được xác thực. Bạn có thể đăng nhập.',
+        },
+      })
+    }
+    const checkServerStatus = () => {
+      if (stopped || checking || document.visibilityState === 'hidden') return
+      checking = true
+      void accountApi.verificationStatus()
+        .then(res => {
+          if (res.verified) goToLogin()
+        })
+        .catch(() => undefined)
+        .finally(() => { checking = false })
+    }
+    const unsubscribe = subscribeAuthEvents(eventKind => {
+      if (eventKind === 'email-verified') goToLogin()
+    })
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') checkServerStatus()
+    }
+    checkServerStatus()
+    const timer = window.setInterval(checkServerStatus, 3000)
+    window.addEventListener('focus', onFocusOrVisible)
+    document.addEventListener('visibilitychange', onFocusOrVisible)
+    return () => {
+      stopped = true
+      unsubscribe()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocusOrVisible)
+      document.removeEventListener('visibilitychange', onFocusOrVisible)
+    }
+  }, [kind, email, navigate])
+
+  if ((kind === 'login' || kind === 'register') && state.kind === 'user') {
+    return <Navigate to={state.user.verified ? '/app' : '/check-email'} replace />
+  }
+  if (kind === 'check' && state.kind === 'user' && state.user.verified) {
+    return <Navigate to="/app" replace />
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -183,8 +235,24 @@ export function AuthForm({ kind }: { kind: Kind }) {
           : await accountApi.reset({ token, password: value('password') })
         if (!active.current) return
         setMessage(result.message)
-        if (kind === 'reset') { setToken(''); form.reset(); clear() }
-        else if (kind === 'verify') { setToken(''); form.reset(); await refresh() }
+        if (kind === 'reset') {
+          setToken('')
+          form.reset()
+          clear()
+        } else if (kind === 'verify') {
+          setToken('')
+          form.reset()
+          broadcastAuthEvent('email-verified')
+          if (state.kind === 'user') {
+            await refresh()
+          }
+          if (active.current) {
+            navigate('/login', {
+              replace: true,
+              state: { message: result.message || 'Email đã được xác thực. Bạn có thể đăng nhập.' },
+            })
+          }
+        }
       }
     } catch (cause) {
       if (active.current) {

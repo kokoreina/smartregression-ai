@@ -25,6 +25,8 @@ from smartregression.contracts.repository_jobs import (
     RepositoryJob,
     RepositoryJobInput,
     RepositoryJobPage,
+    ServiceDeepAiExplanation,
+    ServiceDeepAiRequest,
     ServiceOverviewAiRequest,
     ServiceOverviewAiSummary,
 )
@@ -256,6 +258,28 @@ def repository_job_router():
         architecture = getattr(request.app.state, "system_architecture_service", None)
         collaboration = getattr(request.app.state, "collaboration_service", None)
         return jobs.generate_service_overview_ai(
+            access.owner_id,
+            str(project_id),
+            body,
+            system_architecture=architecture,
+            collaboration=collaboration,
+        )
+
+    @router.post(
+        "/changes/service-overview/service-ai",
+        response_model=ServiceDeepAiExplanation,
+        dependencies=[Depends(product_csrf)],
+    )
+    def generate_service_deep_ai(
+        project_id: UUID,
+        body: ServiceDeepAiRequest,
+        request: Request,
+        access: Access,
+        jobs: Service,
+    ):
+        architecture = getattr(request.app.state, "system_architecture_service", None)
+        collaboration = getattr(request.app.state, "collaboration_service", None)
+        return jobs.generate_service_deep_ai(
             access.owner_id,
             str(project_id),
             body,

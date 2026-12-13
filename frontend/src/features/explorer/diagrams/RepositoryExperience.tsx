@@ -14,7 +14,7 @@ import { FocusedImpactDiagram } from './FocusedImpactDiagram'
 import {
   ServiceImpactOverview,
   type CommitServiceImpactOverview,
-  type ServiceOverviewAiSummary,
+  type ServiceDeepAiExplanation,
 } from './ServiceImpactOverview'
 import { DiagramCanvas, type DiagramFlow } from './DiagramCanvas'
 import { readDiagram } from './types'
@@ -422,10 +422,19 @@ function ChangePanel({
       return next
     }, { replace: true })
   }
-  function handleServiceAiSaved(saved: ServiceOverviewAiSummary) {
+  function handleServiceDeepAiSaved(saved: ServiceDeepAiExplanation) {
     setServiceOverviewStore(prev =>
       prev.scope === aiScope && prev.value
-        ? { scope: aiScope, value: { ...prev.value, ai_summary: saved } }
+        ? {
+            scope: aiScope,
+            value: {
+              ...prev.value,
+              service_ai_explanations: {
+                ...(prev.value.service_ai_explanations ?? {}),
+                [saved.service_id]: saved,
+              },
+            },
+          }
         : prev,
     )
   }
@@ -1170,7 +1179,7 @@ function ChangePanel({
           overview={serviceOverview}
           loading={serviceOverviewLoading}
           archived={archived}
-          onAiSaved={handleServiceAiSaved}
+          onServiceAiSaved={handleServiceDeepAiSaved}
           onInspectServiceFiles={handleInspectServiceFiles}
         />
       ) : (

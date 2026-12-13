@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/changes/service-overview/service-ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Service Deep Ai */
+        post: operations["generate_service_deep_ai_api_v1_projects__project_id__changes_service_overview_service_ai_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/commits/{commit}/impact-ack": {
         parameters: {
             query?: never;
@@ -2876,6 +2893,12 @@ export interface components {
              * @default 0
              */
             added_lines?: number;
+            /**
+             * Boundary Scope
+             * @default boundary
+             * @enum {string}
+             */
+            boundary_scope?: "boundary" | "internal_logic" | "contained";
             /** Category */
             category: string;
             /** Changed File Count */
@@ -2898,6 +2921,8 @@ export interface components {
             filter_prefix?: string;
             /** Id */
             id: string;
+            /** Impacted Endpoints */
+            impacted_endpoints?: string[];
             /**
              * Internal Direct Count
              * @default 0
@@ -3608,6 +3633,10 @@ export interface components {
              * @constant
              */
             schema_version?: "1.0.0";
+            /** Service Ai Explanations */
+            service_ai_explanations?: {
+                [key: string]: components["schemas"]["ServiceDeepAiExplanation"];
+            };
             /** Target Commit */
             target_commit: string;
             /** Unaffected Services */
@@ -3653,10 +3682,20 @@ export interface components {
         CrossServiceImpactItem: {
             /** Category */
             category: string;
+            /**
+             * Confidence
+             * @default medium
+             * @enum {string}
+             */
+            confidence?: "high" | "medium" | "low";
+            /** Evidence Chain */
+            evidence_chain?: string[];
             /** Id */
             id: string;
             /** Label */
             label: string;
+            /** Matched Endpoints */
+            matched_endpoints?: string[];
             /** Owner Names */
             owner_names?: string[];
             /** Reasons */
@@ -6366,8 +6405,70 @@ export interface components {
              */
             who_should_care?: string;
         };
+        /** ServiceDeepAiExplanation */
+        ServiceDeepAiExplanation: {
+            /** Ai Request Id */
+            ai_request_id?: string | null;
+            /** Base Commit */
+            base_commit?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Headline */
+            headline: string;
+            /** Impact Detail */
+            impact_detail: string;
+            /** Limitations */
+            limitations?: string[];
+            /** Model */
+            model: string;
+            /**
+             * Overall Risk
+             * @enum {string}
+             */
+            overall_risk: "high" | "medium" | "low";
+            /** Provider */
+            provider: string;
+            /** Recommended Checks */
+            recommended_checks?: string[];
+            /**
+             * Schema Version
+             * @default 1.0.0
+             * @constant
+             */
+            schema_version?: "1.0.0";
+            /** Service Id */
+            service_id: string;
+            /** Service Label */
+            service_label: string;
+            /** Target Commit */
+            target_commit: string;
+            /** What Changed */
+            what_changed: string;
+            /**
+             * Who Should Care
+             * @default
+             */
+            who_should_care?: string;
+        };
+        /** ServiceDeepAiRequest */
+        ServiceDeepAiRequest: {
+            /** Base */
+            base?: string | null;
+            /** Commit */
+            commit: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Service Id */
+            service_id: string;
+        };
         /** ServiceImpactEdge */
         ServiceImpactEdge: {
+            /**
+             * Confidence
+             * @default medium
+             * @enum {string}
+             */
+            confidence?: "high" | "medium" | "low";
             /** Id */
             id: string;
             /**
@@ -11048,6 +11149,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceOverviewAiSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_service_deep_ai_api_v1_projects__project_id__changes_service_overview_service_ai_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceDeepAiRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDeepAiExplanation"];
                 };
             };
             /** @description Validation Error */

@@ -30,7 +30,7 @@ function errorMessage(error: unknown): string {
       project_busy: 'Dự án còn phân tích, AI hoặc đồng bộ đang chạy. Hãy đợi hoàn tất rồi xóa.',
       project_not_deleted: 'Dự án không còn trong Thùng rác. Hãy tải lại danh sách.',
       microservice_architecture_required:
-        'Hệ thống chỉ tiếp nhận repository theo kiến trúc Microservices / đa dịch vụ (cần có nhiều service độc lập, nhiều Dockerfile, Docker Compose hoặc Kubernetes/Helm).',
+        'Dự án này không phải là dự án microservice, vui lòng chọn một dự án khác.',
     }
     const message = messages[error.code]
     if (message) return message

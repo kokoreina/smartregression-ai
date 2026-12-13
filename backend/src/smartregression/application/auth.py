@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from smartregression.contracts.auth import CurrentUser
 
@@ -141,14 +141,15 @@ class AuthService:
         tx.create_token(self.digest(token), user.id, purpose, expiry)
         return token
 
-    def register(self, email: str, password: str, name: str, ip: str) -> None:
+    def register(self, email: str, password: str, name: str, ip: str) -> str | None:
         self._limits("register", ip)
         user = User(str(uuid4()), email, name, self.hasher.hash(password))
         with self.store.transaction() as tx:
             if not tx.insert_user(user):
-                return
+                return None
             token = self._token(tx, user, "verify")
         self._send(email, "verify", token)
+        return user.id
 
     def login(self, email: str, password: str, ip: str, previous: str = "") -> tuple[User, str]:
         self._limits("login", ip, email)
@@ -330,18 +331,28 @@ class AuthService:
             tx.create_session(self.digest(session), fresh.id, self.clock() + timedelta(days=7))
         return fresh, session
 
-    def request_token(self, email: str, purpose: str, ip: str) -> None:
+    def request_token(self, email: str, purpose: str, ip: str) -> str | None:
         self._limits("resend" if purpose == "verify" else "forgot", ip, email)
         with self.store.transaction() as tx:
             user = tx.user_by_email(email)
             if not user or not user.enabled or (purpose == "verify" and user.verified):
-                return
+                return None
             # Lock account before issuing; serialize with disable/reset.
             user = tx.user_by_id(user.id)
             if not user or not user.enabled or (purpose == "verify" and user.verified):
-                return
+                return None
             token = self._token(tx, user, purpose)
         self._send(email, purpose, token)
+        return user.id if purpose == "verify" else None
+
+    def is_user_verified(self, user_id: str) -> bool:
+        try:
+            UUID(user_id)
+        except ValueError:
+            return False
+        with self.store.transaction() as tx:
+            user = tx.user_by_id(user_id)
+            return bool(user and user.enabled and user.verified)
 
     def _consume(self, tx: AuthTransaction, token: str, purpose: str) -> User:
         digest, now = self.digest(token), self.clock()
