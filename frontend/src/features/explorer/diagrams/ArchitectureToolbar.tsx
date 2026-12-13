@@ -64,6 +64,7 @@ export function ArchitectureToolbar({
   onSelectView,
   onSelectGroup,
   onResetAll,
+  onOpenProjector,
 }: {
   views: ToolbarOption[]
   activeViewId: string
@@ -76,6 +77,7 @@ export function ArchitectureToolbar({
   onSelectView: (id: string) => void
   onSelectGroup: (id: string) => void
   onResetAll: () => void
+  onOpenProjector?: () => void
 }) {
   const [openKey, setOpenKey] = useState<PopoverKey | null>(null)
   const [groupQuery, setGroupQuery] = useState('')
@@ -296,8 +298,28 @@ export function ArchitectureToolbar({
         )}
       </div>
 
-      {/* RIGHT: Version Info Pill + Help (?) */}
+      {/* RIGHT: Projector Mode + Version Info Pill + Help (?) */}
       <div className="sr-arch-tb-right">
+        {onOpenProjector && (
+          <button
+            type="button"
+            className="sr-arch-projector-btn"
+            title="Mở toàn màn hình trình chiếu (Sáng / Dark tương phản cao)"
+            onClick={() => {
+              setOpenKey(null)
+              onOpenProjector()
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 3h6v6" />
+              <path d="M9 21H3v-6" />
+              <path d="m21 3-7 7" />
+              <path d="m3 21 7-7" />
+            </svg>
+            <span>Trình chiếu</span>
+          </button>
+        )}
+
         <span className="sr-arch-tb-sep" aria-hidden="true" />
 
         {/* Version Info Pill */}

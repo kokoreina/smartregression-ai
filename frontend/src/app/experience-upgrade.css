@@ -1,10 +1,10 @@
 :root {
   --primary:#0f766e; --primary-hover:#0d5d57; --primary-foreground:#fff;
-  --background:#f8fafc; --surface:#fff; --foreground:#0f172a; --muted:#475569;
-  --subtle-surface:#f1f5f9; --selected-surface:#f0fdfa; --surface-hover:#f1f5f9;
-  --border:#e2e8f0; --border-strong:#cbd5e1; --accent-border:#99f6e4; --drop-border:#14b8a6;
+  --background:#f8fafc; --surface:#fff; --foreground:#020617; --muted:#1e293b;
+  --subtle-surface:#f1f5f9; --selected-surface:#f0fdfa; --surface-hover:#e2e8f0;
+  --border:#cbd5e1; --border-strong:#94a3b8; --accent-border:#5eead4; --drop-border:#14b8a6;
   --auth-story-surface:#f0fdfa; --focus:#0f766e; --chart-fill:#0f766e;
-  --sidebar-surface:#090d16; --sidebar-text:#475569; --sidebar-muted:#64748b; --graph-node:#fff;
+  --sidebar-surface:#090d16; --sidebar-text:#1e293b; --sidebar-muted:#334155; --graph-node:#fff;
   font-size:16px; font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
 }
 :root[data-theme='dark'] {
@@ -115,9 +115,10 @@
 }
 .workspace-header { position:sticky; top:0; z-index:50; border-bottom:1px solid var(--border); height:auto; min-height:56px; padding:10px 28px; background:color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter:blur(10px); }
 .workspace-header .theme-toggle { color:var(--foreground); }
-.workspace-breadcrumb { font-size:14px; gap:10px; min-width:0; }
-.breadcrumb-root { color:var(--muted); text-decoration:none; white-space:nowrap; }
+.workspace-breadcrumb { font-size:15px; font-weight:600; gap:10px; min-width:0; }
+.breadcrumb-root { color:var(--muted); text-decoration:none; white-space:nowrap; font-weight:600; }
 .breadcrumb-root:hover { color:var(--foreground); }
+.workspace-header .status-pill { font-size:13.5px; font-weight:600; color:var(--foreground); border:1px solid var(--border); }
 .sidebar-header-toggle {
   display:inline-flex; align-items:center; justify-content:center;
   width:34px; min-width:34px; height:34px; min-height:34px; padding:0;
@@ -126,9 +127,9 @@
 .sidebar-header-toggle:hover { color:var(--primary); border-color:var(--border-strong); background:var(--surface-hover); }
 .project-switcher { position:relative; min-width:0; }
 .project-switcher-trigger {
-  display:inline-flex; align-items:center; gap:6px; max-width:min(300px, 42vw);
-  min-height:34px; padding:5px 10px; border:1px solid var(--border); border-radius:8px;
-  background:var(--subtle-surface); color:var(--foreground); font-size:13px; font-weight:500;
+  display:inline-flex; align-items:center; gap:6px; max-width:min(340px, 44vw);
+  min-height:36px; padding:6px 12px; border:1px solid var(--border-strong); border-radius:8px;
+  background:var(--subtle-surface); color:var(--foreground); font-size:14.5px; font-weight:650;
 }
 .project-switcher-trigger:hover { border-color:var(--primary); background:var(--surface-hover); }
 .project-switcher-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -163,15 +164,16 @@ main.workspace-main { max-width:1680px; margin:0 auto; padding:24px 32px 56px; }
 .project-heading-identity { display:grid; gap:4px; min-width:0; }
 .project-heading-title { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .project-heading-title h1 { margin:0; }
-.workspace-main h1 { font-size:28px; line-height:1.25; font-weight:650; letter-spacing:-.03em; }
+.workspace-main h1 { font-size:31px; line-height:1.25; font-weight:750; letter-spacing:-.03em; color:var(--foreground); }
 .workspace-main h2 { font-size:22px; line-height:1.35; }.workspace-main h3 { font-size:18px; }
-.workspace-main p { font-size:16px; line-height:1.65; }.workspace-main .field-hint,.workspace-main .sr-subtle,.workspace-main .repo-legend { font-size:14px; }
-.workspace-main .repository-url,.workspace-main .page-title-row p { font-size:14px; }
+.workspace-main p { font-size:16px; line-height:1.65; }.workspace-main .field-hint,.workspace-main .sr-subtle,.workspace-main .repo-legend { font-size:14.5px; }
+.workspace-main .repository-url,.workspace-main .page-title-row p { font-size:15.5px; font-weight:600; color:var(--muted); }
 .project-header-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-.workspace-main button,.workspace-main input:not([type=checkbox]):not([type=radio]),.workspace-main textarea,.workspace-main select,.auth-layout button:not(.theme-toggle),.auth-layout input { min-height:44px; font-size:14px; }
-.workspace-main .repository-sync-actions button { min-height:36px; padding:6px 12px; font-size:13px; }
+.workspace-main button,.workspace-main input:not([type=checkbox]):not([type=radio]),.workspace-main textarea,.workspace-main select,.auth-layout button:not(.theme-toggle),.auth-layout input { min-height:44px; font-size:14.5px; }
+.workspace-main .repository-sync-actions button { min-height:38px; padding:6px 13px; font-size:14px; font-weight:650; }
 .workspace-main button,.secondary-action,.workspace-main a.primary-button { border-radius:9px; }
-.workspace-main .project-sections { gap:22px; margin:14px 0 20px; }.workspace-main .project-sections button, .workspace-main .project-sections a { border-radius:0; font-size:14px; padding:10px 0; }
+.workspace-main .project-sections { gap:24px; margin:14px 0 20px; }.workspace-main .project-sections button, .workspace-main .project-sections a { border-radius:0; font-size:15.5px; font-weight:600; padding:11px 0; color:var(--muted); }
+.workspace-main .project-sections button[aria-pressed=true], .workspace-main .project-sections a[aria-current="page"], .workspace-main .project-sections a.is-active { font-weight:750; border-bottom-width:3px; color:var(--primary); }
 .workspace-main .auth-card { border-radius:14px; padding:22px; background:var(--surface); }.workspace-main .project-card h2 { font-size:19px; margin:0; }.workspace-main .project-card > p { font-size:14px; }
 .workspace-main .project-grid { grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:18px; }
 .workspace-main .project-owner-actions button, .workspace-main .project-owner-actions .secondary-action { min-height:32px; font-size:12px; padding:5px 10px; border-radius:7px; }
