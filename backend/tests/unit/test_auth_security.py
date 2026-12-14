@@ -19,18 +19,75 @@ from smartregression.contracts.auth import Registration
 
 def test_registration_normalizes_email_without_trimming_password():
     value = Registration(
-        email=" Huy@Example.com ", password=" a long password ", display_name=" Huy "
+        email=" Huy@Example.com ", password=" A long Password 1! ", display_name=" Huy "
     )
     assert str(value.email) == "huy@example.com"
-    assert value.password.get_secret_value() == " a long password "
+    assert value.password.get_secret_value() == " A long Password 1! "
     assert value.display_name == "Huy"
-    assert "a long password" not in repr(value)
+    assert "A long Password 1!" not in repr(value)
 
 
-@pytest.mark.parametrize("password", ["short", "x" * 129])
+@pytest.mark.parametrize(
+    "password",
+    [
+        "Ab1!xyz",  # only 7 chars
+        "alllowercase1!",  # missing uppercase
+        "ALLUPPERCASE1!",  # missing lowercase
+        "NoDigitsHere!",  # missing digit
+        "NoSpecial123",  # missing special char
+        "Aa1!" + "x" * 126,  # > 128 chars
+    ],
+)
 def test_password_length_is_enforced(password):
     with pytest.raises(ValidationError):
         Registration(email="huy@example.com", password=password, display_name="Huy")
+
+
+def test_password_accepts_minimum_8_chars_with_all_four_classes():
+    value = Registration(email="huy@example.com", password="Abcdef1!", display_name="Huy")
+    assert value.password.get_secret_value() == "Abcdef1!"
+
+
+def test_verify_registrable_email_blocks_disposable_typo_and_missing_mx():
+    from types import SimpleNamespace
+
+    import dns.resolver
+
+    from smartregression.adapters.email_deliverability import verify_registrable_email
+    from smartregression.application.auth import AuthFailure
+
+    for bad in ("fake@mailinator.com", "tmp@yopmail.com", "demo@example.com"):
+        with pytest.raises(AuthFailure) as exc:
+            verify_registrable_email(bad)
+        assert exc.value.code == "disposable_email_not_allowed"
+        assert exc.value.status == 422
+
+    with pytest.raises(AuthFailure) as typo_exc:
+        verify_registrable_email("an@gamil.com")
+    assert typo_exc.value.code == "invalid_email_domain"
+
+    class FakeNxResolver:
+        def resolve(self, domain, rdtype):
+            raise dns.resolver.NXDOMAIN()
+
+    with pytest.raises(AuthFailure) as nx_exc:
+        verify_registrable_email("user@nonexistent-domain-xyz.vn", resolver=FakeNxResolver())
+    assert nx_exc.value.code == "invalid_email_domain"
+
+    class FakeNullMxResolver:
+        def resolve(self, domain, rdtype):
+            return [SimpleNamespace(exchange=".")]
+
+    with pytest.raises(AuthFailure) as null_exc:
+        verify_registrable_email("user@no-mail-domain.vn", resolver=FakeNullMxResolver())
+    assert null_exc.value.code == "invalid_email_domain"
+
+    class FakeValidMxResolver:
+        def resolve(self, domain, rdtype):
+            assert rdtype == "MX"
+            return [SimpleNamespace(exchange="aspmx.l.google.com.")]
+
+    verify_registrable_email("realuser@gmail.com", resolver=FakeValidMxResolver())
 
 
 def test_password_hash_is_salted_and_bad_hash_does_not_escape():
@@ -257,7 +314,7 @@ def test_cross_profile_verification_status_polling_and_anti_enumeration():
         "/api/v1/auth/register",
         json={
             "email": "newuser@example.com",
-            "password": "very-secure-password-123",
+            "password": "Very-Secure-Password-123!",
             "display_name": "New User",
         },
         headers={"Origin": origin, "X-CSRF-Token": csrf_a},
@@ -289,10 +346,121 @@ def test_cross_profile_verification_status_polling_and_anti_enumeration():
         "/api/v1/auth/register",
         json={
             "email": "newuser@example.com",
-            "password": "very-secure-password-999",
+            "password": "Very-Secure-Password-999!",
             "display_name": "Probe",
         },
         headers={"Origin": origin, "X-CSRF-Token": csrf_atk},
     )
     assert probe.status_code == 202
     assert attacker.get("/api/v1/auth/verification-status").json() == {"verified": False}
+
+
+def test_register_api_rejects_weak_password_and_fake_email_before_creating_user():
+    from types import SimpleNamespace
+
+    import dns.resolver
+
+    from smartregression.adapters.email_deliverability import verify_registrable_email
+
+    users: dict[str, User] = {}
+    sent: list[tuple[str, str, str]] = []
+
+    class _Tx:
+        def take_limit(self, *_a):
+            return True
+
+        def user_by_email(self, email):
+            return next((u for u in users.values() if u.email == email), None)
+
+        def insert_user(self, user):
+            users[user.id] = user
+            return True
+
+        def create_token(self, *_a):
+            pass
+
+    class _Store:
+        @contextmanager
+        def transaction(self):
+            yield _Tx()
+
+    class _Hasher:
+        def hash(self, v):
+            return f"h:{v}"
+
+        def verify(self, pw, digest):
+            return f"h:{pw}" == digest
+
+    class _Mailer:
+        def send(self, email, purpose, token):
+            sent.append((email, purpose, token))
+
+    class _Resolver:
+        def resolve(self, domain, rdtype):
+            if domain == "gmail.com" and rdtype == "MX":
+                return [SimpleNamespace(exchange="aspmx.l.google.com.")]
+            raise dns.resolver.NXDOMAIN()
+
+    auth_service = AuthService(
+        _Store(),
+        _Hasher(),
+        _Mailer(),
+        digest=lambda v: f"d:{v}",
+        email_verifier=lambda email: verify_registrable_email(email, resolver=_Resolver()),
+    )
+    origin = "http://127.0.0.1:5173"
+    settings = AuthSettings(origin, b"x" * 32, local_http=True)
+    app = create_app(auth_service=auth_service, auth_settings=settings, mode="product")
+    client = TestClient(app, base_url=origin)
+    csrf = client.get("/api/v1/auth/csrf").json()["token"]
+    headers = {"Origin": origin, "X-CSRF-Token": csrf}
+
+    for weak_pw in ("Ab1!xyz", "abcdef1!", "ABCDEF1!", "Abcdefg!", "Abcdef12"):
+        resp = client.post(
+            "/api/v1/auth/register",
+            json={"email": "an@gmail.com", "password": weak_pw, "display_name": "Ha An"},
+            headers=headers,
+        )
+        assert resp.status_code == 422
+        assert resp.json()["code"] == "weak_password"
+
+    disposable = client.post(
+        "/api/v1/auth/register",
+        json={"email": "fake@mailinator.com", "password": "Abcdef1!", "display_name": "Ha An"},
+        headers=headers,
+    )
+    assert disposable.status_code == 422
+    assert disposable.json()["code"] == "disposable_email_not_allowed"
+
+    typo = client.post(
+        "/api/v1/auth/register",
+        json={"email": "an@gamil.com", "password": "Abcdef1!", "display_name": "Ha An"},
+        headers=headers,
+    )
+    assert typo.status_code == 422
+    assert typo.json()["code"] == "invalid_email_domain"
+
+    nx = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "an@no-such-domain-12345.vn",
+            "password": "Abcdef1!",
+            "display_name": "Ha An",
+        },
+        headers=headers,
+    )
+    assert nx.status_code == 422
+    assert nx.json()["code"] == "invalid_email_domain"
+
+    assert len(users) == 0
+    assert len(sent) == 0
+
+    ok = client.post(
+        "/api/v1/auth/register",
+        json={"email": "an@gmail.com", "password": "Abcdef1!", "display_name": "Ha An"},
+        headers=headers,
+    )
+    assert ok.status_code == 202
+    assert len(users) == 1
+    assert len(sent) == 1
+    assert sent[0][0] == "an@gmail.com"

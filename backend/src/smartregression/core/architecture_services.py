@@ -1819,6 +1819,10 @@ def discover_inter_service_calls(
                 existing_edge.label = edge_label
                 existing_edge.kind = "request"
                 existing_edge.protocol = "HTTP Proxy" if is_proxy else protocol
+                existing_edge.condition = (
+                    f"Gọi đồng bộ qua {protocol} phát hiện từ mã nguồn ({hit_path}); "
+                    "chưa xác minh runtime trace."
+                )
                 if evidence is not None:
                     proof_id = evidence(hit_path, hit_pattern, line=hit_line)
                     if proof_id in existing_edge.evidence_ids:
