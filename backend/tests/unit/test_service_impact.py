@@ -826,3 +826,371 @@ def test_evidence_graded_filtering_prunes_false_positives_and_matches_endpoints(
     )
     assert "s65788e14a6f5bd59d2a06bb" not in cleaned["headline"]
     assert "s65788e14a6f5bd59d2a06bb" not in cleaned["what_changed"]
+
+
+def test_m3_sanitize_strips_cjk_hangul_and_internal_hash_ids():
+    from smartregression.core.explorer.service_impact import (
+        sanitize_service_ai_text,
+        sanitize_service_deep_ai_dict,
+    )
+
+    assert sanitize_service_ai_text("hỗ trợ đa어 ngữ rất đúng而") == "hỗ trợ đa ngữ rất đúng"
+    assert (
+        sanitize_service_ai_text("Service exam-service (s65788e14a6f5bd59d2a06bb) gọi API")
+        == "Service exam-service gọi API"
+    )
+
+    legacy = {
+        "service_id": "s65788e14a6f5bd59d2a06bb",
+        "service_label": "exam-service",
+        "target_commit": SHA,
+        "base_commit": BASE,
+        "overall_risk": "medium",
+        "headline": "exam-service (s65788e14a6f5bd59d2a06bb) bị tác động đa어 ngữ",
+        "what_changed": "Không sửa trực tiếp mà nhận ảnh hưởng đúng而 từ course-service.",
+        "impact_detail": "Gọi HTTP/REST vào course-service (s65788e14a6f5bd59d2a06bb).",
+        "who_should_care": "Team exam-service",
+        "recommended_checks": ["Kiểm tra encoding đa어 ngữ trên exam-service"],
+        "limitations": [],
+        "provider": "NVIDIA NIM",
+        "model": "nvidia/nemotron",
+        "created_at": "2026-12-12T15:00:00Z",
+    }
+    cleaned = sanitize_service_deep_ai_dict(legacy)
+    assert "s65788e14a6f5bd59d2a06bb" not in cleaned["headline"]
+    assert "어" not in cleaned["headline"]
+    assert "而" not in cleaned["what_changed"]
+    assert "s65788e14a6f5bd59d2a06bb" not in cleaned["impact_detail"]
+    assert "어" not in cleaned["recommended_checks"][0]
+
+
+def test_c1_list_impact_explanations_excludes_service_keys_and_skips_malformed(monkeypatch):
+    from contextlib import contextmanager
+
+    from smartregression.adapters.storage import repository_job_store as rjs
+
+    executed: list[tuple[str, dict]] = []
+
+    class FakeResult:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self._rows
+
+    valid_file_expl = {
+        "source_path": "a.js",
+        "impacted_path": "b.js",
+        "target_commit": SHA,
+        "base_commit": BASE,
+        "role_summary": "File b.js xử lý gọi hàm từ a.js",
+        "why_impacted": "b.js import trực tiếp hàm đã đổi trong a.js",
+        "risk_assessment": "medium",
+        "risk_reason": "Thay đổi tham số có thể ảnh hưởng đường gọi chính",
+        "what_to_test": ["Chạy test b.js"],
+        "limitations": [],
+        "evidence_paths": ["a.js", "b.js"],
+        "provider": "NVIDIA NIM",
+        "model": "nvidia/nemotron",
+        "created_at": "2026-12-12T15:00:00Z",
+    }
+    service_ai_row = {
+        "service_id": "s65788e14a6f5bd59d2a06bb",
+        "service_label": "exam-service",
+        "overall_risk": "medium",
+        "headline": "Row cấp service không khớp ImpactAiExplanation",
+    }
+
+    class FakeTx:
+        def __init__(self, _conn):
+            pass
+
+        def get(self, _owner, _project):
+            return SimpleNamespace(id="proj-1")
+
+        def execute(self, sql, **params):
+            executed.append((sql, params))
+            return FakeResult([{"explanation": valid_file_expl}, {"explanation": service_ai_row}])
+
+    @contextmanager
+    def fake_tx(_engine):
+        yield object()
+
+    monkeypatch.setattr(rjs, "database_transaction", fake_tx)
+    monkeypatch.setattr(rjs, "BoundProjectStore", FakeTx)
+
+    store = rjs.PostgresRepositoryJobStore(engine=object())
+    out_with_base = store.list_impact_explanations("owner-1", "proj-1", SHA, BASE)
+    out_without_base = store.list_impact_explanations("owner-1", "proj-1", SHA, None)
+
+    assert len(out_with_base) == 1
+    assert out_with_base[0].source_path == "a.js"
+    assert len(out_without_base) == 1
+    assert len(executed) == 2
+    for sql, params in executed:
+        assert "source_path NOT IN (:svc_key, :svc_deep_key)" in sql
+        assert params["svc_key"] == rjs.SERVICE_OVERVIEW_CACHE_KEY
+        assert params["svc_deep_key"] == rjs.SERVICE_DEEP_AI_SOURCE_KEY
+
+
+def test_m3_service_deep_ai_force_bypasses_cache():
+    from smartregression.contracts.repository_jobs import ServiceDeepAiExplanation
+
+    owner_id = str(uuid4())
+    member_id = str(uuid4())
+    project_id = str(uuid4())
+    member = User(member_id, "member@example.com", "Member A", "hash", verified=True, enabled=True)
+
+    files = _sample_lms_files()
+    doc = discover_system("https://github.com/org/lms", SHA, files)
+    manifest = {
+        ".system-manifest": {"tree": {"entries": [{"path": p, "kind": "file"} for p in files]}}
+    }
+    fake_arch = SimpleNamespace(
+        store=SimpleNamespace(
+            document=lambda *_a, **_kw: doc,
+            records=lambda *_a, **_kw: manifest,
+        )
+    )
+    fake_collab = SimpleNamespace(store=SimpleNamespace(participants=lambda *_a, **_kw: []))
+
+    deep_cache: dict[tuple, ServiceDeepAiExplanation] = {}
+    ai_calls: list[int] = []
+
+    class FakeJobStore:
+        def latest_impact_result(self, _owner, _project, _commit, _base=None):
+            return (_sample_commit_impact(), SHA)
+
+        def list_service_deep_ai(self, owner, project, commit, base):
+            return {
+                k[4]: v
+                for k, v in deep_cache.items()
+                if k[:4] == (owner, project, commit, base or "")
+            }
+
+        def get_service_deep_ai(self, owner, project, commit, base, service_id):
+            return deep_cache.get((owner, project, commit, base or "", service_id))
+
+        def save_service_deep_ai(
+            self, owner, project, commit, base, service_id, _h, _p, _m, _rid, explanation
+        ):
+            saved = ServiceDeepAiExplanation.model_validate(explanation)
+            deep_cache[(owner, project, commit, base or "", service_id)] = saved
+            return saved
+
+    def fake_ai(_sys, _user_prompt, _schema):
+        ai_calls.append(len(ai_calls) + 1)
+        return {
+            "overall_risk": "low",
+            "headline": f"Lần tạo AI số {len(ai_calls)} cho user-service",
+            "what_changed": "Sửa cấu hình kết nối database.",
+            "impact_detail": "Ảnh hưởng cục bộ trong user-service.",
+            "who_should_care": "Nhóm phụ trách user-service",
+            "recommended_checks": ["Kiểm tra đăng nhập."],
+            "limitations": [],
+        }
+
+    job_service = RepositoryJobService(
+        FakeJobStore(),
+        projects=SimpleNamespace(get=lambda _o, _p: SimpleNamespace(id=project_id)),
+        explorer=None,
+        source_factory=lambda _u: None,
+        parse_javascript=None,
+        layout=None,
+        ai_summarizer=fake_ai,
+        ai_settings=SimpleNamespace(label="NVIDIA NIM", model="nvidia/nemotron", identity="nv"),
+        clock=lambda: datetime(2026, 12, 13, 6, 30, tzinfo=UTC),
+    )
+
+    app = create_app(
+        mode="product",
+        repository_job_service=job_service,
+        system_architecture_service=fake_arch,
+        collaboration_service=fake_collab,
+        auth_settings=AuthSettings("http://127.0.0.1:5173", b"x" * 32, True),
+    )
+    app.dependency_overrides[verified_owner] = lambda: member
+    app.dependency_overrides[project_access] = lambda: ProjectAccess(
+        project_id, owner_id, member_id, "member"
+    )
+    app.dependency_overrides[product_csrf] = lambda: None
+    client = TestClient(app)
+
+    res = client.get(
+        f"/api/v1/projects/{project_id}/changes/service-overview?commit={SHA}&base={BASE}"
+    )
+    user_svc_id = next(
+        s["id"] for s in res.json()["changed_services"] if s["label"] == "user-service"
+    )
+
+    first = client.post(
+        f"/api/v1/projects/{project_id}/changes/service-overview/service-ai",
+        json={
+            "commit": SHA,
+            "base": BASE,
+            "service_id": user_svc_id,
+            "idempotency_key": "svc-force-test-0001",
+        },
+    )
+    assert first.status_code == 200
+    assert len(ai_calls) == 1
+
+    cached = client.post(
+        f"/api/v1/projects/{project_id}/changes/service-overview/service-ai",
+        json={
+            "commit": SHA,
+            "base": BASE,
+            "service_id": user_svc_id,
+            "idempotency_key": "svc-force-test-0002",
+        },
+    )
+    assert cached.status_code == 200
+    assert len(ai_calls) == 1
+
+    forced = client.post(
+        f"/api/v1/projects/{project_id}/changes/service-overview/service-ai",
+        json={
+            "commit": SHA,
+            "base": BASE,
+            "service_id": user_svc_id,
+            "force": True,
+            "idempotency_key": "svc-force-test-0003",
+        },
+    )
+    assert forced.status_code == 200
+    assert len(ai_calls) == 2
+    assert "Lần tạo AI số 2" in forced.json()["headline"]
+
+
+def test_auto_parent_lookup_ignores_stale_custom_base_cache():
+    from smartregression.contracts.repository_jobs import RepositoryJob, RepositoryJobInput
+
+    parent_sha = "5" * 40
+    stale_base_sha = "c" * 40
+    target_sha = "8" * 40
+    repo_url = "https://github.com/org/lms"
+    parent_job_id = uuid4()
+    project_uuid = uuid4()
+    parent_job = RepositoryJob(
+        id=parent_job_id,
+        project_id=project_uuid,
+        operation="changes",
+        commit=target_sha,
+        base=parent_sha,
+        status="completed",
+        phase="done",
+        processed=10,
+        total=10,
+        result={
+            "schema_version": "1.0.0",
+            "repository_url": repo_url,
+            "base": parent_sha,
+            "target": target_sha,
+            "merge_commit": False,
+            "first_parent": True,
+            "changes": [],
+            "impact": {
+                "changed": [],
+                "direct": [],
+                "indirect": [],
+                "paths": {},
+                "denominator": 0,
+                "percentages": {"changed": 0.0, "direct": 0.0, "indirect": 0.0},
+                "counts": {"changed": 0, "direct": 0, "indirect": 0},
+                "unknown_changed_count": 0,
+                "unresolved_count": 0,
+                "coverage": {
+                    "status": "complete",
+                    "analyzed_files": [],
+                    "unparsed_files": [],
+                    "unsupported_files": [],
+                },
+            },
+            "diagram": {
+                "schema_version": "1.0.0",
+                "repository_url": repo_url,
+                "commit": target_sha,
+                "config_digest": "a" * 64,
+                "mode": "dependencies",
+                "flow_kind": "module_dependencies",
+                "title": "Test",
+                "nodes": [],
+                "edges": [],
+                "total_nodes": 0,
+                "total_edges": 0,
+                "coverage": {
+                    "status": "complete",
+                    "analyzed_files": [],
+                    "unparsed_files": [],
+                    "unsupported_files": [],
+                },
+                "limitations": [],
+            },
+            "evidence": [],
+            "limitations": [],
+        },
+    )
+    stale_job = RepositoryJob(
+        id=uuid4(),
+        project_id=project_uuid,
+        operation="changes",
+        commit=target_sha,
+        base=stale_base_sha,
+        status="completed",
+        phase="done",
+        processed=10,
+        total=10,
+        result={},
+    )
+
+    seen_bases: list[str | None] = []
+
+    class FakeStore:
+        def find_cached_changes_job(self, _o, _p, _commit, _repo, base=None):
+            seen_bases.append(base)
+            if base == parent_sha:
+                return parent_job
+            return stale_job
+
+        def create(self, *_a, **_kw):
+            raise AssertionError("Should hit cached parent job instead of creating a new job")
+
+    class FakeSource:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def commit_info(self, _sha):
+            return SimpleNamespace(parents=[parent_sha])
+
+    svc = RepositoryJobService(
+        FakeStore(),
+        projects=SimpleNamespace(get=lambda _o, _p: SimpleNamespace(repository_url=repo_url)),
+        explorer=None,
+        source_factory=lambda _u: FakeSource(),
+        parse_javascript=None,
+        layout=None,
+    )
+
+    cached = svc.cached_changes("o1", str(project_uuid), target_sha, base=None)
+    assert cached.available is True
+    assert cached.impact is not None
+    assert cached.impact.base == parent_sha
+
+    job, created = svc.create(
+        "o1",
+        str(project_uuid),
+        RepositoryJobInput(
+            operation="changes",
+            commit=target_sha,
+            idempotency_key="auto-parent-check-123",
+        ),
+    )
+    assert created is False
+    assert job.id == parent_job_id
+    assert seen_bases == [parent_sha, parent_sha]

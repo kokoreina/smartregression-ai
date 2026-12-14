@@ -145,6 +145,7 @@ export function FocusedImpactDiagram({
 
   const impactedChangedFiles = useMemo(() => {
     return value.changes
+      .filter(item => item.semantic_impact !== 'cosmetic')
       .map(item => {
         const { directList, indirectList } = getCounts(item)
         return {
@@ -232,12 +233,12 @@ export function FocusedImpactDiagram({
       : sortedIndirect.slice(0, MAX_INDIRECT_DEFAULT)
     const hiddenIndirect = sortedIndirect.length - shownIndirect.length
 
-    const cardW = 248
-    const cardH = 84
-    const yStep = 104
+    const cardW = 264
+    const cardH = 90
+    const yStep = 136
     const xCol1 = 40
-    const xCol2 = 410
-    const xCol3 = 790
+    const xCol2 = 430
+    const xCol3 = 820
 
     const maxRows = Math.max(1, shownDirect.length, shownIndirect.length)
     const totalHeight = (maxRows - 1) * yStep + cardH
@@ -402,15 +403,17 @@ export function FocusedImpactDiagram({
         animated: Boolean(hoveredId && inBranch),
         label: e.label,
         labelStyle: {
-          fill: 'var(--muted)',
+          fill: '#e2e8f0',
           fontSize: 11,
           fontWeight: 600,
         },
         labelBgStyle: {
-          fill: 'var(--surface)',
-          fillOpacity: 0.92,
+          fill: '#0b1220',
+          fillOpacity: 0.96,
+          stroke: 'rgba(148, 163, 184, 0.35)',
+          strokeWidth: 1,
         },
-        labelBgPadding: [6, 3] as [number, number],
+        labelBgPadding: [7, 3] as [number, number],
         labelBgBorderRadius: 6,
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
         style: {
@@ -429,7 +432,7 @@ export function FocusedImpactDiagram({
     const directRows = graphData.nodes.filter(n => n.data.tier === 'direct').length
     const indirectRows = graphData.nodes.filter(n => n.data.tier === 'indirect').length
     const rows = Math.max(3, directRows, indirectRows)
-    return Math.min(680, Math.max(360, rows * 104 + 80))
+    return Math.min(780, Math.max(420, rows * 136 + 88))
   }, [graphData.nodes])
 
   return (
