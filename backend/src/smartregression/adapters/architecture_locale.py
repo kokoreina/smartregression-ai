@@ -56,8 +56,15 @@ VI = {
     "Relations": "Quan hệ",
     "Relationships": "Quan hệ",
     "Explain": "Giải thích",
-    "Upstream": "Phía trước",
-    "Downstream": "Phía sau",
+    "Explanation": "Giải thích tĩnh",
+    "EXPLANATION": "GIẢI THÍCH TĨNH",
+    "Back to passport": "← Quay lại thẻ dịch vụ",
+    "Semantic passport": "Hồ sơ dịch vụ",
+    "SEMANTIC PASSPORT": "HỒ SƠ DỊCH VỤ",
+    "Authored reach": "Kết nối trực tiếp",
+    "AUTHORED REACH": "KẾT NỐI TRỰC TIẾP",
+    "Upstream": "Gọi vào",
+    "Downstream": "Gọi ra",
     "Full diagram detail": "Đang hiển thị đầy đủ chi tiết sơ đồ",
     "Zoom in to reveal relationship labels and node context": (
         "Phóng to để đọc nhãn quan hệ và thành phần"

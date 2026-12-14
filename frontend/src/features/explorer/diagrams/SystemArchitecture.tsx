@@ -218,11 +218,39 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   const focusedServiceId = viewComponents.some(c => c.id === params.get('architecture_service')) ? params.get('architecture_service') : null
   const node = doc.components.find(c=>c.id === selected), edge = doc.relationships.find(e=>e.id === selected)
   const proofs = (node?.evidence_ids ?? edge?.evidence_ids ?? []).map(id=>doc.evidence.find(e=>e.id===id)!).filter(Boolean)
-  const outgoing = node ? doc.relationships.filter(e=>(!view || view.relationship_ids.includes(e.id)) && e.source===node.id) : []
-  const incoming = node ? doc.relationships.filter(e=>(!view || view.relationship_ids.includes(e.id)) && e.target===node.id) : []
   const base = `/projects/${project}/architecture/system`
   const renderQuery = `commit=${doc.commit}&scope=${encodeURIComponent(doc.scope ?? '')}${doc.revision ? `&revision=${doc.revision}` : ''}&view=${view?.id ?? 'overview'}`
   const renderKey = `${base}:${doc.commit}:${doc.scope}:${doc.revision}:${doc.context_hash}:${doc.origin}:${view?.id}`
+  const activeRenderedIdSet =
+    renderedIds?.key === renderKey && renderedIds.ids.length > 0
+      ? new Set(renderedIds.ids)
+      : null
+  const filterVisiblePeerEdges = (rels: Document['relationships'], peerKey: 'source' | 'target') => {
+    const compById = new Map(doc.components.map(c => [c.id, c]))
+    const scoped = rels.filter(e => {
+      if (view && !view.relationship_ids.includes(e.id)) return false
+      const peerId = e[peerKey]
+      if (activeRenderedIdSet) return activeRenderedIdSet.has(peerId)
+      const peer = compById.get(peerId)
+      return !peer || (peer.technology !== 'Logical module' && peer.technology !== 'Logical service')
+    })
+    const bestByPeer = new Map<string, Document['relationships'][number]>()
+    for (const rel of scoped) {
+      const peerId = rel[peerKey]
+      const prev = bestByPeer.get(peerId)
+      if (!prev) {
+        bestByPeer.set(peerId, rel)
+      } else if (
+        (rel.interactions?.length ?? 0) > (prev.interactions?.length ?? 0) ||
+        (!!rel.protocol && !prev.protocol)
+      ) {
+        bestByPeer.set(peerId, rel)
+      }
+    }
+    return Array.from(bestByPeer.values())
+  }
+  const outgoing = node ? filterVisiblePeerEdges(doc.relationships.filter(e => e.source === node.id), 'target') : []
+  const incoming = node ? filterVisiblePeerEdges(doc.relationships.filter(e => e.target === node.id), 'source') : []
   const render = loaded?.key === renderKey ? loaded.value : null
   const frameUrl = render?.html ? `/api/v1${base}/render/frame?${renderQuery}` : ''
   useEffect(()=>{
@@ -429,10 +457,6 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
     database: 5,
     external: 6,
   }
-  const activeRenderedIdSet =
-    renderedIds?.key === renderKey && renderedIds.ids.length > 0
-      ? new Set(renderedIds.ids)
-      : null
   const viewLinkedIdSet = (() => {
     if (!view || view.id !== 'overview') return null
     const viewRels = doc.relationships.filter(e => view.relationship_ids.includes(e.id))

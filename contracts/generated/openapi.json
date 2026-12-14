@@ -10990,6 +10990,75 @@
         "title": "ServiceImpactNode",
         "type": "object"
       },
+      "ServiceInteraction": {
+        "additionalProperties": false,
+        "properties": {
+          "caller_fn": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Caller Fn",
+            "type": "string"
+          },
+          "fields_read": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fields Read",
+            "type": "array"
+          },
+          "fields_sent": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Fields Sent",
+            "type": "array"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "operation": {
+            "maxLength": 24,
+            "minLength": 1,
+            "title": "Operation",
+            "type": "string"
+          },
+          "source_path": {
+            "default": "",
+            "maxLength": 1024,
+            "title": "Source Path",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "summary"
+        ],
+        "title": "ServiceInteraction",
+        "type": "object"
+      },
       "ServiceOverviewAiRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12393,6 +12462,14 @@
             "title": "Evidence Ids",
             "type": "array"
           },
+          "exposed_endpoints": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Exposed Endpoints",
+            "type": "array"
+          },
           "group_id": {
             "title": "Group Id",
             "type": "string"
@@ -13165,6 +13242,14 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "interactions": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceInteraction"
+            },
+            "maxItems": 16,
+            "title": "Interactions",
+            "type": "array"
           },
           "kind": {
             "enum": [

@@ -6547,6 +6547,34 @@ export interface components {
             /** Watch Path */
             watch_path?: string | null;
         };
+        /** ServiceInteraction */
+        ServiceInteraction: {
+            /**
+             * Caller Fn
+             * @default
+             */
+            caller_fn?: string;
+            /** Fields Read */
+            fields_read?: string[];
+            /** Fields Sent */
+            fields_sent?: string[];
+            /** Line */
+            line?: number | null;
+            /** Operation */
+            operation: string;
+            /**
+             * Source Path
+             * @default
+             */
+            source_path?: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Target
+             * @default
+             */
+            target?: string;
+        };
         /** ServiceOverviewAiRequest */
         ServiceOverviewAiRequest: {
             /** Base */
@@ -7042,6 +7070,8 @@ export interface components {
             environment?: string;
             /** Evidence Ids */
             evidence_ids: string[];
+            /** Exposed Endpoints */
+            exposed_endpoints?: string[];
             /** Group Id */
             group_id: string;
             /** Id */
@@ -7392,6 +7422,8 @@ export interface components {
             evidence_ids: string[];
             /** Id */
             id: string;
+            /** Interactions */
+            interactions?: components["schemas"]["ServiceInteraction"][];
             /**
              * Kind
              * @enum {string}

@@ -27,6 +27,17 @@ Category = Literal[
 ]
 
 
+class ServiceInteraction(WebValue):
+    operation: str = Field(min_length=1, max_length=24)
+    target: str = Field(default="", max_length=160)
+    summary: str = Field(min_length=1, max_length=280)
+    fields_read: list[str] = Field(default_factory=list, max_length=12)
+    fields_sent: list[str] = Field(default_factory=list, max_length=12)
+    caller_fn: str = Field(default="", max_length=80)
+    source_path: str = Field(default="", max_length=1024)
+    line: int | None = Field(default=None, ge=1)
+
+
 class SystemComponent(WebValue):
     id: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")
     label: str = Field(min_length=1, max_length=100)
@@ -40,6 +51,7 @@ class SystemComponent(WebValue):
     assessment: Literal["observed", "documented", "inferred"] = "observed"
     unit_kind: Literal["application", "package", "logical", "resource", "external"] = "logical"
     subsystem_id: str = ""
+    exposed_endpoints: list[str] = Field(default_factory=list, max_length=20)
 
 
 class SystemRelationship(WebValue):
@@ -60,6 +72,7 @@ class SystemRelationship(WebValue):
     protocol: str = Field(default="", max_length=40)
     evidence_ids: list[str] = Field(min_length=1, max_length=12)
     assessment: Literal["observed", "documented", "inferred"] = "observed"
+    interactions: list[ServiceInteraction] = Field(default_factory=list, max_length=16)
 
 
 class SystemGroup(WebValue):

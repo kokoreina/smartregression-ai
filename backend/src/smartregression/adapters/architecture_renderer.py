@@ -140,9 +140,10 @@ def _collapse_to_c4_containers(nodes, links):
         kept = [n for n in kept if not (n.category == "security" and n.technology == "JWT")]
         kept_ids = {n.id for n in kept}
 
-    # Reroute edges to parent containers and deduplicate parallel edges between same (src, tgt).
+    # Reroute edges to parent containers and deduplicate parallel edges between same (src, tgt),
+    # preserving any extracted static interactions from merged sub-edges.
     rerouted = []
-    seen_pairs: set[tuple[str, str]] = set()
+    seen_edges: dict[tuple[str, str], object] = {}
     for edge in sorted(
         links,
         key=lambda e: (
@@ -159,13 +160,31 @@ def _collapse_to_c4_containers(nodes, links):
         if src == tgt or src not in kept_ids or tgt not in kept_ids:
             continue
         key = (src, tgt)
-        if key in seen_pairs:
+        existing = seen_edges.get(key)
+        if existing is not None:
+            extra = getattr(edge, "interactions", None) or []
+            if extra:
+                cur = list(getattr(existing, "interactions", None) or [])
+                seen_ix = {(i.operation, i.target, i.source_path, i.line) for i in cur}
+                merged = list(cur)
+                for ix in extra:
+                    sig = (ix.operation, ix.target, ix.source_path, ix.line)
+                    if sig not in seen_ix and len(merged) < 16:
+                        seen_ix.add(sig)
+                        merged.append(ix)
+                if len(merged) != len(cur):
+                    updated = existing.model_copy(update={"interactions": merged})
+                    idx_existing = rerouted.index(existing)
+                    rerouted[idx_existing] = updated
+                    seen_edges[key] = updated
             continue
-        seen_pairs.add(key)
-        if src != edge.source or tgt != edge.target:
-            rerouted.append(edge.model_copy(update={"source": src, "target": tgt}))
-        else:
-            rerouted.append(edge)
+        chosen = (
+            edge.model_copy(update={"source": src, "target": tgt})
+            if (src != edge.source or tgt != edge.target)
+            else edge
+        )
+        seen_edges[key] = chosen
+        rerouted.append(chosen)
 
     return kept, rerouted, child_counts
 
@@ -944,6 +963,59 @@ def native_candidate(document, view="overview", group=None):
             return "dashed"
         return "default"
 
+    def _build_static_node_explanation(comp) -> str:
+        paragraphs: list[str] = []
+        primary_sources = [proofs[k] for k in comp.evidence_ids[:2] if k in proofs]
+        tech = f" · {comp.technology}" if comp.technology else ""
+        head_lines = [f"{comp.label}{tech}"]
+        if primary_sources:
+            first = primary_sources[0]
+            ref = f"{first.path}:{first.line_start}–{first.line_end}"
+            head_lines.append(f"Nguồn: {ref}")
+        paragraphs.append("\n".join(head_lines))
+
+        out_edges = [
+            e for e in links if e.source == comp.id and (getattr(e, "interactions", None) or [])
+        ]
+        if out_edges:
+            out_lines = ["Gọi ra ngoài:"]
+            for edge in out_edges[:8]:
+                peer = nodes_by_id.get(edge.target)
+                peer_label = peer.label if peer else edge.target
+                out_lines.append(f"→ {peer_label}:")
+                ixs = getattr(edge, "interactions", None) or []
+                for ix in ixs[:3]:
+                    out_lines.append(f"  • {ix.summary}")
+                if len(ixs) > 3:
+                    out_lines.append(f"  • … và {len(ixs) - 3} lời gọi khác")
+            paragraphs.append("\n".join(out_lines))
+
+        in_edges = [
+            e for e in links if e.target == comp.id and (getattr(e, "interactions", None) or [])
+        ]
+        if in_edges:
+            in_lines = ["Được gọi từ service khác:"]
+            for edge in in_edges[:8]:
+                peer = nodes_by_id.get(edge.source)
+                peer_label = peer.label if peer else edge.source
+                in_lines.append(f"← {peer_label}:")
+                ixs = getattr(edge, "interactions", None) or []
+                for ix in ixs[:3]:
+                    in_lines.append(f"  • {ix.summary}")
+                if len(ixs) > 3:
+                    in_lines.append(f"  • … và {len(ixs) - 3} lời gọi khác")
+            paragraphs.append("\n".join(in_lines))
+
+        full_text = "\n\n".join(paragraphs)
+        # Archify component explanation schema enforces maxLength=1200.
+        if len(full_text) > 1180:
+            trimmed = full_text[:1135]
+            cut = trimmed.rfind("\n")
+            if cut > 600:
+                trimmed = trimmed[:cut]
+            full_text = trimmed.rstrip() + "\n… (xem đầy đủ ở bảng chi tiết bên phải)"
+        return full_text
+
     candidate = {
         "schema_version": 1,
         "diagram_type": "architecture",
@@ -960,7 +1032,7 @@ def native_candidate(document, view="overview", group=None):
             {
                 "id": n.id,
                 "label": n.label,
-                "explanation": n.role,
+                "explanation": _build_static_node_explanation(n),
                 "sublabel": _format_service_sublabel(n, proofs, child_counts.get(n.id, 0)),
                 "tag": "AI suy luận"
                 if n.assessment == "inferred"
@@ -1351,6 +1423,13 @@ def _presentation_page_css() -> str:
         ".relationship-lens-row{padding:0.28rem 0.38rem!important;gap:0.04rem 0.35rem!important}"
         ".relationship-lens-row strong{font-size:0.64rem!important}"
         ".relationship-lens-row small{font-size:0.53rem!important}"
+        # Hide broken Copy link actions & format structured static Explanation view
+        "#btn-focus-copy,#route-probe-copy{display:none!important}"
+        '#focus-chip[data-explaining="true"]{'
+        "width:clamp(310px,36vw,440px)!important;max-width:calc(100% - 24px)!important}"
+        ".semantic-passport-explanation-body p{"
+        "white-space:pre-line!important;line-height:1.5!important;"
+        "font-size:0.68rem!important;margin:0 0 0.6rem!important}"
     )
 
 
@@ -1881,12 +1960,14 @@ def _render_native(serialized, view, group):
  };
  const byAttr=(sel,attr,val)=>Array.from(
   document.querySelectorAll(sel)).find(el=>el.getAttribute(attr)===val)||null;
- const neighborhoodOf=(centerId)=>{
+ const neighborhoodOf=(centerId,dir=null)=>{
   const set=new Set([centerId]);
   document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
    if(ed.dataset.srLeafHidden==='1')return;
    const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
-   if(f===centerId||t===centerId){set.add(f);set.add(t);}
+   if(dir==='in'){if(t===centerId)set.add(f);}
+   else if(dir==='out'){if(f===centerId)set.add(t);}
+   else if(f===centerId||t===centerId){set.add(f);set.add(t);}
   });
   return set;
  };
@@ -1904,6 +1985,48 @@ def _render_native(serialized, view, group):
   });
   return {inCount,outCount};
  };
+ let directReachMode=null;
+ let activePassportId=null;
+ const syncDirectPassportReach=(explicitId=null)=>{
+  const chip=document.getElementById('focus-chip');
+  if(!chip||chip.hidden)return;
+  const idEl=document.getElementById('focus-id');
+  const nid=explicitId||activePassportId||(idEl?(idEl.textContent||'').trim():'');
+  if(!nid)return;
+  activePassportId=nid;
+  const counts=countDirectEdges(nid);
+  const upEl=document.getElementById('focus-reach-upstream-count');
+  const dnEl=document.getElementById('focus-reach-downstream-count');
+  const upBtn=document.getElementById('btn-reach-upstream');
+  const dnBtn=document.getElementById('btn-reach-downstream');
+  const reachLbl=chip.querySelector('.semantic-passport-reach-label');
+  if(reachLbl)reachLbl.textContent='KẾT NỐI TRỰC TIẾP';
+  if(upEl)upEl.textContent=String(counts.inCount);
+  if(dnEl)dnEl.textContent=String(counts.outCount);
+  if(upBtn){
+   const sp=upBtn.querySelector('span');if(sp)sp.textContent='Gọi vào';
+   upBtn.disabled=counts.inCount===0;
+   upBtn.setAttribute('aria-pressed',directReachMode==='in'?'true':'false');
+  }
+  if(dnBtn){
+   const sp=dnBtn.querySelector('span');if(sp)sp.textContent='Gọi ra';
+   dnBtn.disabled=counts.outCount===0;
+   dnBtn.setAttribute('aria-pressed',directReachMode==='out'?'true':'false');
+  }
+  const st=document.getElementById('focus-reach-status');
+  if(st){
+   if(directReachMode==='in'){
+    st.textContent='Đang lọc '+counts.inCount+' dịch vụ gọi vào trực tiếp';
+    st.hidden=false;
+   }else if(directReachMode==='out'){
+    st.textContent='Đang lọc '+counts.outCount+' thành phần gọi ra trực tiếp';
+    st.hidden=false;
+   }else{
+    st.textContent='';
+    st.hidden=true;
+   }
+  }
+ };
  const postSpotlight=(centerId)=>{
   if(!centerId){
    parent.postMessage({type:'architecture-spotlight',nonce,id:null},'*');
@@ -1919,7 +2042,7 @@ def _render_native(serialized, view, group):
   },'*');
  };
  let regionFilterIds=null;
- const applyVisualFocus=(activeSet,anchorId,isRegion=false)=>{
+ const applyVisualFocus=(activeSet,anchorId,isRegion=false,edgeDir=null)=>{
   const has=Boolean(activeSet&&activeSet.size);
   setRootAndSvgAttr('data-sr-focus',has&&!isRegion?'true':null);
   setRootAndSvgAttr('data-sr-region-filter',has&&isRegion?'true':null);
@@ -1938,7 +2061,7 @@ def _render_native(serialized, view, group):
    n.style.filter=anchorId&&nid===anchorId?'drop-shadow(0 0 12px rgba(15,118,110,0.45))':'';
   });
   let anchorHasIn=false;
-  if(has&&anchorId){
+  if(has&&anchorId&&edgeDir!=='out'){
    document.querySelectorAll('path[data-edge-from][data-edge-to]').forEach(ed=>{
     if(ed.dataset.srLeafHidden!=='1'&&ed.getAttribute('data-edge-to')===anchorId)anchorHasIn=true;
    });
@@ -1948,7 +2071,11 @@ def _render_native(serialized, view, group):
    const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
    let hit=true;
    if(has){
-    if(anchorId){hit=(f===anchorId||t===anchorId);}
+    if(anchorId){
+     if(edgeDir==='in'){hit=(t===anchorId);}
+     else if(edgeDir==='out'){hit=(f===anchorId);}
+     else{hit=(f===anchorId||t===anchorId);}
+    }
     else if(isRegion&&activeRegion==='data'){hit=(activeSet.has(f)||activeSet.has(t));}
     else{hit=(activeSet.has(f)&&activeSet.has(t));}
    }
@@ -1987,10 +2114,10 @@ def _render_native(serialized, view, group):
   });
  };
  const refreshFocus=()=>{
-  if(hoveredNodeId){applyVisualFocus(neighborhoodOf(hoveredNodeId),hoveredNodeId,false);return;}
-  if(lockedIds&&lockedIds.set.size){applyVisualFocus(lockedIds.set,lockedIds.anchor,false);return;}
-  if(regionFilterIds&&regionFilterIds.size){applyVisualFocus(regionFilterIds,null,true);return;}
-  applyVisualFocus(null,null,false);
+  if(hoveredNodeId){applyVisualFocus(neighborhoodOf(hoveredNodeId),hoveredNodeId,false,null);return;}
+  if(lockedIds&&lockedIds.set.size){applyVisualFocus(lockedIds.set,lockedIds.anchor,false,lockedIds.dir||null);return;}
+  if(regionFilterIds&&regionFilterIds.size){applyVisualFocus(regionFilterIds,null,true,null);return;}
+  applyVisualFocus(null,null,false,null);
  };
  document.addEventListener('mouseover',e=>{
   const node=e.target&&e.target.closest?e.target.closest('svg [data-node-id]'):null;
@@ -2048,6 +2175,19 @@ def _render_native(serialized, view, group):
    manualTheme=true;
    const next=document.documentElement.getAttribute('data-theme')==='dark'?'projector':'dark-hc';
    applyDisplayMode(next);return;}
+  const reachBtn=e.target.closest('#btn-reach-upstream,#btn-reach-downstream');
+  if(reachBtn){e.preventDefault();e.stopImmediatePropagation();
+   const idEl=document.getElementById('focus-id');
+   const nid=activePassportId||(idEl?(idEl.textContent||'').trim():'');
+   if(!nid)return;
+   const want=reachBtn.id==='btn-reach-upstream'?'in':'out';
+   directReachMode=directReachMode===want?null:want;
+   lockedIds={set:neighborhoodOf(nid,directReachMode),anchor:nid,dir:directReachMode};
+   refreshFocus();
+   syncDirectPassportReach(nid);
+   return;}
+  const clearFocusBtn=e.target.closest('#btn-focus-clear');
+  if(clearFocusBtn){directReachMode=null;activePassportId=null;lockedIds=null;hoveredNodeId=null;refreshFocus();}
   const row=e.target.closest('.relationship-lens-row');
   if(row){parent.postMessage({type:'architecture-edge',nonce,
    id:row.getAttribute('data-relationship-id')||'',
@@ -2066,13 +2206,16 @@ def _render_native(serialized, view, group):
     lockedIds=null;hoveredNodeId=null;refreshFocus();postSpotlight(null);
     return;
    }
-   lockedIds={set:neighborhoodOf(nid),anchor:nid};
+   directReachMode=null;
+   activePassportId=nid;
+   lockedIds={set:neighborhoodOf(nid,null),anchor:nid,dir:null};
    refreshFocus();
    if(stageMode){e.stopImmediatePropagation();postSpotlight(nid);}
    dockPassportAwayFrom(nid);
+   requestAnimationFrame(()=>syncDirectPassportReach(nid));
    parent.postMessage({type:'architecture-node',nonce,id:nid},'*');
   }else if(e.target.closest('svg')&&!e.target.closest('.toolbar,button,a,.menu,.dropdown')){
-   lockedIds=null;hoveredNodeId=null;refreshFocus();
+   directReachMode=null;activePassportId=null;lockedIds=null;hoveredNodeId=null;refreshFocus();
    if(stageMode)postSpotlight(null);
   }
   const a=e.target.closest('a');if(a&&!a.hasAttribute('download'))e.preventDefault();},true);
@@ -2282,8 +2425,22 @@ def _render_native(serialized, view, group):
  };
  const passportEl=document.querySelector('.focus-chip');
  if(passportEl&&typeof MutationObserver!=='undefined'){
-  new MutationObserver(()=>{if(!passportEl.hidden)dockPassportAwayFrom(null);})
-   .observe(passportEl,{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(()=>{
+   if(!passportEl.hidden){
+    dockPassportAwayFrom(null);
+    requestAnimationFrame(()=>syncDirectPassportReach(null));
+   }else{
+    directReachMode=null;activePassportId=null;
+   }
+  }).observe(passportEl,{attributes:true,attributeFilter:['hidden','data-explaining']});
+  const focusIdEl=document.getElementById('focus-id');
+  if(focusIdEl){
+   new MutationObserver(()=>{
+    directReachMode=null;
+    const nextId=(focusIdEl.textContent||'').trim();
+    if(nextId)requestAnimationFrame(()=>syncDirectPassportReach(nextId));
+   }).observe(focusIdEl,{childList:true,characterData:true,subtree:true});
+  }
  }
  const setLiveMotion=want=>{
   const btn=document.getElementById('btn-motion');
