@@ -145,7 +145,14 @@ def _collapse_to_c4_containers(nodes, links):
     seen_pairs: set[tuple[str, str]] = set()
     for edge in sorted(
         links,
-        key=lambda e: (_EDGE_PRIORITY.get(e.kind, 9), e.source, e.target, e.id),
+        key=lambda e: (
+            _EDGE_PRIORITY.get(e.kind, 9),
+            0 if (e.source in kept_ids and e.target in kept_ids) else 1,
+            0 if e.protocol else 1,
+            e.source,
+            e.target,
+            e.id,
+        ),
     ):
         src = parent_of.get(edge.source, edge.source)
         tgt = parent_of.get(edge.target, edge.target)
@@ -276,7 +283,17 @@ def _short_edge_label(edge):
         low_text = text.casefold()
         # Prefer explicit protocol labels (HTTP/REST, HTTP/proxy, gRPC, SQL, AMQP, Redis)
         # over vague generic Vietnamese phrases so call protocols remain legible on every edge.
-        generic_prefixes = ("gọi ", "kết nối", "chuyển tiếp", "khởi tạo", "db ·", "cache ·")
+        generic_prefixes = (
+            "gọi ",
+            "kết nối",
+            "chuyển tiếp",
+            "khởi tạo",
+            "db ·",
+            "cache ·",
+            "async pub",
+            "async sub",
+            "event bus",
+        )
         if (
             not text
             or len(text) > MAX_EDGE_LABEL_LENGTH
@@ -328,8 +345,8 @@ def _inject_edge_legend(html: str, present_variants: set[str]) -> str:
         return html
 
     catalog = [
-        ("default", "a-default", 'fill="var(--arrow)"', "Kết nối trực tiếp"),
-        ("dashed", "a-dashed", 'class="m-dashed"', "Cấu hình / Suy luận"),
+        ("default", "a-default", 'fill="var(--arrow)"', "Kết nối trực tiếp (đồng bộ)"),
+        ("dashed", "a-dashed", 'class="m-dashed"', "Bất đồng bộ / Có điều kiện"),
         ("security", "a-security", 'class="m-security"', "Xác thực &amp; phân quyền"),
         ("emphasis", "a-emphasis", 'class="m-emphasis"', "Luồng chính"),
     ]
@@ -907,6 +924,26 @@ def native_candidate(document, view="overview", group=None):
             nodes = connected_nodes
             shown = {n.id for n in nodes}
     proofs = {p.id: p for p in document.evidence}
+    nodes_by_id = {n.id: n for n in nodes}
+
+    def _edge_variant(e) -> str:
+        if e.kind == "authorization":
+            return "security"
+        target_node = nodes_by_id.get(e.target)
+        cond_low = (getattr(e, "condition", "") or "").casefold()
+        is_conditional = any(
+            kw in cond_low
+            for kw in ("điều kiện", "fallback", "optional", "khi ", "nếu ", "tùy chọn")
+        )
+        if (
+            e.kind in {"message", "configuration", "deployment"}
+            or e.assessment == "inferred"
+            or (target_node is not None and target_node.category == "external")
+            or is_conditional
+        ):
+            return "dashed"
+        return "default"
+
     candidate = {
         "schema_version": 1,
         "diagram_type": "architecture",
@@ -963,11 +1000,7 @@ def native_candidate(document, view="overview", group=None):
                 "from": e.source,
                 "to": e.target,
                 "label": _short_edge_label(e),
-                "variant": "dashed"
-                if e.kind in {"configuration", "deployment"} or e.assessment == "inferred"
-                else "security"
-                if e.kind == "authorization"
-                else "default",
+                "variant": _edge_variant(e),
             }
             for e in links
         ],
@@ -1090,57 +1123,57 @@ def _presentation_svg_css() -> str:
         f"font-family:{font_sans}!important;font-size:13px!important;font-weight:700!important;"
         f"paint-order:stroke fill;stroke-width:5.5px;stroke-linejoin:round}}"
         '[data-sr-mode="projector"] g[data-edge-from] text{'
-        "fill:#0f172a!important;stroke:#ffffff!important}"
+        "fill:#0f172a!important;stroke:#edf1f7!important}"
         '[data-sr-mode="dark-hc"] g[data-edge-from] text{'
-        "fill:#f1f5f9!important;stroke:#090d16!important}"
+        "fill:#f1f5f9!important;stroke:#0b1120!important}"
         # Legend typography
         f"svg [data-legend] text{{"
         f"font-family:{font_sans}!important;font-size:12.5px!important;font-weight:600!important}}"
         # Non-scaling crisp strokes with sleek arrow thickness
         "svg [data-node-id] rect:not(.c-mask){vector-effect:non-scaling-stroke}"
         "svg path[data-edge-from]{"
-        "vector-effect:non-scaling-stroke;stroke-width:1.6px!important;"
+        "vector-effect:non-scaling-stroke;stroke-width:1.8px!important;"
         "stroke-linecap:round;stroke-linejoin:round}"
-        # Light (Sáng) high-contrast card & arrow palette
-        '[data-sr-mode="projector"] [data-node-id] rect:not(.c-mask){stroke-width:2.5px!important}'
+        # Light (Sáng / Projector) low-glare, high-separation 7-hue palette for distant projection
+        '[data-sr-mode="projector"] [data-node-id] rect:not(.c-mask){stroke-width:2.8px!important}'
         '[data-sr-mode="projector"] [data-node-id] rect.c-frontend{'
-        "fill:#ecfeff!important;stroke:#0e7490!important}"
+        "fill:#bae6fd!important;stroke:#0284c7!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-cloud{'
-        "fill:#fffbeb!important;stroke:#b45309!important}"
+        "fill:#fef08a!important;stroke:#b45309!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-backend{'
-        "fill:#f0fdfa!important;stroke:#0f766e!important}"
+        "fill:#bbf7d0!important;stroke:#15803d!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-database{'
-        "fill:#eff6ff!important;stroke:#1d4ed8!important}"
+        "fill:#c7d2fe!important;stroke:#3730a3!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-messagebus{'
-        "fill:#fff7ed!important;stroke:#c2410c!important}"
+        "fill:#fdba74!important;stroke:#c2410c!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-external{'
-        "fill:#f5f3ff!important;stroke:#6d28d9!important}"
+        "fill:#e9d5ff!important;stroke:#7e22ce!important}"
         '[data-sr-mode="projector"] [data-node-id] rect.c-security{'
-        "fill:#fff1f2!important;stroke:#be123c!important}"
+        "fill:#fecdd3!important;stroke:#be123c!important}"
         '[data-sr-mode="projector"] path[data-edge-from].a-default{stroke:#334155!important}'
         '[data-sr-mode="projector"] path[data-edge-from].a-dashed{stroke:#6d28d9!important}'
         '[data-sr-mode="projector"] path[data-edge-from].a-security{stroke:#be123c!important}'
-        '[data-sr-mode="projector"] path[data-edge-from].a-emphasis{stroke:#0f766e!important}'
+        '[data-sr-mode="projector"] path[data-edge-from].a-emphasis{stroke:#15803d!important}'
         '[data-sr-mode="projector"] marker polygon{fill:#334155!important}'
         '[data-sr-mode="projector"] marker polygon.m-dashed{fill:#6d28d9!important}'
         '[data-sr-mode="projector"] marker polygon.m-security{fill:#be123c!important}'
-        '[data-sr-mode="projector"] marker polygon.m-emphasis{fill:#0f766e!important}'
-        # Dark high-contrast card & arrow palette
-        '[data-sr-mode="dark-hc"] [data-node-id] rect:not(.c-mask){stroke-width:2.2px!important}'
+        '[data-sr-mode="projector"] marker polygon.m-emphasis{fill:#15803d!important}'
+        # Dark high-separation 7-hue palette matching the projector layer colors
+        '[data-sr-mode="dark-hc"] [data-node-id] rect:not(.c-mask){stroke-width:2.4px!important}'
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-frontend{'
-        "fill:#0e2936!important;stroke:#22d3ee!important}"
+        "fill:#0c3547!important;stroke:#38bdf8!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-cloud{'
-        "fill:#261d0f!important;stroke:#f59e0b!important}"
+        "fill:#3b2d0a!important;stroke:#facc15!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-backend{'
-        "fill:#0f2928!important;stroke:#14b8a6!important}"
+        "fill:#0b3624!important;stroke:#34d399!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-database{'
-        "fill:#131f3a!important;stroke:#60a5fa!important}"
+        "fill:#1e2252!important;stroke:#818cf8!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-messagebus{'
-        "fill:#2b1a12!important;stroke:#fb923c!important}"
+        "fill:#451f0a!important;stroke:#fb923c!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-external{'
-        "fill:#1f1938!important;stroke:#a78bfa!important}"
+        "fill:#2f164a!important;stroke:#c084fc!important}"
         '[data-sr-mode="dark-hc"] [data-node-id] rect.c-security{'
-        "fill:#2e1120!important;stroke:#fb7185!important}"
+        "fill:#451123!important;stroke:#fb7185!important}"
         '[data-sr-mode="dark-hc"] path[data-edge-from].a-default{stroke:#cbd5e1!important}'
         '[data-sr-mode="dark-hc"] path[data-edge-from].a-dashed{stroke:#c4b5fd!important}'
         '[data-sr-mode="dark-hc"] marker polygon{fill:#cbd5e1!important}'
@@ -1192,19 +1225,19 @@ def _presentation_page_css() -> str:
     """HTML wrapper overrides for Projector Mode and full-bleed fullscreen stage."""
     return (
         'html[data-sr-mode="projector"],html[data-sr-mode="projector"] body{'
-        "--bg:#ffffff;--panel:#ffffff;--panel-border:#cbd5e1;--mask:#ffffff;"
-        "--grid:#e2e8f0;--canvas-dot:#e2e8f0;--text:#090d16;--text-muted:#334155;"
-        "background:#ffffff!important;color:#090d16!important}"
+        "--bg:#edf1f7;--panel:#f8fafc;--panel-border:#cbd5e1;--mask:#edf1f7;"
+        "--grid:#cbd5e1;--canvas-dot:#cbd5e1;--text:#0f172a;--text-muted:#334155;"
+        "background:#edf1f7!important;color:#0f172a!important}"
         'html[data-sr-mode="dark-hc"],html[data-sr-mode="dark-hc"] body{'
-        "--bg:#090d16;--panel:#0f172a;--panel-border:#334155;--mask:#090d16;"
+        "--bg:#0b1120;--panel:#0f172a;--panel-border:#334155;--mask:#0b1120;"
         "--grid:#1e293b;--canvas-dot:rgba(148,163,184,0.16);--text:#ffffff;--text-muted:#cbd5e1;"
-        "background:#090d16!important;color:#ffffff!important}"
+        "background:#0b1120!important;color:#ffffff!important}"
         'html[data-sr-mode="projector"] .diagram-container{'
-        "background-color:#ffffff!important;"
+        "background-color:#edf1f7!important;"
         "background-image:radial-gradient(#cbd5e1 1.15px,transparent 1.15px)!important;"
         "background-size:24px 24px!important}"
         'html[data-sr-mode="dark-hc"] .diagram-container{'
-        "background-color:#090d16!important;"
+        "background-color:#0b1120!important;"
         "background-image:radial-gradient(rgba(148,163,184,0.16) 1.15px,"
         "transparent 1.15px)!important;"
         "background-size:24px 24px!important}"
@@ -1229,6 +1262,26 @@ def _presentation_page_css() -> str:
         'html[data-sr-stage="true"] .diagram-container svg{'
         "width:100%!important;height:100%!important;max-width:none!important;"
         "max-height:none!important;display:block!important}"
+        # Compact Semantic Passport card (slim width + tight density + no node overlap)
+        ".focus-chip{"
+        "width:clamp(205px,23vw,252px)!important;max-width:calc(100% - 24px)!important;"
+        "border-radius:0.75rem!important;font-size:0.65rem!important}"
+        ".relationship-lens-head{"
+        "gap:0.45rem!important;padding:0.62rem 0.6rem 0.48rem!important}"
+        ".relationship-lens-title{font-size:0.74rem!important;line-height:1.25!important}"
+        ".semantic-passport-detail{font-size:0.59rem!important;line-height:1.3!important}"
+        ".semantic-passport-badges{gap:0.22rem!important;margin-top:0.3rem!important}"
+        ".semantic-passport-badges span{"
+        "padding:0.1rem 0.34rem!important;font-size:0.54rem!important}"
+        ".semantic-passport-id{display:none!important}"
+        ".semantic-passport-reach{gap:0.3rem!important;margin-top:0.35rem!important}"
+        ".semantic-passport-reach > *{padding:0.26rem 0.42rem!important}"
+        ".relationship-lens-list{"
+        "max-height:min(12.5rem,36vh)!important;padding:0.28rem!important}"
+        ".relationship-lens-group-title{padding:0.18rem 0.3rem 0.1rem!important}"
+        ".relationship-lens-row{padding:0.28rem 0.38rem!important;gap:0.04rem 0.35rem!important}"
+        ".relationship-lens-row strong{font-size:0.64rem!important}"
+        ".relationship-lens-row small{font-size:0.53rem!important}"
     )
 
 
@@ -1392,24 +1445,33 @@ def _render_native(serialized, view, group):
             )
             variants.append((wide_labeled, 18, True))
 
-            # Variant 3: Wide layered layout with fast profile (keeps ALL edges + labels)
-            fast_layered = json.loads(json.dumps(wide_labeled))
-            fast_layered["meta"]["quality_profile"] = "fast"
-            variants.append((fast_layered, 14, True))
+            # Variant 3: Extra-spacious layered layout with fast profile + label heal
+            spacious_labeled = json.loads(json.dumps(base_cand))
+            spacious_labeled["meta"]["quality_profile"] = "fast"
+            spacious_labeled["boundaries"] = []
+            _hierarchical_layout(
+                spacious_labeled["components"],
+                spacious_labeled["connections"],
+                {n.id: n.category for n in document.components},
+                x_step=460,
+                y_step=340,
+            )
+            variants.append((spacious_labeled, 14, True))
 
-            # Variant 4: Wide layered layout unlabeled (only if every labeled heal attempt fails)
-            unlabeled_layered = json.loads(json.dumps(wide_labeled))
-            for conn in unlabeled_layered["connections"]:
-                conn["label"] = ""
-            variants.append((unlabeled_layered, 12, False))
-
+            # Variant 4: Archify auto layout WITH all protocol labels preserved
             auto_labeled = json.loads(json.dumps(base_cand))
             auto_labeled["meta"]["quality_profile"] = "standard"
             auto_labeled["boundaries"] = []
             for comp in auto_labeled["components"]:
                 comp.pop("pos", None)
                 comp.pop("size", None)
-            variants.append((auto_labeled, 12, False))
+            variants.append((auto_labeled, 14, False))
+
+            # Variant 5: Wide layered layout unlabeled (only if every labeled heal attempt fails)
+            unlabeled_layered = json.loads(json.dumps(wide_labeled))
+            for conn in unlabeled_layered["connections"]:
+                conn["label"] = ""
+            variants.append((unlabeled_layered, 12, False))
 
             # Unlabeled / trimmed fallbacks only as absolute last resort for dense stress graphs.
             compact = json.loads(json.dumps(auto_labeled))
@@ -1825,6 +1887,7 @@ def _render_native(serialized, view, group):
    lockedIds={set:neighborhoodOf(nid),anchor:nid};
    refreshFocus();
    if(stageMode){e.stopImmediatePropagation();postSpotlight(nid);}
+   dockPassportAwayFrom(nid);
    parent.postMessage({type:'architecture-node',nonce,id:nid},'*');
   }else if(e.target.closest('svg')&&!e.target.closest('.toolbar,button,a,.menu,.dropdown')){
    lockedIds=null;hoveredNodeId=null;refreshFocus();
@@ -1851,6 +1914,7 @@ def _render_native(serialized, view, group):
    manualTheme=true;applyDisplayMode(e.data.mode);return;}
   if(e.data.type==='architecture-compact-labels'){applyCompact(Boolean(e.data.compact));return;}
   if(e.data.type==='architecture-flow-animate'){applyFlow(Boolean(e.data.enabled));return;}
+  if(e.data.type==='architecture-live-motion'){setLiveMotion(Boolean(e.data.enabled));return;}
   if(e.data.type==='architecture-camera'){
    if(!baseVB)baseVB=computeGraphBounds();
    if(e.data.action==='region'){
@@ -1941,6 +2005,171 @@ def _render_native(serialized, view, group):
    });
   });
  };
+ const dockPassportAwayFrom=nid=>{
+  const place=()=>{
+   const chip=document.querySelector('.focus-chip');
+   const box=document.querySelector('.diagram-container');
+   if(!chip||chip.hidden||!box||chip.hasAttribute('data-manual-placement'))return;
+   const target=nid
+    ?byAttr('svg [data-node-id]','data-node-id',nid)
+    :document.querySelector('svg [data-node-id][data-focus-selected]');
+   if(!target)return;
+   const br=box.getBoundingClientRect(),nr=target.getBoundingClientRect();
+   const cr=chip.getBoundingClientRect();
+   const chipW=cr.width||240;
+   const leftEnd=br.left+12+chipW+14;
+   const rightStart=br.right-12-chipW-14;
+   const nodeMid=(nr.left+nr.right)/2;
+   const boxMid=(br.left+br.right)/2;
+   const overlapsLeft=nr.left<leftEnd;
+   const overlapsRight=nr.right>rightStart;
+   if(overlapsLeft&&(!overlapsRight||nodeMid<boxMid)){
+    chip.style.left='auto';chip.style.right='12px';
+   }else{
+    chip.style.right='auto';chip.style.left='12px';
+   }
+  };
+  requestAnimationFrame(()=>requestAnimationFrame(place));
+ };
+ const passportEl=document.querySelector('.focus-chip');
+ if(passportEl&&typeof MutationObserver!=='undefined'){
+  new MutationObserver(()=>{if(!passportEl.hidden)dockPassportAwayFrom(null);})
+   .observe(passportEl,{attributes:true,attributeFilter:['hidden']});
+ }
+ const setLiveMotion=want=>{
+  const btn=document.getElementById('btn-motion');
+  if(!btn||btn.disabled)return;
+  const isLive=document.documentElement.getAttribute('data-motion')==='live';
+  if(want!==isLive)btn.click();
+ };
+ const alignLiveFlowWaves=()=>{
+  const svg=getSvg();if(!svg)return;
+  const edgePaths=Array.from(svg.querySelectorAll('path[data-animate="edge"]'));
+  if(!edgePaths.length)return;
+  const nodeY=new Map();
+  svg.querySelectorAll('[data-node-id]').forEach(el=>{
+   const id=el.getAttribute('data-node-id');
+   if(!id)return;
+   try{const b=el.getBBox();if(b&&b.height)nodeY.set(id,b.y+b.height/2);}catch{}
+  });
+  const ys=Array.from(nodeY.values()).sort((a,b)=>a-b);
+  const bands=[];
+  ys.forEach(y=>{if(!bands.length||y-bands[bands.length-1]>55)bands.push(y);});
+  const tierOf=id=>{
+   const y=nodeY.get(id);if(y===undefined)return 0;
+   let best=0,dist=1e9;
+   bands.forEach((by,i)=>{const d=Math.abs(y-by);if(d<dist){dist=d;best=i;}});
+   return best;
+  };
+  const recs=[];
+  edgePaths.forEach(p=>{
+   const overlays=[];
+   let sib=p.nextElementSibling;
+   while(sib&&sib.hasAttribute('data-ambient-flow-overlay')){
+    overlays.push(sib);sib=sib.nextElementSibling;
+   }
+   if(!overlays.length)return;
+   const from=p.getAttribute('data-edge-from')||'';
+   const to=p.getAttribute('data-edge-to')||'';
+   let dashed=false;
+   try{const da=getComputedStyle(p).strokeDasharray;dashed=Boolean(da&&da!=='none');}catch{}
+   recs.push({from,to,st:tierOf(from),tt:tierOf(to),overlays,dashed});
+  });
+  if(!recs.length)return;
+  const tierHoriz=new Map();
+  const hasOutDown=new Set();
+  recs.forEach(r=>{
+   if(r.st===r.tt){
+    if(!tierHoriz.has(r.st))tierHoriz.set(r.st,[]);
+    tierHoriz.get(r.st).push(r);
+   }
+   if(r.tt>r.st)hasOutDown.add(r.from);
+  });
+  const hDepth=new Map();
+  tierHoriz.forEach(list=>{
+   const nodes=new Set();
+   list.forEach(r=>{nodes.add(r.from);nodes.add(r.to);});
+   nodes.forEach(n=>hDepth.set(n,0));
+   for(let pass=0;pass<list.length;pass++){
+    list.forEach(r=>{
+     const d=(hDepth.get(r.from)||0)+1;
+     if(d>(hDepth.get(r.to)||0)&&d<=4)hDepth.set(r.to,d);
+    });
+   }
+  });
+  recs.forEach(r=>{
+   if(r.tt>r.st){
+    const isLeafTarget=!hasOutDown.has(r.to);
+    const hasH=tierHoriz.has(r.st);
+    r.slot=r.st*10+(isLeafTarget&&hasH?6:0);
+   }else if(r.tt===r.st){
+    r.slot=r.st*10+1+Math.min(4,hDepth.get(r.from)||0);
+   }else{
+    r.slot=r.st*10+8;
+   }
+  });
+  const usedSlots=Array.from(new Set(recs.map(r=>r.slot))).sort((a,b)=>a-b);
+  const slotToWave=new Map(usedSlots.map((s,i)=>[s,i]));
+  const travel=1.45,handoff=0.35,stepGap=travel+handoff,rest=1.8;
+  const cycle=Math.max(4.8,(usedSlots.length-1)*stepGap+travel+rest);
+  const pct=sec=>Math.min(100,Math.max(0,(sec/cycle)*100)).toFixed(3)+'%';
+  const ease='animation-timing-function:cubic-bezier(0.42,0.08,0.32,1);';
+  const rules=[
+   '@keyframes sr-wave-comet{0%{stroke-dashoffset:'+
+    'calc(var(--flow-len,0px) + var(--flow-shift,0px));opacity:0;'+ease+'}'+
+    pct(0.14)+'{opacity:var(--flow-peak,0.92);}'+
+    pct(travel)+'{stroke-dashoffset:var(--flow-shift,0px);opacity:var(--flow-peak,0.92);}'+
+    pct(travel+0.18)+',100%{stroke-dashoffset:var(--flow-shift,0px);opacity:0;}}',
+   '@keyframes sr-wave-wake-solid{0%{stroke-dashoffset:var(--flow-len,0px);'+
+    'opacity:var(--flow-peak,0.34);'+ease+'}'+
+    pct(travel)+'{stroke-dashoffset:0px;opacity:var(--flow-peak,0.34);}'+
+    pct(travel+0.85)+',100%{stroke-dashoffset:0px;opacity:0;}}',
+   '@keyframes sr-wave-wake-dashed{0%,'+pct(travel*0.25)+'{opacity:0;}'+
+    pct(travel)+'{opacity:var(--flow-peak,0.36);}'+
+    pct(travel+0.85)+',100%{opacity:0;}}',
+   '@keyframes sr-wave-ripple{0%{r:2px;opacity:var(--flow-peak,0.7);}'+
+    pct(0.7)+',100%{r:18px;opacity:0;}}'
+  ];
+  const nodeArrive=new Map();
+  recs.forEach(r=>{
+   const wave=slotToWave.get(r.slot)||0;
+   const depart=wave*stepGap;
+   const arrive=depart+travel;
+   if(!nodeArrive.has(r.from)||depart<nodeArrive.get(r.from))nodeArrive.set(r.from,depart);
+   if(!nodeArrive.has(r.to)||arrive<nodeArrive.get(r.to))nodeArrive.set(r.to,arrive);
+   r.overlays.forEach(el=>{
+    if(el.classList.contains('ambient-flow-ripple')){
+     el.style.setProperty('--flow-delay',arrive.toFixed(3)+'s');
+     el.style.setProperty('--flow-name','sr-wave-ripple');
+    }else if(el.classList.contains('ambient-flow-wake')){
+     el.style.setProperty('--flow-delay',depart.toFixed(3)+'s');
+     el.style.setProperty('--flow-name',r.dashed?'sr-wave-wake-dashed':'sr-wave-wake-solid');
+    }else{
+     el.style.setProperty('--flow-delay',depart.toFixed(3)+'s');
+     el.style.setProperty('--flow-name','sr-wave-comet');
+    }
+   });
+  });
+  const base='filter:var(--ambient-node-base-filter,none);';
+  const glow='filter:var(--ambient-node-base-filter,) drop-shadow(0 0 11px var(--arrow-emphasis));';
+  let ni=0;
+  nodeArrive.forEach((at,id)=>{
+   const kname='sr-wave-node-'+(ni++);
+   rules.push('@keyframes '+kname+'{0%,100%{'+base+'}'+
+    pct(Math.max(0,at-0.02))+'{'+base+'}'+
+    pct(at+0.12)+','+pct(at+0.48)+'{'+glow+'}'+
+    pct(at+1.0)+'{'+base+'}}');
+   const el=byAttr('svg [data-node-id]','data-node-id',id);
+   if(el)el.querySelectorAll('[data-animate="node"]').forEach(s=>s.style.setProperty('--flow-node-name',kname));
+  });
+  let kf=document.querySelector('style[data-ambient-flow-keyframes]');
+  if(!kf){kf=document.createElement('style');kf.setAttribute('data-ambient-flow-keyframes','true');document.head.appendChild(kf);}
+  kf.textContent=rules.join(' ');
+  svg.style.setProperty('--flow-cycle',cycle.toFixed(3)+'s');
+  document.documentElement.style.setProperty('--flow-cycle-chrome',cycle.toFixed(3)+'s');
+ };
+ alignLiveFlowWaves();
+ setLiveMotion(true);
  relabelLegend();
  applyDisplayMode(document.documentElement.getAttribute('data-theme')==='light'?'projector':'dark-hc');
  const renderedIds=Array.from(document.querySelectorAll('svg [data-node-id]'))

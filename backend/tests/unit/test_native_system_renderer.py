@@ -158,7 +158,7 @@ def test_native_group_view_preserves_edge_labels_on_dense_backend_graph():
     assert 'data-edge-legend=""' in svg
     assert svg.index('data-edge-legend=""') > svg.rindex("data-legend-semantic-kind")
     assert "Kết nối trực tiếp" in svg
-    assert "Cấu hình / Suy luận" in svg
+    assert "Bất đồng bộ / Có điều kiện" in svg
     assert "Nét liền:" not in svg
     assert "Nét đứt:" not in svg
     assert 'data-edge-legend-kind="security"' not in svg
