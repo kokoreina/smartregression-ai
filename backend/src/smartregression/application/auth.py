@@ -108,10 +108,12 @@ class AuthService:
         digest: Callable[[str], str],
         clock: Callable[[], datetime] | None = None,
         github_lookup: Callable[[str], tuple[str, int | None, str | None]] | None = None,
+        email_verifier: Callable[[str], None] | None = None,
     ):
         self.store, self.hasher, self.mailer, self.digest = store, hasher, mailer, digest
         self.clock = clock or (lambda: datetime.now(UTC))
         self.github_lookup = github_lookup
+        self.email_verifier = email_verifier
 
     def _limits(self, action: str, ip: str, email: str = "") -> None:
         seconds, maximum = (
@@ -143,6 +145,8 @@ class AuthService:
 
     def register(self, email: str, password: str, name: str, ip: str) -> str | None:
         self._limits("register", ip)
+        if self.email_verifier is not None:
+            self.email_verifier(email)
         user = User(str(uuid4()), email, name, self.hasher.hash(password))
         with self.store.transaction() as tx:
             if not tx.insert_user(user):

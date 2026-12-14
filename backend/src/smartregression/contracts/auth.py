@@ -1,10 +1,42 @@
 """Versioned account contracts; secrets are excluded from repr and responses."""
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    SecretStr,
+    field_validator,
+)
 
-Password = Annotated[SecretStr, Field(min_length=12, max_length=128)]
+_PW_UPPER_RE = re.compile(r"[A-Z]")
+_PW_LOWER_RE = re.compile(r"[a-z]")
+_PW_DIGIT_RE = re.compile(r"[0-9]")
+_PW_SPECIAL_RE = re.compile(r"[^A-Za-z0-9\s]")
+
+
+def _validate_strong_password(value: SecretStr) -> SecretStr:
+    raw = value.get_secret_value()
+    if (
+        len(raw) < 8
+        or not _PW_UPPER_RE.search(raw)
+        or not _PW_LOWER_RE.search(raw)
+        or not _PW_DIGIT_RE.search(raw)
+        or not _PW_SPECIAL_RE.search(raw)
+    ):
+        raise ValueError("weak_password")
+    return value
+
+
+Password = Annotated[
+    SecretStr,
+    Field(min_length=8, max_length=128),
+    AfterValidator(_validate_strong_password),
+]
 Token = Annotated[SecretStr, Field(min_length=40, max_length=256)]
 
 

@@ -44,6 +44,8 @@ def account_service(stack: ExitStack, *, required: bool = False):
         env.get("SMARTREGRESSION_SMTP_PASSWORD", ""),
         settings.frontend_origin,
     )
+    from smartregression.adapters.email_deliverability import verify_registrable_email
+
     github_token = env.get("SMARTREGRESSION_GITHUB_TOKEN") or None
     return (
         AuthService(
@@ -52,6 +54,7 @@ def account_service(stack: ExitStack, *, required: bool = False):
             mailer,
             token_hash,
             github_lookup=lambda login: lookup_github_user(login, token=github_token),
+            email_verifier=verify_registrable_email,
         ),
         settings,
     )
