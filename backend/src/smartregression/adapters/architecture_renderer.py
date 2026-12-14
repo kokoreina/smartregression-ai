@@ -1197,10 +1197,13 @@ def _presentation_svg_css() -> str:
         '[data-sr-flow="true"] [data-node-id] text[data-node-label]{'
         "font-size:14px!important;transform:translateY(8px)}"
         '[data-sr-flow="true"] path[data-edge-from]{'
-        "stroke:#0f766e!important;stroke-width:2.1px!important;"
-        "stroke-dasharray:9 6!important;animation:srFlowDash .85s linear infinite!important}"
+        "stroke:#0f766e!important;stroke-width:2.3px!important}"
+        '[data-sr-flow="true"] path[data-edge-from].a-dashed{'
+        "stroke:#7c3aed!important;animation:srFlowDash .85s linear infinite!important}"
         '[data-sr-mode="dark-hc"][data-sr-flow="true"] path[data-edge-from]{'
         "stroke:#38bdf8!important}"
+        '[data-sr-mode="dark-hc"][data-sr-flow="true"] path[data-edge-from].a-dashed{'
+        "stroke:#c084fc!important}"
         '[data-sr-flow="true"] marker polygon{fill:#0f766e!important}'
         '[data-sr-mode="dark-hc"][data-sr-flow="true"] marker polygon{fill:#38bdf8!important}'
         '[data-sr-flow="true"] g[data-edge-from] text{'
@@ -1212,12 +1215,51 @@ def _presentation_svg_css() -> str:
         '[data-sr-focus="true"] [data-sr-selected="1"] rect:not(.c-mask){'
         "stroke-width:3px!important}"
         '[data-sr-focus="true"] path[data-sr-highlight="1"]{'
-        "opacity:1!important;stroke:#0f766e!important;stroke-width:2.3px!important;"
-        "stroke-dasharray:8 5!important;animation:srFlowDash .75s linear infinite!important}"
+        "opacity:1!important;stroke:#0f766e!important;stroke-width:2.5px!important}"
+        '[data-sr-focus="true"] path[data-sr-highlight="1"].a-dashed{'
+        "stroke:#7c3aed!important;animation:srFlowDash .85s linear infinite!important}"
         '[data-sr-mode="dark-hc"][data-sr-focus="true"] path[data-sr-highlight="1"]{'
         "stroke:#2dd4bf!important}"
+        '[data-sr-mode="dark-hc"][data-sr-focus="true"] path[data-sr-highlight="1"].a-dashed{'
+        "stroke:#c084fc!important}"
         '[data-sr-focus="true"] g[data-sr-highlight="1"] text{'
         "opacity:1!important;font-weight:700!important}"
+        # Keep Live comets flowing cleanly on focused node edges (in -> out) & hide dimmed ones
+        "@keyframes srFocusComet{"
+        "0%{stroke-dashoffset:calc(var(--flow-len,0px) + var(--flow-shift,0px));opacity:0}"
+        "6%{opacity:var(--flow-peak,0.95)}"
+        "44%{stroke-dashoffset:var(--flow-shift,0px);opacity:var(--flow-peak,0.95)}"
+        "52%,100%{stroke-dashoffset:var(--flow-shift,0px);opacity:0}}"
+        "@keyframes srFocusRipple{"
+        "0%{r:2px;opacity:var(--flow-peak,0.75)}"
+        "28%,100%{r:18px;opacity:0}}"
+        '[data-sr-focus="true"] .ambient-edge-flow[data-sr-dim="1"],'
+        '[data-sr-region-filter="true"] .ambient-edge-flow[data-sr-dim="1"]{'
+        "display:none!important;opacity:0!important}"
+        '[data-sr-focus="true"] .ambient-flow-wake[data-sr-highlight="1"]{'
+        "display:none!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-edge-flow[data-sr-highlight="1"]:not(.ambient-flow-wake):not(.ambient-flow-ripple){'
+        "display:inline!important;animation-name:srFocusComet!important;"
+        "animation-duration:2.4s!important;animation-timing-function:linear!important;"
+        "animation-iteration-count:infinite!important;animation-fill-mode:backwards!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-edge-flow[data-sr-highlight="1"][data-sr-focus-role="in"]{'
+        "animation-delay:0s!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-edge-flow[data-sr-highlight="1"][data-sr-focus-role="out"]{'
+        "animation-delay:1.15s!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-flow-ripple[data-sr-highlight="1"]{'
+        "display:inline!important;animation-name:srFocusRipple!important;"
+        "animation-duration:2.4s!important;animation-timing-function:linear!important;"
+        "animation-iteration-count:infinite!important;animation-fill-mode:backwards!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-flow-ripple[data-sr-highlight="1"][data-sr-focus-role="in"]{'
+        "animation-delay:1.05s!important}"
+        'html[data-motion="live"] [data-sr-focus="true"] '
+        '.ambient-flow-ripple[data-sr-highlight="1"][data-sr-focus-role="out"]{'
+        "animation-delay:2.2s!important}"
     )
 
 
@@ -1778,6 +1820,12 @@ def _render_native(serialized, view, group):
    }
    n.style.filter=anchorId&&nid===anchorId?'drop-shadow(0 0 12px rgba(15,118,110,0.45))':'';
   });
+  let anchorHasIn=false;
+  if(has&&anchorId){
+   document.querySelectorAll('path[data-edge-from][data-edge-to]').forEach(ed=>{
+    if(ed.dataset.srLeafHidden!=='1'&&ed.getAttribute('data-edge-to')===anchorId)anchorHasIn=true;
+   });
+  }
   document.querySelectorAll('[data-edge-from][data-edge-to]').forEach(ed=>{
    if(ed.dataset.srLeafHidden==='1')return;
    const f=ed.getAttribute('data-edge-from'),t=ed.getAttribute('data-edge-to');
@@ -1795,6 +1843,23 @@ def _render_native(serialized, view, group):
    }else{
     ed.removeAttribute('data-sr-dim');
     ed.removeAttribute('data-sr-highlight');
+   }
+   if(ed.tagName&&ed.tagName.toLowerCase()==='path'){
+    const role=(hit&&anchorId)?((t===anchorId||!anchorHasIn)?'in':'out'):'';
+    let ov=ed.nextElementSibling;
+    while(ov&&ov.hasAttribute('data-ambient-flow-overlay')){
+     if(has){
+      ov.setAttribute('data-sr-dim',hit?'0':'1');
+      ov.setAttribute('data-sr-highlight',hit&&anchorId?'1':'0');
+      if(role)ov.setAttribute('data-sr-focus-role',role);
+      else ov.removeAttribute('data-sr-focus-role');
+     }else{
+      ov.removeAttribute('data-sr-dim');
+      ov.removeAttribute('data-sr-highlight');
+      ov.removeAttribute('data-sr-focus-role');
+     }
+     ov=ov.nextElementSibling;
+    }
    }
    const wrap=ed.closest('[data-graph-role="automatic-crossover"]');
    if(wrap){
@@ -2076,42 +2141,26 @@ def _render_native(serialized, view, group):
    recs.push({from,to,st:tierOf(from),tt:tierOf(to),overlays,dashed});
   });
   if(!recs.length)return;
-  const tierHoriz=new Map();
+  const tierHasHoriz=new Set();
   const hasOutDown=new Set();
   recs.forEach(r=>{
-   if(r.st===r.tt){
-    if(!tierHoriz.has(r.st))tierHoriz.set(r.st,[]);
-    tierHoriz.get(r.st).push(r);
-   }
+   if(r.st===r.tt)tierHasHoriz.add(r.st);
    if(r.tt>r.st)hasOutDown.add(r.from);
-  });
-  const hDepth=new Map();
-  tierHoriz.forEach(list=>{
-   const nodes=new Set();
-   list.forEach(r=>{nodes.add(r.from);nodes.add(r.to);});
-   nodes.forEach(n=>hDepth.set(n,0));
-   for(let pass=0;pass<list.length;pass++){
-    list.forEach(r=>{
-     const d=(hDepth.get(r.from)||0)+1;
-     if(d>(hDepth.get(r.to)||0)&&d<=4)hDepth.set(r.to,d);
-    });
-   }
   });
   recs.forEach(r=>{
    if(r.tt>r.st){
     const isLeafTarget=!hasOutDown.has(r.to);
-    const hasH=tierHoriz.has(r.st);
-    r.slot=r.st*10+(isLeafTarget&&hasH?6:0);
+    r.slot=r.st*4+(isLeafTarget&&tierHasHoriz.has(r.st)?2:0);
    }else if(r.tt===r.st){
-    r.slot=r.st*10+1+Math.min(4,hDepth.get(r.from)||0);
+    r.slot=r.st*4+1;
    }else{
-    r.slot=r.st*10+8;
+    r.slot=r.st*4+3;
    }
   });
   const usedSlots=Array.from(new Set(recs.map(r=>r.slot))).sort((a,b)=>a-b);
   const slotToWave=new Map(usedSlots.map((s,i)=>[s,i]));
-  const travel=1.45,handoff=0.35,stepGap=travel+handoff,rest=1.8;
-  const cycle=Math.max(4.8,(usedSlots.length-1)*stepGap+travel+rest);
+  const travel=1.15,handoff=0.2,stepGap=travel+handoff,rest=0.95;
+  const cycle=Math.max(4.0,(usedSlots.length-1)*stepGap+travel+rest);
   const pct=sec=>Math.min(100,Math.max(0,(sec/cycle)*100)).toFixed(3)+'%';
   const ease='animation-timing-function:cubic-bezier(0.42,0.08,0.32,1);';
   const rules=[
