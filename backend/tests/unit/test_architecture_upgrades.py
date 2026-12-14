@@ -586,3 +586,388 @@ services:
     assert "HTTP/REST" in html
     assert "SQL" in html
     assert "AMQP" in html
+
+
+def test_client_entry_uses_honest_http_and_exact_compose_port_and_dep_lines():
+    compose = "\n".join(
+        [
+            "services:",
+            "  vote:",
+            "    build: ./vote",
+            "    depends_on:",
+            "      redis:",
+            "        condition: service_healthy",
+            "    ports:",
+            '      - "8080:80"',
+            "  result:",
+            "    build: ./result",
+            "    depends_on:",
+            "      db:",
+            "        condition: service_healthy",
+            "    ports:",
+            '      - "8081:80"',
+            "  worker:",
+            "    build: ./worker",
+            "    depends_on:",
+            "      redis:",
+            "        condition: service_healthy",
+            "      db:",
+            "        condition: service_healthy",
+            "  seed:",
+            "    build: ./seed-data",
+            "    depends_on:",
+            "      - vote",
+            "  redis:",
+            "    image: redis:alpine",
+            "  db:",
+            "    image: postgres:15-alpine",
+        ]
+    )
+    files = {
+        "docker-compose.yml": compose,
+        "vote/requirements.txt": "Flask==3.0.0\nredis==5.0.0\n",
+        "vote/app.py": (
+            "from flask import Flask\n"
+            "from redis import Redis\n"
+            "app = Flask(__name__)\n"
+            "r = Redis(host='redis')\n"
+        ),
+        "result/package.json": '{"dependencies": {"express": "^4.18.0", "pg": "^8.11.0"}}',
+        "result/views/index.html": (
+            "<!DOCTYPE html>\n<html><head><title>Result</title></head></html>\n"
+        ),
+        "result/server.js": (
+            "const express = require('express');\n"
+            "const { Pool } = require('pg');\n"
+            "const app = express();\n"
+            "const pool = new Pool(\n"
+            "  { connectionString: 'postgres://postgres:postgres@db/postgres' }\n"
+            ");\n"
+        ),
+        "worker/Worker.csproj": '<Project Sdk="Microsoft.NET.Sdk"></Project>\n',
+        "worker/Program.cs": "// worker consuming redis and writing postgres\n",
+        "seed-data/make-data.py": "import urllib.request\n",
+    }
+    doc = discover_system(URL, SHA, files)
+    by_id = {c.id: c for c in doc.components}
+    proofs = {e.id: e for e in doc.evidence}
+
+    client = next(c for c in doc.components if c.label == "Client App")
+    client_edges = {by_id[e.target].label: e for e in doc.relationships if e.source == client.id}
+    # Client App connects only to HTTP-exposed web services, NOT non-web seed/worker scripts
+    assert "vote" in client_edges
+    assert "result" in client_edges
+    assert "seed" not in client_edges
+    assert "worker" not in client_edges
+
+    # Plain HTTP ports (8080:80, 8081:80) must be labelled HTTP (not fabricated HTTPS)
+    assert client_edges["result"].protocol == "HTTP"
+    assert client_edges["result"].label == "HTTP"
+    result_ev = proofs[client_edges["result"].evidence_ids[0]]
+    assert result_ev.path == "docker-compose.yml"
+    assert result_ev.line_start == 14  # result's exact `ports:` line
+
+    vote_ev = proofs[client_edges["vote"].evidence_ids[0]]
+    assert vote_ev.path == "docker-compose.yml"
+    assert vote_ev.line_start == 7  # vote's exact `ports:` line
+
+    # worker -> PostgreSQL evidence must point inside worker's block (L21), NOT result's (L12)
+    worker_db_edge = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "worker" and by_id[e.target].label == "PostgreSQL"
+    )
+    worker_db_ev = proofs[worker_db_edge.evidence_ids[0]]
+    assert worker_db_ev.path == "docker-compose.yml"
+    assert worker_db_ev.line_start == 21
+
+
+def test_client_entry_never_cites_circleci_and_uses_https_only_when_tls_evidenced():
+    files = {
+        ".circleci/config.yml": (
+            "version: 2.1\njobs:\n  analyze:\n    docker:\n      - image: openjdk:21\n"
+        ),
+        "gateway-service/pom.xml": (
+            "<project><dependencies>"
+            "<dependency><artifactId>spring-cloud-starter-gateway</artifactId></dependency>"
+            "</dependencies></project>\n"
+        ),
+        "gateway-service/src/main/java/GatewayApp.java": (
+            "@SpringBootApplication\npublic class GatewayApp {}\n"
+        ),
+        "employee-service/pom.xml": "<project><artifactId>employee</artifactId></project>\n",
+        "employee-service/src/main/java/EmployeeApp.java": (
+            "@SpringBootApplication\npublic class EmployeeApp {}\n"
+        ),
+        "department-service/pom.xml": "<project><artifactId>department</artifactId></project>\n",
+        "department-service/src/main/java/DepartmentApp.java": (
+            "@SpringBootApplication\npublic class DepartmentApp {}\n"
+        ),
+    }
+    doc = discover_system(URL, SHA, files)
+    proofs = {e.id: e for e in doc.evidence}
+    client = next(c for c in doc.components if c.label == "Client App")
+    for eid in client.evidence_ids:
+        assert ".circleci" not in proofs[eid].path
+    for edge in doc.relationships:
+        if edge.source == client.id:
+            assert edge.protocol == "HTTP"
+            for eid in edge.evidence_ids:
+                assert ".circleci" not in proofs[eid].path
+
+    # Adding explicit TLS evidence (listen 443 ssl) upgrades the edge honestly to HTTPS
+    tls_files = {
+        **files,
+        "nginx/nginx.conf": (
+            "server {\n  listen 443 ssl;\n  ssl_certificate /etc/certs/app.crt;\n"
+            "  location / { proxy_pass http://gateway-service:8080; }\n}\n"
+        ),
+    }
+    tls_doc = discover_system(URL, SHA, tls_files)
+    tls_client = next(c for c in tls_doc.components if c.label == "Client App")
+    tls_client_edges = [e for e in tls_doc.relationships if e.source == tls_client.id]
+    assert tls_client_edges
+    assert all(e.protocol == "HTTPS" for e in tls_client_edges)
+
+
+def test_nginx_proxy_pass_takes_priority_over_compose_depends_on():
+    files = {
+        "docker-compose.yml": (
+            "services:\n"
+            "  nginx-load-balancer:\n"
+            "    image: nginx:alpine\n"
+            "    ports:\n"
+            '      - "80:80"\n'
+            "    volumes:\n"
+            "      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro\n"
+            "    depends_on:\n"
+            "      api-gateway:\n"
+            "        condition: service_healthy\n"
+            "  api-gateway:\n"
+            "    build: ./api-gateway\n"
+            "    depends_on:\n"
+            "      - user-service\n"
+            "  user-service:\n"
+            "    build: ./user-service\n"
+        ),
+        "nginx/nginx.conf": (
+            "upstream api_gateway {\n"
+            "    server api-gateway:8000;\n"
+            "}\n"
+            "server {\n"
+            "    listen 80;\n"
+            "    location /api/ {\n"
+            "        proxy_pass http://api_gateway;\n"
+            "    }\n"
+            "}\n"
+        ),
+        "api-gateway/package.json": '{"dependencies": {"express": "^4.18.0", "axios": "^1.7.0"}}',
+        "api-gateway/index.js": (
+            'const express = require("express");\n'
+            'const axios = require("axios");\n'
+            "const app = express();\n"
+            'app.get("/users", () => axios.get("http://user-service:3001/users"));\n'
+        ),
+        "user-service/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "user-service/index.js": 'const express = require("express");\nconst app = express();\n',
+    }
+    doc = discover_system(URL, SHA, files)
+    by_id = {c.id: c for c in doc.components}
+    proofs = {e.id: e for e in doc.evidence}
+
+    proxy_edge = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "nginx-load-balancer" and by_id[e.target].label == "api-gateway"
+    )
+    ev = proofs[proxy_edge.evidence_ids[0]]
+    assert ev.path == "nginx/nginx.conf"
+    assert ev.line_start == 7  # exact `proxy_pass http://api_gateway;` line!
+
+    # HTTP/REST call-site code evidence must be preserved as primary proof on Compose edges
+    rest_edge = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "api-gateway" and by_id[e.target].label == "user-service"
+    )
+    rest_ev = proofs[rest_edge.evidence_ids[0]]
+    assert rest_ev.path == "api-gateway/index.js"
+    assert rest_ev.line_start == 4  # exact `axios.get("http://user-service:3001/users")` line!
+
+
+def test_logical_router_submodule_does_not_steal_parent_inter_service_http_edge():
+    files = {
+        "docker-compose.yml": (
+            "services:\n"
+            "  api-gateway:\n"
+            "    build: ./api-gateway\n"
+            "    depends_on:\n"
+            "      - user-service\n"
+            "  user-service:\n"
+            "    build: ./user-service\n"
+        ),
+        "api-gateway/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "api-gateway/src/index.js": (
+            'const express = require("express");\nconst app = express();\nmodule.exports = app;\n'
+        ),
+        "api-gateway/src/routes/courseRoutes.js": (
+            'const express = require("express");\n'
+            "const router = express.Router();\n"
+            'router.get("/courses", () => {});\n'
+            "module.exports = router;\n"
+        ),
+        "api-gateway/src/routes/examRoutes.js": (
+            'const express = require("express");\n'
+            "const router = express.Router();\n"
+            'router.get("/exams", () => {});\n'
+            "module.exports = router;\n"
+        ),
+        "api-gateway/src/proxy/userServiceProxy.js": (
+            "const userServiceUrl = process.env.USER_SERVICE_URL || 'http://localhost:5001';\n"
+            "export async function forwardLogin(payload) {\n"
+            "  return fetch(`${userServiceUrl}/login`, {\n"
+            "    headers: { 'Content-Type': 'application/json' },\n"
+            "    body: JSON.stringify(payload),\n"
+            "  });\n"
+            "}\n"
+        ),
+        "user-service/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "user-service/index.js": 'const express = require("express");\nconst app = express();\n',
+    }
+    doc = discover_system(URL, SHA, files)
+    by_id = {c.id: c for c in doc.components}
+    proofs = {e.id: e for e in doc.evidence}
+
+    # Logical sub-module `Service course` must NEVER own the parent gateway's HTTP/REST edge
+    bad_edges = [
+        e
+        for e in doc.relationships
+        if by_id[e.source].label.lower().startswith("service ")
+        and by_id[e.target].label == "user-service"
+    ]
+    assert not bad_edges, [
+        (by_id[e.source].label, by_id[e.target].label, e.label) for e in bad_edges
+    ]
+
+    # The real parent `api-gateway` must own the HTTP/REST edge with userServiceProxy.js L1 proof
+    gw_edge = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "api-gateway" and by_id[e.target].label == "user-service"
+    )
+    assert gw_edge.protocol == "HTTP/REST"
+    ev = proofs[gw_edge.evidence_ids[0]]
+    assert ev.path == "api-gateway/src/proxy/userServiceProxy.js"
+    assert ev.line_start == 1
+
+
+def test_single_downward_client_edge_and_nested_compose_block_line_accuracy():
+    files = {
+        "docker-compose.yml": (
+            "services:\n"
+            "  nginx-load-balancer:\n"
+            "    image: nginx:alpine\n"
+            "    ports:\n"
+            '      - "80:80"\n'
+            "    volumes:\n"
+            "      - ./infra/nginx/load-balancer.conf:/etc/nginx/conf.d/default.conf\n"
+            "    depends_on:\n"
+            "      - web-client\n"
+            "      - api-gateway\n"
+            "  web-client:\n"
+            "    build: ./web-client\n"
+            "  api-gateway:\n"
+            "    build: ./api-gateway\n"
+            "    depends_on:\n"
+            "      payment-service:\n"
+            "        condition: service_healthy\n"
+            "      course-service:\n"
+            "        condition: service_healthy\n"
+            "  course-service:\n"
+            "    build: ./course-service\n"
+            "    environment:\n"
+            "      AI_CHATBOT_URL: http://external-ai-chatbot-mock:5005\n"
+            "  payment-service:\n"
+            "    build: ./payment-service\n"
+            "    environment:\n"
+            "      COURSE_SERVICE_URL: http://course-service:5002\n"
+            "  external-ai-chatbot-mock:\n"
+            "    build: ./external-ai-chatbot-mock\n"
+        ),
+        "infra/nginx/load-balancer.conf": (
+            "upstream api_gateway { server api-gateway:8000; }\n"
+            "upstream web_client { server web-client:80; }\n"
+            "server {\n"
+            "    listen 80;\n"
+            "    location /api/ { proxy_pass http://api_gateway/; }\n"
+            "    location / { proxy_pass http://web_client/; }\n"
+            "}\n"
+        ),
+        "web-client/package.json": '{"dependencies": {"react": "^18.0.0", "vite": "^5.0.0"}}',
+        "web-client/src/App.jsx": (
+            'import React from "react";\n'
+            'import { createRoot } from "react-dom/client";\n'
+            "export default function App() { return React.createElement('main'); }\n"
+            'createRoot(document.getElementById("root")).render(React.createElement(App));\n'
+        ),
+        "api-gateway/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "api-gateway/index.js": 'const express = require("express");\nconst app = express();\n',
+        "course-service/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "course-service/index.js": (
+            'const express = require("express");\n'
+            "const aiUrl = process.env.EXTERNAL_AI_CHATBOT_URL;\n"
+            "async function ask() { return fetch(`${aiUrl}/chat`); }\n"
+        ),
+        "payment-service/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "payment-service/index.js": (
+            'const express = require("express");\n'
+            "const url = process.env.COURSE_SERVICE_URL;\n"
+            "async function pay() { return fetch(`${url}/enroll`); }\n"
+        ),
+        "external-ai-chatbot-mock/package.json": '{"dependencies": {"express": "^4.18.0"}}',
+        "external-ai-chatbot-mock/index.js": (
+            'const express = require("express");\nconst app = express();\n'
+        ),
+    }
+    doc = discover_system(URL, SHA, files)
+    by_id = {c.id: c for c in doc.components}
+    proofs = {e.id: e for e in doc.evidence}
+
+    # Strictly ONE downward arrow web-client -> nginx-load-balancer (no reverse nginx -> web-client)
+    web_to_nginx = [
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "web-client" and by_id[e.target].label == "nginx-load-balancer"
+    ]
+    nginx_to_web = [
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "nginx-load-balancer" and by_id[e.target].label == "web-client"
+    ]
+    assert len(web_to_nginx) == 1
+    assert web_to_nginx[0].protocol == "HTTP"
+    assert not nginx_to_web
+
+    # payment-service -> course-service compose line must come from payment-service's block (L27),
+    # NOT api-gateway's nested depends_on block (L18)!
+    pay_to_course = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "payment-service" and by_id[e.target].label == "course-service"
+    )
+    compose_evs = [
+        proofs[eid]
+        for eid in pay_to_course.evidence_ids
+        if proofs[eid].path == "docker-compose.yml"
+    ]
+    assert compose_evs and compose_evs[0].line_start == 27
+
+    # course-service -> external-ai-chatbot-mock must cite course-service/index.js L2 as ev[0]
+    course_to_ai = next(
+        e
+        for e in doc.relationships
+        if by_id[e.source].label == "course-service"
+        and by_id[e.target].label == "external-ai-chatbot-mock"
+    )
+    assert proofs[course_to_ai.evidence_ids[0]].path == "course-service/index.js"
+    assert proofs[course_to_ai.evidence_ids[0]].line_start == 2

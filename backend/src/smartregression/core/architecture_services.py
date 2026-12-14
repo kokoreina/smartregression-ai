@@ -34,6 +34,47 @@ def normalize_build_context(compose_path, service):
     return "" if joined in {"", "."} else joined.rstrip("/") + "/"
 
 
+def find_compose_service_line(
+    content: str, service_name: str, subpattern: str | None = None
+) -> int | None:
+    """Return 1-based line of `subpattern` strictly inside `service_name`'s Compose block."""
+    if not content or not service_name:
+        return None
+    lines = content.splitlines()
+    in_services = False
+    services_indent = -1
+    service_key_indent: int | None = None
+    svc_start = None
+    svc_indent = -1
+    svc_re = re.compile(rf"^(\s*){re.escape(service_name)}\s*:")
+    for idx, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if not in_services:
+            if re.match(r"^\s*services\s*:", line):
+                in_services = True
+                services_indent = indent
+            continue
+        if indent <= services_indent:
+            break
+        if service_key_indent is None:
+            service_key_indent = indent
+        if svc_start is None:
+            if indent == service_key_indent and svc_re.match(line):
+                svc_start = idx
+                svc_indent = indent
+        else:
+            if indent <= svc_indent:
+                break
+            if subpattern and re.search(subpattern, line, re.I):
+                return idx
+    if svc_start is not None and not subpattern:
+        return svc_start
+    return None
+
+
 _CACHE_PATTERNS = (
     (r"(?:^|[-_./])redis(?:$|[0-9:_.-])", "Redis Cache"),
     (r"(?:^|[-_./])valkey(?:$|[0-9:_.-])", "Valkey Cache"),
@@ -131,28 +172,100 @@ def _detect_proxy_tech_from_context(ctx_prefix: str, clean: dict) -> str | None:
     return None
 
 
-def _extract_nginx_proxy_targets(
-    ctx_prefix: str, clean: dict, candidate_names: set[str], own_name: str
-) -> list[tuple[str, str]]:
-    """Extract (target_service, config_path) pairs from nginx proxy_pass directives."""
-    if not ctx_prefix:
-        return []
-    found: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for path, content in sorted(clean.items()):
-        if not path.startswith(ctx_prefix) or "proxy_pass" not in content:
+def _nginx_volume_paths(service: dict | None, compose_path: str) -> set[str]:
+    if not isinstance(service, dict):
+        return set()
+    base = str(PurePosixPath(compose_path).parent)
+    base = "" if base == "." else base
+    mounted: set[str] = set()
+    for item in service.get("volumes", []) or []:
+        raw = (
+            item
+            if isinstance(item, str)
+            else item.get("source", "")
+            if isinstance(item, dict)
+            else ""
+        )
+        if not isinstance(raw, str) or not raw.strip():
             continue
+        host_part = raw.split(":", 1)[0].strip()
+        if (
+            not host_part
+            or host_part.startswith("/")
+            or "/" not in host_part
+            and "." not in host_part
+        ):
+            continue
+        joined = posixpath.normpath(posixpath.join(base, host_part))
+        if joined and not joined.startswith("../"):
+            mounted.add(joined)
+    return mounted
+
+
+def _extract_nginx_proxy_targets(
+    ctx_prefix: str,
+    clean: dict,
+    candidate_names: set[str],
+    own_name: str,
+    *,
+    service: dict | None = None,
+    compose_path: str = "",
+) -> list[tuple[str, str, int]]:
+    """Extract (target_service, config_path, line) from nginx proxy_pass & upstream blocks."""
+    mounted = _nginx_volume_paths(service, compose_path)
+    is_nginx_service = "nginx" in own_name.casefold() or (
+        isinstance(service, dict) and "nginx" in str(service.get("image", "")).casefold()
+    )
+    if not ctx_prefix and not mounted and not is_nginx_service:
+        return []
+    found: list[tuple[str, str, int]] = []
+    seen: set[str] = set()
+    cand_norm = {
+        re.sub(r"[-_]+", "", cand.casefold()): cand for cand in candidate_names if cand != own_name
+    }
+
+    def match_candidate(raw_host: str) -> str | None:
+        raw_low = raw_host.strip().casefold()
+        host = re.sub(r"_(?:host|url|addr|service|upstream)$", "", raw_low)
+        for probe in (raw_low, host):
+            if probe in candidate_names and probe != own_name:
+                return probe
+            norm = re.sub(r"[-_]+", "", probe)
+            if norm in cand_norm:
+                return cand_norm[norm]
+        return None
+
+    for path, content in sorted(clean.items()):
+        low_name = PurePosixPath(path).name.casefold()
+        in_ctx = bool(ctx_prefix) and path.startswith(ctx_prefix)
+        in_vol = any(path == m or path.startswith(m.rstrip("/") + "/") for m in mounted)
+        in_nginx_cfg = is_nginx_service and (
+            "nginx" in path.casefold() and low_name.endswith((".conf", ".template"))
+        )
+        if not (in_ctx or in_vol or in_nginx_cfg):
+            continue
+        if "proxy_pass" not in content and "upstream" not in content:
+            continue
+        # 1. Direct proxy_pass targets (including upstream names like api_gateway -> api-gateway)
         for match in re.finditer(
             r"proxy_pass\s+https?://(?:[^/\s:@]+@)?(?:\$\{?([A-Za-z0-9_]+)\}?|([a-zA-Z0-9_.-]+))",
             content,
             flags=re.I,
         ):
-            raw_host = (match.group(1) or match.group(2) or "").strip().casefold()
-            host = re.sub(r"_(?:host|url|addr|service|upstream)$", "", raw_host)
-            for cand in candidate_names:
-                if cand != own_name and cand.casefold() in {raw_host, host} and cand not in seen:
-                    seen.add(cand)
-                    found.append((cand, path))
+            cand = match_candidate(match.group(1) or match.group(2) or "")
+            if cand and cand not in seen:
+                seen.add(cand)
+                line = content[: match.start()].count("\n") + 1
+                found.append((cand, path, line))
+        # 2. Upstream server directives (`server api-gateway:8000;`)
+        for match in re.finditer(
+            r"^\s*server\s+([a-zA-Z0-9_.-]+)(?::\d+)?\b", content, flags=re.I | re.M
+        ):
+            cand = match_candidate(match.group(1) or "")
+            if cand and cand not in seen:
+                seen.add(cand)
+                line = content[: match.start()].count("\n") + 1
+                found.append((cand, path, line))
     return found
 
 
@@ -516,46 +629,18 @@ def promote_compose_services(
             return f"HTTP/REST → {dep_name}"[:100], "request"
         return f"Phụ thuộc {dep_name}"[:100], "configuration"
 
+    compose_raw = clean.get(path, "")
     for raw_name, service in services.items():
         name = str(raw_name)
         if name not in compose_apps or not isinstance(service, dict):
             continue
         seen_deps: set[str] = set()
-        dependencies = service.get("depends_on", [])
-        if isinstance(dependencies, (list, dict)):
-            for raw_dep in dependencies:
-                dep = str(raw_dep)
-                if dep in compose_apps and dep != name and dep not in seen_deps:
-                    seen_deps.add(dep)
-                    label, kind = _edge_meta(name, dep, "depends_on")
-                    connect(
-                        compose_apps[name],
-                        compose_apps[dep],
-                        label,
-                        kind,
-                        path,
-                        re.escape(dep),
-                        condition=(
-                            "Theo depends_on trong Compose; chưa xác minh luồng mạng runtime."
-                        ),
-                    )
-        for dep in _extract_compose_env_refs(service, all_names, name):
-            if dep in compose_apps and dep != name and dep not in seen_deps:
-                seen_deps.add(dep)
-                label, kind = _edge_meta(name, dep, "env")
-                connect(
-                    compose_apps[name],
-                    compose_apps[dep],
-                    label,
-                    kind,
-                    path,
-                    re.escape(dep),
-                    condition=(
-                        "Theo biến môi trường trong Compose; chưa xác minh luồng mạng runtime."
-                    ),
-                )
         ctx_prefix = compose_ctx.get(name, "")
-        for dep, cfg_path in _extract_nginx_proxy_targets(ctx_prefix, clean, all_names, name):
+        # Run Nginx proxy_pass / upstream evidence FIRST so nginx.conf is the primary proof
+        # for `HTTP Proxy -> ...` edges instead of being shadowed by Compose `depends_on`.
+        for dep, cfg_path, cfg_line in _extract_nginx_proxy_targets(
+            ctx_prefix, clean, all_names, name, service=service, compose_path=path
+        ):
             if dep in compose_apps and dep != name and dep not in seen_deps:
                 seen_deps.add(dep)
                 label, kind = _edge_meta(name, dep, "proxy")
@@ -569,6 +654,46 @@ def promote_compose_services(
                     condition=(
                         "Theo cấu hình proxy_pass trong Nginx; chưa xác minh luồng mạng runtime."
                     ),
+                    line=cfg_line,
+                )
+        dependencies = service.get("depends_on", [])
+        if isinstance(dependencies, (list, dict)):
+            for raw_dep in dependencies:
+                dep = str(raw_dep)
+                if dep in compose_apps and dep != name and dep not in seen_deps:
+                    seen_deps.add(dep)
+                    label, kind = _edge_meta(name, dep, "depends_on")
+                    dep_line = find_compose_service_line(
+                        compose_raw, name, rf"\b{re.escape(dep)}\b"
+                    )
+                    connect(
+                        compose_apps[name],
+                        compose_apps[dep],
+                        label,
+                        kind,
+                        path,
+                        re.escape(dep),
+                        condition=(
+                            "Theo depends_on trong Compose; chưa xác minh luồng mạng runtime."
+                        ),
+                        line=dep_line,
+                    )
+        for dep in _extract_compose_env_refs(service, all_names, name):
+            if dep in compose_apps and dep != name and dep not in seen_deps:
+                seen_deps.add(dep)
+                label, kind = _edge_meta(name, dep, "env")
+                dep_line = find_compose_service_line(compose_raw, name, rf"\b{re.escape(dep)}\b")
+                connect(
+                    compose_apps[name],
+                    compose_apps[dep],
+                    label,
+                    kind,
+                    path,
+                    re.escape(dep),
+                    condition=(
+                        "Theo biến môi trường trong Compose; chưa xác minh luồng mạng runtime."
+                    ),
+                    line=dep_line,
                 )
     return compose_apps
 
@@ -1457,13 +1582,13 @@ _GRPC_CLIENT_RE = re.compile(
 )
 _MQ_PRODUCER_RE = re.compile(
     r"(?:\bbasic_publish\b|\bPublisher\b|\bKafkaProducer\b|\bKafkaTemplate\b|\bRabbitTemplate\b"
-    r"|\bconvertAndSend\b|\bchannel\.sendToQueue\b|\bchannel\.publish\b"
+    r"|\bconvertAndSend\b|\b\w*channel\.sendToQueue\b|\b\w*channel\.publish\b"
     r"|\b\.Publish\s*\(|\bproducer\.send\b)",
     re.I,
 )
 _MQ_CONSUMER_RE = re.compile(
     r"(?:\bbasic_consume\b|\bKafkaConsumer\b|@KafkaListener\b|@RabbitListener\b"
-    r"|\bchannel\.consume\b|\b\.Consume\s*\(|\bConsumeWithContext\b|\bSubscriber\b)",
+    r"|\b\w*channel\.consume\b|\b\.Consume\s*\(|\bConsumeWithContext\b|\bSubscriber\b)",
     re.I,
 )
 _SPRING_DB_PATTERNS = (
@@ -1506,9 +1631,16 @@ def discover_inter_service_calls(
     proofs: dict,
     node,
     connect,
+    *,
+    evidence=None,
 ) -> None:
     """Detect synchronous (HTTP/REST, gRPC), async (Event Bus Pub/Sub), and manifest DB links."""
-    app_comps = {cid: comp for cid, comp in components.items() if comp.environment == "application"}
+    app_comps = {
+        cid: comp
+        for cid, comp in components.items()
+        if comp.environment == "application"
+        and comp.technology not in {"Logical service", "Logical module"}
+    }
     if len(app_comps) < 2:
         return
 
@@ -1516,25 +1648,44 @@ def discover_inter_service_calls(
     service_dirs: dict[str, set[str]] = {}
     name_to_cid: dict[str, str] = {}
     for cid, comp in app_comps.items():
-        if comp.category in {"backend", "frontend", "worker", "infrastructure"}:
+        if comp.category in {"backend", "frontend", "worker", "infrastructure", "external"}:
             norm = _strip_service_prefix(comp.label)
             aliases = {norm}
             # Register short suffix alias (e.g. spring-petclinic-vets-service -> vets-service).
             parts = norm.split("-")
             if len(parts) >= 3 and parts[-1] in {"service", "server", "gateway", "api"}:
                 aliases.add("-".join(parts[-2:]))
+            if len(parts) >= 2 and parts[-1] in {"mock", "stub"}:
+                aliases.add("-".join(parts[:-1]))
             for alias in aliases:
                 if len(alias) >= 2 and alias not in name_to_cid:
                     name_to_cid[alias] = cid
+            if comp.category == "external":
+                continue
             dirs: set[str] = set()
+            wrapper_dirs = {
+                "src",
+                "services",
+                "microservices",
+                "apps",
+                "packages",
+                "modules",
+                "external",
+                "external-systems",
+            }
             for eid in comp.evidence_ids:
                 ev = proofs.get(eid)
                 if not ev or not ev.path or "/" not in ev.path:
                     continue
-                first = ev.path.split("/", 1)[0]
-                if first.casefold() in aliases or (
+                path_parts = ev.path.split("/")
+                first = path_parts[0]
+                first_low = first.casefold()
+                if first_low in wrapper_dirs:
+                    if len(path_parts) >= 3:
+                        dirs.add(f"{first}/{path_parts[1]}/")
+                elif first_low in aliases or (
                     not ev.path.casefold().endswith(("compose.yml", "compose.yaml"))
-                    and first.casefold() not in {"k8s", "helm", "deploy", "infra", "docker", "docs"}
+                    and first_low not in {"k8s", "helm", "deploy", "infra", "docker", "docs"}
                 ):
                     dirs.add(first + "/")
             # Also match top-level folder directly named after the service or ending with -<name>.
@@ -1574,7 +1725,7 @@ def discover_inter_service_calls(
     target_services = {
         name: cid
         for name, cid in name_to_cid.items()
-        if app_comps[cid].category in {"backend", "worker", "infrastructure"}
+        if app_comps[cid].category in {"backend", "worker", "infrastructure", "external"}
     }
 
     # 1. Detect synchronous HTTP/REST, lb:// Gateway routes, configserver, and gRPC calls.
@@ -1610,21 +1761,32 @@ def discover_inter_service_calls(
 
             hit_path = None
             hit_pattern = None
+            hit_line = None
             protocol = None
             for path, content in files:
-                if has_grpc and grpc_pat.search(content) and _GRPC_CLIENT_RE.search(content):
+                grpc_match = (
+                    grpc_pat.search(content)
+                    if has_grpc and _GRPC_CLIENT_RE.search(content)
+                    else None
+                )
+                if grpc_match:
                     hit_path = path
                     hit_pattern = re.escape(tgt_name)
+                    hit_line = content[: grpc_match.start()].count("\n") + 1
                     protocol = "gRPC"
                     break
-                if url_pat.search(content):
+                url_match = url_pat.search(content)
+                if url_match:
                     hit_path = path
                     hit_pattern = re.escape(tgt_name)
+                    hit_line = content[: url_match.start()].count("\n") + 1
                     protocol = "HTTP/REST"
                     break
-                if env_pat.search(content):
+                env_match = env_pat.search(content)
+                if env_match:
                     hit_path = path
                     hit_pattern = re.escape(env_token)
+                    hit_line = content[: env_match.start()].count("\n") + 1
                     protocol = "HTTP/REST"
                     break
 
@@ -1657,6 +1819,11 @@ def discover_inter_service_calls(
                 existing_edge.label = edge_label
                 existing_edge.kind = "request"
                 existing_edge.protocol = "HTTP Proxy" if is_proxy else protocol
+                if evidence is not None:
+                    proof_id = evidence(hit_path, hit_pattern, line=hit_line)
+                    if proof_id in existing_edge.evidence_ids:
+                        existing_edge.evidence_ids.remove(proof_id)
+                    existing_edge.evidence_ids = [proof_id, *existing_edge.evidence_ids][:12]
                 continue
             connect(
                 src_cid,
@@ -1670,6 +1837,7 @@ def discover_inter_service_calls(
                     f"Gọi đồng bộ qua {protocol} phát hiện từ mã nguồn ({hit_path}); "
                     "chưa xác minh runtime trace."
                 ),
+                line=hit_line,
             )
 
     # 2. Detect & refine Asynchronous Event Bus / Message Broker Pub/Sub edges.

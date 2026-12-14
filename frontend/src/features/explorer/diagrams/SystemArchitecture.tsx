@@ -193,6 +193,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   const [stageMode, setStageMode] = useState<StageDisplayMode>('projector')
   const [compactLabels, setCompactLabels] = useState(false)
   const [flowAnimated, setFlowAnimated] = useState(false)
+  const [stageLiveMotion, setStageLiveMotion] = useState(true)
   const [activeRegion, setActiveRegion] = useState<StageRegion>('all')
   const [zoomPercent, setZoomPercent] = useState(100)
   const [stageLegendOpen, setStageLegendOpen] = useState(false)
@@ -233,19 +234,22 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
     const ids = focusKey ? focusKey.split(',') : []
     win.postMessage({ type: 'architecture-focus', nonce, ids, anchorId }, '*')
   }, [])
-  const postStageSignals = useCallback((nonce: string, isStage: boolean, mode: StageDisplayMode, compact: boolean, flow: boolean) => {
+  const postStageSignals = useCallback((nonce: string, isStage: boolean, mode: StageDisplayMode, compact: boolean, flow: boolean, live: boolean) => {
     const win = iframe.current?.contentWindow
     if (!win) return
     win.postMessage({ type: 'architecture-stage', nonce, stage: isStage }, '*')
     if (isStage) {
       win.postMessage({ type: 'architecture-display-mode', nonce, mode }, '*')
+      win.postMessage({ type: 'architecture-live-motion', nonce, enabled: live }, '*')
     }
     win.postMessage({ type: 'architecture-compact-labels', nonce, compact: isStage && compact }, '*')
     win.postMessage({ type: 'architecture-flow-animate', nonce, enabled: isStage && flow }, '*')
   }, [])
   const renderNonce = render?.nonce ?? ''
   const openProjectorStage = useCallback(() => {
-    setStageMode('projector')
+    const currentTheme = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    setStageMode(currentTheme === 'dark' ? 'dark-hc' : 'projector')
+    setStageLiveMotion(true)
     setActiveRegion('all')
     setZoomPercent(100)
     setStageLegendOpen(false)
@@ -279,8 +283,8 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   }, [renderNonce, expanded, postThemeSignal])
   useEffect(() => {
     if (!renderNonce) return
-    postStageSignals(renderNonce, expanded, stageMode, compactLabels, flowAnimated)
-  }, [renderNonce, expanded, stageMode, compactLabels, flowAnimated, postStageSignals])
+    postStageSignals(renderNonce, expanded, stageMode, compactLabels, flowAnimated, stageLiveMotion)
+  }, [renderNonce, expanded, stageMode, compactLabels, flowAnimated, stageLiveMotion, postStageSignals])
   useEffect(() => {
     if (!renderNonce) return
     postFocusSignal(renderNonce, focusNodesKey, focusAnchorId)
@@ -322,7 +326,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       if(event.data.type==='architecture-ready' && Array.isArray(event.data.nodeIds)){
         setRenderedIds({ key: renderKey, ids: event.data.nodeIds.filter((x: unknown): x is string => typeof x === 'string') })
         if (expanded) {
-          postStageSignals(render.nonce, true, stageMode, compactLabels, flowAnimated)
+          postStageSignals(render.nonce, true, stageMode, compactLabels, flowAnimated, stageLiveMotion)
         }
         return
       }
@@ -367,7 +371,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       }
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[render,renderKey,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,postStageSignals,openProjectorStage,closeProjectorStage])
+  },[render,renderKey,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,stageLiveMotion,postStageSignals,openProjectorStage,closeProjectorStage])
   useEffect(()=>{ if(expanded) dialog.current?.showModal();else if(dialog.current?.open){dialog.current.close()} },[expanded])
   function select(key:string,value:string){
     sourceFlight.current++;setSource(null);setActiveProofId('')
@@ -385,7 +389,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       return next
     })
   }
-  const frame=frameUrl ? <iframe key={`${renderKey}:${expanded ? 'stage' : 'inline'}`} ref={iframe} title="Sơ đồ kiến trúc Archify" src={frameUrl} sandbox="allow-scripts allow-downloads allow-modals" allow="fullscreen" allowFullScreen onLoad={() => { if (renderNonce) { if (expanded) { postStageSignals(renderNonce, true, stageMode, compactLabels, flowAnimated) } else { postThemeSignal(renderNonce, false); postStageSignals(renderNonce, false, stageMode, false, false) } postFocusSignal(renderNonce, focusNodesKey, focusAnchorId) } }} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
+  const frame=frameUrl ? <iframe key={`${renderKey}:${expanded ? 'stage' : 'inline'}`} ref={iframe} title="Sơ đồ kiến trúc Archify" src={frameUrl} sandbox="allow-scripts allow-downloads allow-modals" allow="fullscreen" allowFullScreen onLoad={() => { if (renderNonce) { if (expanded) { postStageSignals(renderNonce, true, stageMode, compactLabels, flowAnimated, stageLiveMotion) } else { postThemeSignal(renderNonce, false); postStageSignals(renderNonce, false, stageMode, false, false, true) } postFocusSignal(renderNonce, focusNodesKey, focusAnchorId) } }} /> : <p role="status">{render?.components===0 ? 'Chưa có thành phần đủ bằng chứng trong góc nhìn này.' : 'Đang bố trí sơ đồ kiến trúc…'}</p>
   const defaultViewId = (views.find(v => v.component_ids.length) ?? views[0])?.id ?? 'overview'
   const categoryOrder: Record<string, number> = {
     frontend: 0,
@@ -453,7 +457,6 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       onSelectView={id => select('architecture_view', id)}
       onSelectGroup={id => select('architecture_service', id)}
       onResetAll={resetFilters}
-      onOpenProjector={frameUrl ? openProjectorStage : undefined}
     />
     {error && <p role="alert" className="system-notice is-error">{error}<button onClick={()=>setRetry(n=>n+1)}>Thử hiển thị lại</button></p>}
     {render?.truncated && <p className="system-notice">Đang hiển thị tối đa 150 thành phần. Chọn service để xem phần còn lại.</p>}
@@ -520,6 +523,17 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
                 <span aria-hidden="true">◐</span><span>Dark</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              className={`sr-stage-pill sr-stage-btn${stageLiveMotion ? ' is-active' : ''}`}
+              aria-pressed={stageLiveMotion}
+              title="Bật hoặc tạm dừng hiệu ứng luồng chạy (Live / Still)"
+              onClick={() => setStageLiveMotion(v => !v)}
+            >
+              <span className={`sr-stage-dot${stageLiveMotion ? ' is-on' : ''}`} aria-hidden="true" />
+              <span>{stageLiveMotion ? 'Live' : 'Still'}</span>
+            </button>
 
             <button
               type="button"

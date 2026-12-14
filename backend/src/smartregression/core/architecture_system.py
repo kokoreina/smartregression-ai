@@ -29,6 +29,7 @@ from smartregression.core.architecture_services import (
     discover_domain_services,
     discover_inter_service_calls,
     discover_package_modules,
+    find_compose_service_line,
     normalize_build_context,
     promote_compose_services,
     reconcile_overview_components,
@@ -37,7 +38,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context7"
+ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context12"
 CATEGORIES = {
     "frontend": "Client App",
     "backend": "Service",
@@ -252,22 +253,154 @@ def detect_client_platform(
                 web_tech = web_tech or "Web UI"
                 web_path = path
 
-    fallback = next(iter(clean), "")
     has_web = bool(web_tech or web_path)
     has_mobile = bool(mobile_tech or mobile_path)
     if has_web and has_mobile:
-        return "web_mobile", "Web & Mobile App", web_path or mobile_path or fallback
+        return "web_mobile", "Web & Mobile App", web_path or mobile_path
     if has_mobile:
         label = f"Mobile App · {mobile_tech}" if mobile_tech else "Mobile App"
-        return "mobile", label, mobile_path or fallback
+        return "mobile", label, mobile_path
     if has_web:
         label = (
             f"Web · {web_tech}"
             if web_tech and web_tech.casefold() not in {"web", "web ui", "spring boot", "java"}
             else "Web Client"
         )
-        return "web", label, web_path or fallback
-    return "generic", "Web / Mobile Client", fallback
+        return "web", label, web_path
+    return "generic", "Web / Mobile Client", ""
+
+
+_TLS_EVIDENCE_RE = re.compile(
+    r"(?:https://|\bssl_certificate\b|\bcert-manager\b|\bacm_certificate\b|"
+    r"\balb\.ingress\.kubernetes\.io/certificate-arn\b|\bserver\.ssl\.enabled\s*[:=]\s*true\b|"
+    r"\blisten\s+443\b|\b443\s*:\s*443\b|['\"]443:|^\s*tls\s*:)",
+    re.I | re.M,
+)
+_HTTP_ENTRY_SOURCE_RE = re.compile(
+    r"(?:\bFlask\s*\(|\bFastAPI\s*\(|\bexpress\s*\(|\b(?:app|server)\.listen\s*\(|"
+    r"\bhttp\.ListenAndServe\b|\bHttpServer\b|@RestController\b|@GetMapping\b|"
+    r"@RequestMapping\b|@SpringBootApplication\b|\bcreateServer\s*\(|"
+    r"\bserver\.port\b|^\s*port\s*:\s*\d+|^\s*EXPOSE\s+\d+)",
+    re.I | re.M,
+)
+_NON_WEB_ENTRY_NAMES_RE = re.compile(
+    r"(?:^|[-_.])(worker|seed|seeder|migrate|migration|migrator|cron|job|batch|"
+    r"consumer|scheduler|poller|sync|init|setup|generator)(?:$|[-_.])",
+    re.I,
+)
+
+
+def _line_of_match(content: str, pattern: re.Pattern[str]) -> int | None:
+    match = pattern.search(content)
+    if not match:
+        return None
+    return content[: match.start()].count("\n") + 1
+
+
+def _detect_entry_protocol(
+    path: str, content: str, *, line: int | None = None, is_cdn: bool = False
+) -> str:
+    """Return 'HTTPS' only when TLS/SSL/443/CDN evidence exists; otherwise honest 'HTTP'."""
+    if is_cdn:
+        return "HTTPS"
+    name = PurePosixPath(path).name.casefold()
+    if name == "caddyfile":
+        return "HTTPS"
+    if line is not None:
+        lines = content.splitlines()
+        window = "\n".join(lines[max(0, line - 3) : min(len(lines), line + 12)])
+        if _TLS_EVIDENCE_RE.search(window):
+            return "HTTPS"
+    if name.endswith((".tf", ".conf")) or name in {"nginx.conf", "ingress.yaml", "ingress.yml"}:
+        if _TLS_EVIDENCE_RE.search(content):
+            return "HTTPS"
+    return "HTTP"
+
+
+def _compose_files(clean: dict[str, str]) -> list[tuple[str, str]]:
+    primary_names = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+    found = []
+    for path, content in sorted(clean.items()):
+        name = PurePosixPath(path).name.casefold()
+        if (name.startswith("docker-compose") or name.startswith("compose")) and name.endswith(
+            (".yml", ".yaml")
+        ):
+            found.append((0 if name in primary_names else 1, path, content))
+    found.sort(key=lambda item: (item[0], item[1]))
+    return [(path, content) for _, path, content in found]
+
+
+def _find_target_entry_evidence(
+    comp: SystemComponent,
+    clean: dict[str, str],
+    proofs: dict[str, GraphEvidence],
+    *,
+    is_cdn: bool = False,
+) -> tuple[str, int, str] | None:
+    """Locate concrete, line-accurate HTTP/HTTPS entry evidence `(path, line, protocol)`."""
+    # 1. Exact `ports:` declaration inside the service's own docker-compose block.
+    compose_names = [comp.label.strip()]
+    stripped = re.sub(r"^(?:Dịch vụ|Service|Local ·)\s+", "", comp.label.strip(), flags=re.I)
+    if stripped and stripped not in compose_names:
+        compose_names.append(stripped)
+    for cpath, ccontent in _compose_files(clean):
+        for cname in compose_names:
+            ports_line = find_compose_service_line(ccontent, cname, r"^\s*ports\s*:")
+            if ports_line is not None:
+                proto = _detect_entry_protocol(cpath, ccontent, line=ports_line, is_cdn=is_cdn)
+                return cpath, ports_line, proto
+
+    # 2. Evidence files directly attached to this component (gateway/ingress/web-server lines).
+    edge_cfg_re = re.compile(
+        r"(?:aws_cloudfront_distribution|aws_alb|aws_lb|kind\s*:\s*Ingress\b|"
+        r"spring-cloud-(?:starter-)?gateway|spring\.cloud\.gateway|"
+        r"\bproxy_pass\b|\blisten\s+\d+|\bserver\.port\b|^\s*port\s*:\s*\d+)",
+        re.I | re.M,
+    )
+    ev_paths = [
+        proofs[eid].path for eid in comp.evidence_ids if eid in proofs and proofs[eid].path in clean
+    ]
+    for path in ev_paths:
+        content = clean[path]
+        line = _line_of_match(content, edge_cfg_re)
+        if line is not None:
+            proto = _detect_entry_protocol(path, content, line=line, is_cdn=is_cdn)
+            return path, line, proto
+    for path in ev_paths:
+        content = clean[path]
+        line = _line_of_match(content, _HTTP_ENTRY_SOURCE_RE)
+        if line is not None:
+            proto = _detect_entry_protocol(path, content, line=line, is_cdn=is_cdn)
+            return path, line, proto
+
+    # 3. Search config/ingress files in the same directory/prefix as this component.
+    prefixes = {
+        str(PurePosixPath(p).parent) + "/"
+        for p in ev_paths
+        if str(PurePosixPath(p).parent) not in {"", "."}
+    }
+    for prefix in sorted(prefixes):
+        for path, content in sorted(clean.items()):
+            if not path.startswith(prefix):
+                continue
+            line = _line_of_match(content, edge_cfg_re) or _line_of_match(
+                content, _HTTP_ENTRY_SOURCE_RE
+            )
+            if line is not None:
+                proto = _detect_entry_protocol(path, content, line=line, is_cdn=is_cdn)
+                return path, line, proto
+
+    # 4. Fallback to the component's own primary evidence line only if it is not CI/tooling noise.
+    for eid in comp.evidence_ids:
+        ev = proofs.get(eid)
+        if not ev or ev.path not in clean:
+            continue
+        low = ev.path.casefold()
+        if low.startswith((".circleci/", ".github/", ".gitlab")):
+            continue
+        proto = _detect_entry_protocol(ev.path, clean[ev.path], line=ev.line_start, is_cdn=is_cdn)
+        return ev.path, ev.line_start or 1, proto
+    return None
 
 
 def _attach_client_and_edge_entry(
@@ -292,13 +425,11 @@ def _attach_client_and_edge_entry(
         return
 
     platform_kind, platform_tech, platform_path = detect_client_platform(clean, components)
-    if not platform_path:
-        return
 
     # 1. Detect evidenced Edge / Gateway / CDN / Load Balancer layers from config/manifests.
-    cdn_ev: tuple[str, str, str] | None = None
-    lb_ev: tuple[str, str, str] | None = None
-    gw_ev: tuple[str, str, str] | None = None
+    cdn_ev: tuple[str, str, str, int | None] | None = None
+    lb_ev: tuple[str, str, str, int | None] | None = None
+    gw_ev: tuple[str, str, str, int | None] | None = None
     existing_edge_ids = sorted(
         (
             c.id
@@ -321,35 +452,83 @@ def _attach_client_and_edge_entry(
             components[cid].label.casefold(),
         ),
     )
+    has_existing_lb = any(
+        any(
+            k in components[eid].label.casefold() or k in components[eid].technology.casefold()
+            for k in (
+                "load",
+                "balancer",
+                "alb",
+                "nginx",
+                "ingress",
+                "haproxy",
+                "caddy",
+                "traefik",
+            )
+        )
+        for eid in existing_edge_ids
+    )
     for path, content in clean.items():
         low_path = path.casefold()
         if not cdn_ev:
             if "aws_cloudfront_distribution" in content:
-                cdn_ev = ("CDN · CloudFront", "CloudFront", path)
+                cdn_ev = (
+                    "CDN · CloudFront",
+                    "CloudFront",
+                    path,
+                    _line_of_match(content, re.compile(r"aws_cloudfront_distribution")),
+                )
             elif re.search(r"\bcloudflare\b", content, re.I) and low_path.endswith(
                 (".tf", ".yml", ".yaml", ".json", ".toml")
             ):
-                cdn_ev = ("CDN · Cloudflare", "Cloudflare", path)
-        if not lb_ev and not existing_edge_ids:
+                cdn_ev = (
+                    "CDN · Cloudflare",
+                    "Cloudflare",
+                    path,
+                    _line_of_match(content, re.compile(r"\bcloudflare\b", re.I)),
+                )
+        if not lb_ev and not has_existing_lb:
             if (
                 "aws_lb" in content
                 or "aws_alb" in content
                 or "alb.ingress.kubernetes.io" in content
             ):
-                lb_ev = ("Load Balancer", "AWS ALB", path)
+                lb_ev = (
+                    "Load Balancer",
+                    "AWS ALB",
+                    path,
+                    _line_of_match(
+                        content, re.compile(r"aws_alb|aws_lb|alb\.ingress\.kubernetes\.io")
+                    ),
+                )
             elif PurePosixPath(path).name.casefold() == "nginx.conf" or (
                 low_path.endswith((".yml", ".yaml")) and re.search(r"kind\s*:\s*Ingress\b", content)
             ):
                 is_nginx = "nginx" in low_path or "nginx" in content.casefold()
                 tech = "Nginx" if is_nginx else "Ingress"
-                lb_ev = ("Load Balancer", tech, path)
+                lb_ev = (
+                    "Load Balancer",
+                    tech,
+                    path,
+                    _line_of_match(content, re.compile(r"kind\s*:\s*Ingress\b|\blisten\b", re.I)),
+                )
         if not gw_ev:
             if "spring-cloud-starter-gateway" in content or "spring-cloud-gateway" in content:
-                gw_ev = ("API Gateway", "Spring Cloud Gateway", path)
+                gw_ev = (
+                    "API Gateway",
+                    "Spring Cloud Gateway",
+                    path,
+                    _line_of_match(content, re.compile(r"spring-cloud-(?:starter-)?gateway")),
+                )
             elif "spring-cloud-starter-netflix-eureka" in content:
-                gw_ev = ("Service Discovery", "Netflix Eureka", path)
+                gw_ev = (
+                    "Service Discovery",
+                    "Netflix Eureka",
+                    path,
+                    _line_of_match(content, re.compile(r"spring-cloud-starter-netflix-eureka")),
+                )
             elif PurePosixPath(path).name.casefold() in {"kong.yml", "kong.yaml"}:
-                gw_ev = ("API Gateway", "Kong", path)
+                gw_ev = ("API Gateway", "Kong", path, 1)
 
     # 2. Identify existing pure browser/mobile frontend vs server-side Web BFF (e.g. Spring ui).
     pure_client_techs = (
@@ -382,28 +561,8 @@ def _attach_client_and_edge_entry(
         bff.category = "infrastructure"
         bff.group_id = "group-infrastructure"
 
-    if pure_clients:
-        client_ids = [c.id for c in pure_clients]
-    else:
-        role_desc = {
-            "web_mobile": "Điểm truy cập người dùng (Web Browser & Mobile App) vào hệ thống.",
-            "mobile": "Điểm truy cập người dùng qua ứng dụng di động (Mobile App).",
-            "web": "Điểm truy cập người dùng qua trình duyệt (Web Client).",
-            "generic": "Điểm truy cập người dùng (Web / Mobile Client) vào hệ thống microservice.",
-        }[platform_kind]
-        client_id = node(
-            "client-app-entrypoint",
-            "frontend",
-            "Client App",
-            platform_tech,
-            platform_path,
-            basis="source" if platform_kind != "generic" else "configuration",
-            role=role_desc,
-        )
-        components[client_id].unit_kind = "application"
-        client_ids = [client_id]
-
     edge_chain: list[str] = list(existing_edge_ids)
+    cdn_id: str | None = None
     if cdn_ev:
         cdn_id = node(
             "edge-cdn",
@@ -413,10 +572,9 @@ def _attach_client_and_edge_entry(
             cdn_ev[2],
             basis="configuration",
             role=f"Mạng phân phối nội dung {cdn_ev[1]} phát hiện trong {cdn_ev[2]}.",
+            line=cdn_ev[3],
         )
         components[cdn_id].unit_kind = "application"
-        for cid in client_ids:
-            connect(cid, cdn_id, "HTTPS", "request", cdn_ev[2], protocol="HTTPS")
     if lb_ev:
         lb_id = node(
             "edge-lb",
@@ -426,6 +584,7 @@ def _attach_client_and_edge_entry(
             lb_ev[2],
             basis="configuration",
             role=f"Cân bằng tải / Reverse Proxy {lb_ev[1]} phát hiện trong {lb_ev[2]}.",
+            line=lb_ev[3],
         )
         components[lb_id].unit_kind = "application"
         edge_chain.insert(0, lb_id)
@@ -440,6 +599,7 @@ def _attach_client_and_edge_entry(
             gw_ev[2],
             basis="configuration",
             role=f"Cổng điều phối {gw_ev[1]} phát hiện trong {gw_ev[2]}.",
+            line=gw_ev[3],
         )
         components[gw_id].unit_kind = "application"
         edge_chain.append(gw_id)
@@ -450,18 +610,126 @@ def _attach_client_and_edge_entry(
         for c in backend_services
         if any(k in c.label.casefold() for k in ("gateway", "bff", "router", "edge"))
     ]
-    downstream_targets = (
-        [c.id for c in bff_entries] or gateway_backends or [c.id for c in backend_services[:4]]
+    if bff_entries:
+        downstream_targets = [c.id for c in bff_entries]
+    elif gateway_backends:
+        downstream_targets = gateway_backends
+    else:
+        # Prefer backend services with explicit HTTP/port evidence; skip seed/worker scripts.
+        evidenced_http_backends = []
+        for c in backend_services:
+            if c.category != "backend":
+                continue
+            has_compose_port = any(
+                find_compose_service_line(cc, c.label.strip(), r"^\s*ports\s*:") is not None
+                for _, cc in _compose_files(clean)
+            )
+            if has_compose_port:
+                evidenced_http_backends.append(c.id)
+                continue
+            if _NON_WEB_ENTRY_NAMES_RE.search(c.label):
+                continue
+            if _find_target_entry_evidence(c, clean, proofs) is not None:
+                evidenced_http_backends.append(c.id)
+        downstream_targets = (
+            evidenced_http_backends[:4]
+            or [
+                c.id
+                for c in backend_services
+                if c.category == "backend" and not _NON_WEB_ENTRY_NAMES_RE.search(c.label)
+            ][:4]
+        )
+
+    # Resolve real anchor evidence for Client App (never fall back to CI files like .circleci).
+    first_hop_id = cdn_id or (
+        edge_chain[0] if edge_chain else (downstream_targets[0] if downstream_targets else None)
     )
+    first_hop_ev = (
+        _find_target_entry_evidence(
+            components[first_hop_id], clean, proofs, is_cdn=(first_hop_id == cdn_id)
+        )
+        if first_hop_id and first_hop_id in components
+        else None
+    )
+    client_ev_path = platform_path or (first_hop_ev[0] if first_hop_ev else "")
+    client_ev_line = None if platform_path else (first_hop_ev[1] if first_hop_ev else None)
+    if not client_ev_path:
+        return
+
+    if pure_clients:
+        client_ids = [c.id for c in pure_clients]
+    else:
+        role_desc = {
+            "web_mobile": "Điểm truy cập người dùng (Web Browser & Mobile App) vào hệ thống.",
+            "mobile": "Điểm truy cập người dùng qua ứng dụng di động (Mobile App).",
+            "web": "Điểm truy cập người dùng qua trình duyệt (Web Client).",
+            "generic": (
+                f"Điểm truy cập người dùng vào cổng dịch vụ phát hiện tại {client_ev_path}."
+            ),
+        }[platform_kind]
+        client_id = node(
+            "client-app-entrypoint",
+            "frontend",
+            "Client App",
+            platform_tech,
+            client_ev_path,
+            basis="source" if platform_kind != "generic" else "configuration",
+            role=role_desc,
+            line=client_ev_line,
+        )
+        components[client_id].unit_kind = "application"
+        client_ids = [client_id]
+
+    if cdn_id and cdn_ev:
+        cdn_proto = _detect_entry_protocol(cdn_ev[2], clean[cdn_ev[2]], line=cdn_ev[3], is_cdn=True)
+        for cid in client_ids:
+            connect(
+                cid,
+                cdn_id,
+                cdn_proto,
+                "request",
+                cdn_ev[2],
+                protocol=cdn_proto,
+                line=cdn_ev[3],
+            )
+
     if edge_chain:
         first_edge = edge_chain[0]
-        for cid in client_ids:
-            if not any(e.source == cid and e.target == first_edge for e in edges.values()):
-                connect(cid, first_edge, "HTTPS", "request", platform_path, protocol="HTTPS")
+        edge_ev = _find_target_entry_evidence(components[first_edge], clean, proofs)
+        if edge_ev:
+            ev_path, ev_line, proto = edge_ev
+            for cid in client_ids:
+                # Drop reverse static-hosting proxy edge (e.g. nginx -> web-client) so the
+                # diagram shows one clean downward client -> edge flow instead of 2 opposite arrows.
+                for eid, existing in list(edges.items()):
+                    if existing.source == first_edge and existing.target == cid:
+                        del edges[eid]
+                if not any(e.source == cid and e.target == first_edge for e in edges.values()):
+                    connect(
+                        cid,
+                        first_edge,
+                        proto,
+                        "request",
+                        ev_path,
+                        protocol=proto,
+                        line=ev_line,
+                    )
         for idx in range(len(edge_chain) - 1):
             src_e, dst_e = edge_chain[idx], edge_chain[idx + 1]
             if not any(e.source == src_e and e.target == dst_e for e in edges.values()):
-                connect(src_e, dst_e, "HTTP/proxy", "request", platform_path, protocol="HTTP Proxy")
+                hop_ev = _find_target_entry_evidence(
+                    components[src_e], clean, proofs
+                ) or _find_target_entry_evidence(components[dst_e], clean, proofs)
+                if hop_ev:
+                    connect(
+                        src_e,
+                        dst_e,
+                        "HTTP/proxy",
+                        "request",
+                        hop_ev[0],
+                        protocol="HTTP Proxy",
+                        line=hop_ev[1],
+                    )
         last_edge = edge_chain[-1]
         already_routed = any(
             e.source == last_edge
@@ -470,25 +738,44 @@ def _attach_client_and_edge_entry(
             for e in edges.values()
         )
         if not already_routed:
+            edge_route_ev = _find_target_entry_evidence(components[last_edge], clean, proofs)
             for target_id in downstream_targets:
                 if target_id == last_edge:
                     continue
                 if not any(e.source == last_edge and e.target == target_id for e in edges.values()):
-                    connect(
-                        last_edge,
-                        target_id,
-                        "HTTP/proxy",
-                        "request",
-                        platform_path,
-                        protocol="HTTP Proxy",
+                    hop_ev = (
+                        _find_target_entry_evidence(components[target_id], clean, proofs)
+                        or edge_route_ev
                     )
+                    if hop_ev:
+                        connect(
+                            last_edge,
+                            target_id,
+                            "HTTP/proxy",
+                            "request",
+                            hop_ev[0],
+                            protocol="HTTP Proxy",
+                            line=hop_ev[1],
+                        )
     else:
         for cid in client_ids:
             for target_id in downstream_targets:
                 if cid == target_id:
                     continue
                 if not any(e.source == cid and e.target == target_id for e in edges.values()):
-                    connect(cid, target_id, "HTTPS", "request", platform_path, protocol="HTTPS")
+                    target_ev = _find_target_entry_evidence(components[target_id], clean, proofs)
+                    if not target_ev:
+                        continue
+                    ev_path, ev_line, proto = target_ev
+                    connect(
+                        cid,
+                        target_id,
+                        proto,
+                        "request",
+                        ev_path,
+                        protocol=proto,
+                        line=ev_line,
+                    )
 
 
 def identity(*values):
@@ -657,9 +944,10 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         env="application",
         basis="source",
         role=None,
+        line=None,
     ):
         key = identity(key, env)
-        proof = evidence(path, pattern)
+        proof = evidence(path, pattern, line=line)
         if key not in components:
             components[key] = SystemComponent(
                 id=key,
@@ -906,7 +1194,7 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         (
             "database",
             "Redis",
-            r"\b(?:createClient|new\s+Redis)\s*\(",
+            r"(?:\b(?:createClient|new\s+Redis|redis\.Redis)\s*\(|\bRedis\s*\(\s*host\s*=)",
             "Khởi tạo cache",
             "configuration",
         ),
@@ -1524,7 +1812,7 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
     for subsystem in subsystems:
         remapped = [merged_components.get(i, i) for i in subsystem.component_ids]
         subsystem.component_ids = list(dict.fromkeys(i for i in remapped if i in components))
-    discover_inter_service_calls(clean, components, edges, proofs, node, connect)
+    discover_inter_service_calls(clean, components, edges, proofs, node, connect, evidence=evidence)
 
     # Polyglot External Service detection (Payment/Bank/Email/OAuth/Cloud APIs) after all
     # Compose & language services have been reconciled into canonical overview nodes.
@@ -1539,12 +1827,17 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             scope_owners.append((prefix, resolved_cid))
     wrappers = {"src", "services", "microservices", "apps", "packages", "modules"}
     for cid, comp in components.items():
-        if comp.environment != "application" or comp.category not in {
-            "backend",
-            "frontend",
-            "worker",
-            "infrastructure",
-        }:
+        if (
+            comp.environment != "application"
+            or comp.technology in {"Logical service", "Logical module"}
+            or comp.category
+            not in {
+                "backend",
+                "frontend",
+                "worker",
+                "infrastructure",
+            }
+        ):
             continue
         for eid in comp.evidence_ids:
             ev = proofs.get(eid)
