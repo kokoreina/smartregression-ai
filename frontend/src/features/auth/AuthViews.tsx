@@ -36,17 +36,44 @@ export function FormNotice({ error = false, children, id }: { error?: boolean; c
   return <div id={id} className={`form-notice ${error ? 'is-error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div>
 }
 
+const PASSWORD_RULES = [
+  { id: 'len', label: 'Tối thiểu 8 ký tự (8–128)', test: (v: string) => v.length >= 8 && v.length <= 128 },
+  { id: 'upper', label: 'Chữ cái viết hoa (A–Z)', test: (v: string) => /[A-Z]/.test(v) },
+  { id: 'lower', label: 'Chữ cái viết thường (a–z)', test: (v: string) => /[a-z]/.test(v) },
+  { id: 'digit', label: 'Chữ số (0–9)', test: (v: string) => /[0-9]/.test(v) },
+  { id: 'special', label: 'Ký tự đặc biệt (!@#$%&*...)', test: (v: string) => /[^A-Za-z0-9\s]/.test(v) },
+] as const
+
+function isStrongPassword(value: string): boolean {
+  return PASSWORD_RULES.every(rule => rule.test(value))
+}
+
 export function PasswordField({ name = 'password', label = 'Mật khẩu', current = false, confirm = false, invalid = false, describedBy }: {
   name?: string; label?: string; current?: boolean; confirm?: boolean; invalid?: boolean; describedBy?: string
 }) {
   const [visible, setVisible] = useState(false)
+  const [draft, setDraft] = useState('')
+  const showRules = !current && !confirm
   return <div className="field"><label htmlFor={name}>{label}</label>
     <div className="password-field"><input id={name} name={name} type={visible ? 'text' : 'password'} required
-      minLength={current ? 1 : 12} maxLength={128} autoComplete={current ? 'current-password' : 'new-password'}
-      aria-invalid={invalid || undefined} aria-describedby={describedBy ?? (current || confirm ? undefined : `${name}-hint`)} />
+      minLength={current ? 1 : 8} maxLength={128} autoComplete={current ? 'current-password' : 'new-password'}
+      onChange={showRules ? e => setDraft(e.target.value) : undefined}
+      aria-invalid={invalid || undefined} aria-describedby={describedBy ?? (showRules ? `${name}-hint` : undefined)} />
       <button type="button" aria-label={`${visible ? 'Ẩn' : 'Hiện'} ${label.toLowerCase()}`}
         aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? 'Ẩn' : 'Hiện'}</button></div>
-    {!current && !confirm && <small id={`${name}-hint`}>12–128 ký tự. Có thể dùng trình quản lý mật khẩu.</small>}
+    {showRules && (
+      <ul id={`${name}-hint`} className="password-rules" aria-label="Yêu cầu mật khẩu">
+        {PASSWORD_RULES.map(rule => {
+          const ok = rule.test(draft)
+          return (
+            <li key={rule.id} className={draft ? (ok ? 'is-met' : 'is-missing') : ''}>
+              <span aria-hidden="true">{ok ? '✓' : '•'}</span>
+              <span>{rule.label}</span>
+            </li>
+          )
+        })}
+      </ul>
+    )}
   </div>
 }
 
@@ -216,6 +243,10 @@ export function AuthForm({ kind }: { kind: Kind }) {
     const form = event.currentTarget
     const data = new FormData(form)
     const value = (name: string) => String(data.get(name) ?? '')
+    if ((kind === 'register' || kind === 'reset') && !isStrongPassword(value('password'))) {
+      setError('Mật khẩu phải từ 8 ký tự trở lên và có ít nhất 1 chữ hoa, 1 chữ thường, 1 chữ số và 1 ký tự đặc biệt.')
+      form.querySelector<HTMLInputElement>('[name=password]')?.focus(); return
+    }
     if ((kind === 'register' || kind === 'reset') && value('password') !== value('confirm')) {
       setError('Hai mật khẩu chưa khớp.'); form.querySelector<HTMLInputElement>('[name=confirm]')?.focus(); return
     }
@@ -463,7 +494,17 @@ export function AccountView({ user }: { user: CurrentUser }) {
     if (inFlight.current) return
     const form = event.currentTarget
     const data = new FormData(form)
-    if (mode === 'password' && data.get('password') !== data.get('confirm')) { setError('Hai mật khẩu chưa khớp.'); return }
+    if (mode === 'password') {
+      const nextPassword = String(data.get('password') ?? '')
+      if (!isStrongPassword(nextPassword)) {
+        setError('Mật khẩu cần tối thiểu 8 ký tự và có đủ chữ hoa, chữ thường, chữ số và ký tự đặc biệt.')
+        return
+      }
+      if (nextPassword !== String(data.get('confirm') ?? '')) {
+        setError('Hai mật khẩu chưa khớp.')
+        return
+      }
+    }
     setBusy(true); inFlight.current = true; setError(''); setMessage('')
     try {
       if (mode === 'password') {

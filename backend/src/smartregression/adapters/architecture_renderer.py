@@ -1388,8 +1388,35 @@ def _presentation_page_css() -> str:
         ".semantic-passport-badges span{"
         "padding:0.1rem 0.34rem!important;font-size:0.54rem!important}"
         ".semantic-passport-id{display:none!important}"
-        ".semantic-passport-reach{gap:0.3rem!important;margin-top:0.35rem!important}"
-        ".semantic-passport-reach > *{padding:0.26rem 0.42rem!important}"
+        "#btn-focus-copy,"
+        '.semantic-passport-meta [data-passport="context"],'
+        '.semantic-passport-meta [data-passport="tag"],'
+        '.semantic-passport-meta [data-passport="id"],'
+        ".semantic-passport-reach{display:none!important}"
+        ".sr-exp-src{display:flex;align-items:center;justify-content:space-between;gap:6px;"
+        "padding:6px 8px;border-radius:6px;background:rgba(148,163,184,0.1);margin-bottom:8px;"
+        "font-size:0.62rem;color:var(--text-muted)}"
+        ".sr-exp-src code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+        "color:var(--text);font-size:0.61rem}"
+        ".sr-exp-sec{margin-top:8px}"
+        ".sr-exp-sec-title{font-size:0.56rem;font-weight:800;letter-spacing:0.08em;"
+        "text-transform:uppercase;color:var(--frontend-stroke);margin-bottom:5px}"
+        ".sr-exp-item{display:grid;gap:3px;padding:6px 8px;margin-bottom:5px;border-radius:6px;"
+        "border:1px solid var(--toolbar-border);background:rgba(15,23,42,0.22)}"
+        'html[data-sr-mode="projector"] .sr-exp-item{background:rgba(241,245,249,0.85)}'
+        ".sr-exp-top{display:flex;align-items:center;justify-content:space-between;gap:6px}"
+        ".sr-exp-top strong{font-size:0.67rem;color:var(--text);overflow:hidden;"
+        "text-overflow:ellipsis;white-space:nowrap}"
+        ".sr-exp-badge{flex:none;padding:1px 5px;border-radius:999px;font-size:0.54rem;"
+        "font-weight:700;border:1px solid var(--frontend-stroke);color:var(--frontend-stroke)}"
+        ".sr-exp-bot{display:flex;align-items:center;justify-content:space-between;gap:6px;"
+        "font-size:0.58rem;color:var(--text-muted)}"
+        ".sr-exp-why{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+        ".sr-exp-gh{flex:none;padding:2px 6px!important;border-radius:5px!important;"
+        "border:1px solid var(--frontend-stroke)!important;color:var(--frontend-stroke)!important;"
+        "background:transparent!important;font-size:0.56rem!important;font-weight:700!important;"
+        "cursor:pointer!important}"
+        ".sr-exp-gh:hover{background:var(--toolbar-hover)!important}"
         ".relationship-lens-list{"
         "max-height:min(12.5rem,36vh)!important;padding:0.28rem!important}"
         ".relationship-lens-group-title{padding:0.18rem 0.3rem 0.1rem!important}"
@@ -1404,6 +1431,88 @@ def _presentation_page_css() -> str:
         "white-space:pre-line!important;line-height:1.5!important;"
         "font-size:0.68rem!important;margin:0 0 0.6rem!important}"
     )
+
+
+def _short_edge_why(proto: str, kind: str, target_cat: str) -> str:
+    low = (proto or "").casefold()
+    if "proxy" in low:
+        return "Chuyển tiếp HTTP"
+    if "rest" in low:
+        return "Gọi dịch vụ ngoài" if target_cat == "external" else "Gọi API đồng bộ"
+    if low in {"http", "https"}:
+        return "Truy cập giao diện web"
+    if "grpc" in low:
+        return "Gọi RPC đồng bộ"
+    if "sql" in low or "mongo" in low or "dynamo" in low:
+        return "Đọc/ghi cơ sở dữ liệu"
+    if "redis" in low:
+        return "Đọc/ghi bộ nhớ đệm"
+    if "sub" in low:
+        return "Nhận sự kiện bất đồng bộ"
+    if "pub" in low or "amqp" in low or "kafka" in low or kind == "message":
+        return "Phát sự kiện bất đồng bộ"
+    if kind == "storage":
+        return "Đọc/ghi dữ liệu"
+    return "Kết nối dịch vụ"
+
+
+def _build_explain_map(document, candidate: dict) -> dict[str, dict]:
+    """Build concise, evidence-linked explanation payloads for each rendered node."""
+    proofs = {p.id: p for p in document.evidence}
+    comps_by_id = {c.id: c for c in document.components}
+    rels_by_id = {r.id: r for r in document.relationships}
+    cand_labels = {c["id"]: c["label"] for c in candidate.get("components", [])}
+    out_map: dict[str, list[dict]] = {cid: [] for cid in cand_labels}
+    in_map: dict[str, list[dict]] = {cid: [] for cid in cand_labels}
+
+    for conn in candidate.get("connections", []):
+        src_id, tgt_id = conn.get("from", ""), conn.get("to", "")
+        if src_id not in cand_labels or tgt_id not in cand_labels:
+            continue
+        rel = rels_by_id.get(conn.get("id", ""))
+        if rel is None:
+            rel = next(
+                (r for r in document.relationships if r.source == src_id and r.target == tgt_id),
+                None,
+            )
+        ev0 = proofs.get(rel.evidence_ids[0]) if rel and rel.evidence_ids else None
+        proto = conn.get("label") or (rel.protocol if rel else "") or ""
+        kind = rel.kind if rel else "request"
+        tgt_cat = comps_by_id[tgt_id].category if tgt_id in comps_by_id else ""
+        why = _short_edge_why(proto, kind, tgt_cat)
+        ev_path = ev0.path if ev0 else ""
+        ev_line = ev0.line_start if ev0 else 1
+        out_map[src_id].append(
+            {
+                "peer": cand_labels[tgt_id],
+                "proto": proto,
+                "why": why,
+                "path": ev_path,
+                "line": ev_line,
+            }
+        )
+        in_map[tgt_id].append(
+            {
+                "peer": cand_labels[src_id],
+                "proto": proto,
+                "why": why,
+                "path": ev_path,
+                "line": ev_line,
+            }
+        )
+
+    payload: dict[str, dict] = {}
+    for comp in candidate.get("components", []):
+        cid = comp["id"]
+        doc_comp = comps_by_id.get(cid)
+        ev0 = proofs.get(doc_comp.evidence_ids[0]) if doc_comp and doc_comp.evidence_ids else None
+        payload[cid] = {
+            "title": comp["label"],
+            "src": {"path": ev0.path, "line": ev0.line_start} if ev0 else None,
+            "out": out_map.get(cid, []),
+            "in": in_map.get(cid, []),
+        }
+    return payload
 
 
 def _render_native(serialized, view, group):
@@ -1671,7 +1780,15 @@ def _render_native(serialized, view, group):
         'data-composition-frame-kind="region"', 'data-composition-frame-kind="subsystem"'
     )
     nonce = secrets.token_hex(16)
-    bridge = """(()=>{'use strict';const nonce=NONCE;let silent=false;let manualTheme=false;
+    explain_map = _build_explain_map(document, candidate)
+    explain_json = (
+        json.dumps(explain_map, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    bridge = """(()=>{'use strict';const nonce=NONCE;const explainMap=EXPLAIN_MAP;
+ let silent=false;let manualTheme=false;
  let lockedIds=null;let hoveredNodeId=null;let stageMode=false;let displayMode='dark-hc';
  let compactMode=false;let flowMode=false;let baseVB=null;let currentVB=null;let camAnim=null;
  let activeRegion='all';let isPanning=false;let movedDuringPan=false;
@@ -2213,6 +2330,73 @@ def _render_native(serialized, view, group):
    });
   });
  };
+ const renderRichExplanation=nid=>{
+  const body=document.getElementById('focus-explanation-body');
+  const titleEl=document.getElementById('focus-explanation-title');
+  const info=nid?explainMap[nid]:null;
+  if(!body||!info)return;
+  if(titleEl)titleEl.textContent=info.title;
+  body.textContent='';
+  const mkGhBtn=(path,line)=>{
+   const b=document.createElement('button');
+   b.type='button';b.className='sr-exp-gh';b.textContent='GitHub ↗';
+   b.title='Mở file bằng chứng trên GitHub';
+   b.addEventListener('click',ev=>{
+    ev.stopPropagation();
+    parent.postMessage({type:'architecture-open-github',nonce,path,line:line||1},'*');
+   });
+   return b;
+  };
+  if(info.src&&info.src.path){
+   const box=document.createElement('div');box.className='sr-exp-src';
+   const c=document.createElement('code');
+   c.textContent=info.src.path+(info.src.line?':L'+info.src.line:'');
+   c.title=c.textContent;
+   box.appendChild(c);box.appendChild(mkGhBtn(info.src.path,info.src.line));
+   body.appendChild(box);
+  }
+  const addSection=(heading,items,arrow)=>{
+   if(!items||!items.length)return;
+   const sec=document.createElement('div');sec.className='sr-exp-sec';
+   const h=document.createElement('div');h.className='sr-exp-sec-title';
+   h.textContent=heading+' ('+items.length+')';
+   sec.appendChild(h);
+   items.forEach(item=>{
+    const row=document.createElement('div');row.className='sr-exp-item';
+    const top=document.createElement('div');top.className='sr-exp-top';
+    const name=document.createElement('strong');
+    name.textContent=arrow+' '+item.peer;
+    top.appendChild(name);
+    if(item.proto){
+     const badge=document.createElement('span');badge.className='sr-exp-badge';
+     badge.textContent=item.proto;top.appendChild(badge);
+    }
+    row.appendChild(top);
+    const bot=document.createElement('div');bot.className='sr-exp-bot';
+    const why=document.createElement('span');why.className='sr-exp-why';
+    const shortFile=item.path?item.path.split('/').pop()+(item.line?':L'+item.line:''):'';
+    why.textContent=item.why+(shortFile?' · '+shortFile:'');
+    why.title=item.path?(item.why+' — '+item.path+(item.line?':L'+item.line:'')):item.why;
+    bot.appendChild(why);
+    if(item.path)bot.appendChild(mkGhBtn(item.path,item.line));
+    row.appendChild(bot);sec.appendChild(row);
+   });
+   body.appendChild(sec);
+  };
+  addSection('Gọi đi',info.out,'→');
+  addSection('Được gọi vào',info.in,'←');
+ };
+ const expEl=document.getElementById('focus-explanation');
+ if(expEl&&typeof MutationObserver!=='undefined'){
+  new MutationObserver(()=>{
+   if(!expEl.hidden){
+    const sel=document.querySelector('svg [data-node-id][data-focus-selected]');
+    const cur=lockedIds&&lockedIds.anchor?lockedIds.anchor
+     :(sel?sel.getAttribute('data-node-id')||'':'');
+    if(cur)renderRichExplanation(cur);
+   }
+  }).observe(expEl,{attributes:true,attributeFilter:['hidden']});
+ }
  const dockPassportAwayFrom=nid=>{
   const place=()=>{
    const chip=document.querySelector('.focus-chip');
@@ -2381,7 +2565,7 @@ def _render_native(serialized, view, group):
  const renderedIds=Array.from(document.querySelectorAll('svg [data-node-id]'))
   .map(el=>el.getAttribute('data-node-id')).filter(Boolean);
  parent.postMessage({type:'architecture-ready',nonce,nodeIds:renderedIds},'*');
-})();""".replace("NONCE", json.dumps(nonce))
+})();""".replace("NONCE", json.dumps(nonce)).replace("EXPLAIN_MAP", explain_json)
     extra = "<style>" + "".join(css) + "</style><script>" + bridge + "</script>"
     html = html.replace("</body>", extra + "</body>")
     hashes = [

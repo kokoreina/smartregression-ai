@@ -21,6 +21,10 @@ main.auth-main { width: 100%; max-width: none; padding: 50px clamp(24px, 5vw, 90
 .field small, .muted { color: var(--sr-muted); font-size: 13px; }
 .password-field { display: flex; gap: 8px; }
 .password-field button { flex-shrink: 0; min-width: 55px; }
+.password-rules { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 3px; font-size: 12.5px; color: var(--sr-muted); }
+.password-rules li { display: flex; align-items: center; gap: 6px; }
+.password-rules li.is-met { color: #16a34a; font-weight: 600; }
+.password-rules li.is-missing { color: #d97706; }
 .primary-button { color: #fff; background: var(--sr-action); border: 1px solid var(--sr-action); font-weight: 700; padding: 13px 20px; }
 .primary-button:hover { background: #194c33; }
 .confirm-dialog { border: 1px solid var(--sr-border); border-radius: var(--sr-radius); padding: 28px; max-width: min(460px, calc(100vw - 32px)); color: var(--sr-ink); }.confirm-dialog::backdrop { background: #102b2988; }.dialog-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }

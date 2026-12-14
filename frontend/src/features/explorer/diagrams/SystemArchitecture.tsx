@@ -393,6 +393,25 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
         return
       }
       if(event.data.type==='architecture-close'){closeProjectorStage();return}
+      if(event.data.type==='architecture-open-github' && typeof event.data.path==='string'){
+        const rawPath = event.data.path.trim().replace(/^\/+/, '')
+        const lineNum = typeof event.data.line === 'number' && Number.isFinite(event.data.line) && event.data.line >= 1
+          ? Math.floor(event.data.line)
+          : 1
+        const repoBase = (doc.repository_url ?? '').replace(/\/+$/, '')
+        if (
+          repoBase.startsWith('https://github.com/') &&
+          rawPath &&
+          !rawPath.includes('..') &&
+          !rawPath.includes('://') &&
+          doc.commit
+        ) {
+          const encoded = rawPath.split('/').map(encodeURIComponent).join('/')
+          const targetUrl = `${repoBase}/blob/${encodeURIComponent(doc.commit)}/${encoded}#L${lineNum}`
+          window.open(targetUrl, '_blank', 'noopener,noreferrer')
+        }
+        return
+      }
       if(event.data.type==='architecture-fullscreen'){
         if (expanded) closeProjectorStage()
         else openProjectorStage()
@@ -408,7 +427,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       }
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[render,renderKey,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,stageLiveMotion,postStageSignals,openProjectorStage,closeProjectorStage])
+  },[render,renderKey,doc.repository_url,doc.commit,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,stageLiveMotion,postStageSignals,openProjectorStage,closeProjectorStage])
   useEffect(()=>{ if(expanded) dialog.current?.showModal();else if(dialog.current?.open){dialog.current.close()} },[expanded])
   function select(key:string,value:string){
     sourceFlight.current++;setSource(null);setActiveProofId('')

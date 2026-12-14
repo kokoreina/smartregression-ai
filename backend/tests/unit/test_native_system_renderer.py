@@ -189,3 +189,116 @@ def test_short_edge_label_formats_raw_routes_and_long_names_cleanly():
     assert (
         _short_edge_label(SimpleNamespace(label="DB · db", assessment="inferred")) == "AI · DB · db"
     )
+
+
+def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_passport_clutter():
+    from smartregression.contracts.architecture_system import (
+        SystemComponent,
+        SystemCoverage,
+        SystemDocument,
+        SystemGroup,
+        SystemRelationship,
+        SystemView,
+    )
+    from smartregression.contracts.explorer import GraphEvidence
+
+    sha = "b" * 40
+    ev_gw = GraphEvidence(
+        id="ev-gw",
+        commit=sha,
+        path="api-gateway/src/server.js",
+        line_start=16,
+        line_end=24,
+    )
+    ev_call = GraphEvidence(
+        id="ev-call",
+        commit=sha,
+        path="api-gateway/src/routes/users.js",
+        line_start=42,
+        line_end=45,
+    )
+    ev_user = GraphEvidence(
+        id="ev-user",
+        commit=sha,
+        path="user-service/src/server.js",
+        line_start=10,
+        line_end=18,
+    )
+    doc = SystemDocument(
+        repository_url="https://github.com/fixture/lms",
+        commit=sha,
+        title="Kiến trúc tổng thể dự án",
+        introduction="Fixture",
+        components=[
+            SystemComponent(
+                id="svc-gw",
+                label="api-gateway",
+                category="backend",
+                group_id="grp-backend",
+                technology="JS · Express",
+                role="API api-gateway",
+                basis="source",
+                assessment="observed",
+                evidence_ids=["ev-gw"],
+            ),
+            SystemComponent(
+                id="svc-user",
+                label="user-service",
+                category="backend",
+                group_id="grp-backend",
+                technology="JS · Express",
+                role="API user-service",
+                basis="source",
+                assessment="observed",
+                evidence_ids=["ev-user"],
+            ),
+        ],
+        relationships=[
+            SystemRelationship(
+                id="rel-gw-user",
+                source="svc-gw",
+                target="svc-user",
+                label="HTTP/REST",
+                kind="request",
+                condition="Gọi HTTP/REST trong api-gateway/src/routes/users.js.",
+                assessment="observed",
+                evidence_ids=["ev-call"],
+            )
+        ],
+        groups=[
+            SystemGroup(
+                id="grp-backend",
+                label="Backend",
+                category="backend",
+                component_ids=["svc-gw", "svc-user"],
+            )
+        ],
+        views=[
+            SystemView(
+                id="overview",
+                label="Tổng quan dự án",
+                description="Overview",
+                component_ids=["svc-gw", "svc-user"],
+                relationship_ids=["rel-gw-user"],
+            )
+        ],
+        flows=[],
+        evidence=[ev_gw, ev_call, ev_user],
+        coverage=SystemCoverage(indexed_files=3, inventory_entries=3, eligible_files=3),
+    )
+    rendered = render_native(doc)
+    html = rendered["html"]
+
+    # Clutter hidden in Semantic Passport
+    assert "#btn-focus-copy" in html
+    assert ".semantic-passport-reach" in html
+    assert '[data-passport="context"]' in html
+    assert '[data-passport="tag"]' in html
+    assert '[data-passport="id"]' in html
+
+    # Structured concise explanation payload + GitHub postMessage action
+    assert "architecture-open-github" in html
+    assert "api-gateway/src/routes/users.js" in html
+    assert "Gọi API đồng bộ" in html
+    assert '"line": 42' in html
+    assert "GitHub ↗" in html

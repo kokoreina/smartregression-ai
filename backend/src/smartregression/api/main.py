@@ -314,11 +314,32 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         if request.url.path.startswith("/api/v1/auth/"):
+            errs = exc.errors()
+            is_weak_pw = any(
+                "weak_password" in str(e.get("msg", ""))
+                or (
+                    "password" in (e.get("loc") or ())
+                    and e.get("type")
+                    in {
+                        "string_too_short",
+                        "too_short",
+                        "string_too_long",
+                        "too_long",
+                        "value_error",
+                    }
+                )
+                for e in errs
+            )
             return JSONResponse(
                 status_code=422,
                 content=AuthErrorResponse(
-                    code="invalid_request",
-                    message="Thông tin chưa hợp lệ. Kiểm tra email, mật khẩu và biểu mẫu.",
+                    code="weak_password" if is_weak_pw else "invalid_request",
+                    message=(
+                        "Mật khẩu phải từ 8 ký tự trở lên và gồm ít nhất 1 chữ hoa, "
+                        "1 chữ thường, 1 chữ số và 1 ký tự đặc biệt."
+                        if is_weak_pw
+                        else "Thông tin chưa hợp lệ. Kiểm tra email, mật khẩu và biểu mẫu."
+                    ),
                 ).model_dump(),
             )
         return JSONResponse(

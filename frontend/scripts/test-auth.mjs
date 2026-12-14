@@ -29,7 +29,8 @@ try {
     assert(!html.includes('localStorage'))
     checks++
   }
-  assert(view(createElement(PasswordField)).includes('minLength="12"'))
+  assert(view(createElement(PasswordField)).includes('minLength="8"'))
+  assert(view(createElement(PasswordField)).includes('Tối thiểu 8 ký tự'))
   assert(view(createElement(PasswordField)).includes('autoComplete="new-password"'))
   assert(view(createElement(PasswordField, { current: true })).includes('autoComplete="current-password"'))
   const user = { schema_version: '1.0.0', id: 'a', email: 'huy@example.com', display_name: '<script>alert(1)</script>', verified: true }
