@@ -25,6 +25,7 @@ from smartregression.core.architecture_discovery import (
     package_roots,
     supporting_source,
 )
+from smartregression.core.architecture_interactions import enrich_static_service_interactions
 from smartregression.core.architecture_services import (
     discover_domain_services,
     discover_inter_service_calls,
@@ -38,7 +39,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context12"
+ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context14"
 CATEGORIES = {
     "frontend": "Client App",
     "backend": "Service",
@@ -1901,6 +1902,7 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
             proto = "SMTP" if "smtp" in technology.casefold() else "HTTPS/REST"
             connect(matched_owner, target, label, kind, path, pattern, protocol=proto)
     _attach_client_and_edge_entry(clean, components, edges, proofs, node, connect)
+    enrich_static_service_interactions(clean, components, edges, proofs)
     # CI-only results must not suppress the application/documentation fallback.
     if not any(c.environment == "application" for c in components.values()) and clean:
         readme = next((p for p in clean if PurePosixPath(p).name.lower() == "readme.md"), None)
