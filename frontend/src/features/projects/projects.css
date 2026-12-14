@@ -492,6 +492,11 @@
   font-weight: 550;
 }
 
+.sr-status-txt.is-info {
+  color: var(--primary);
+  font-weight: 550;
+}
+
 .sr-status-txt.is-ok {
   color: var(--sr-t-muted);
 }
@@ -508,6 +513,7 @@
 }
 
 .sr-dot.is-ok { background: var(--sr-t-emerald); }
+.sr-dot.is-info { background: var(--primary); }
 .sr-dot.is-warn { background: var(--sr-t-amber); }
 
 .sr-prj-card-time {
@@ -628,9 +634,22 @@
 /* Trash Horizontal List (64px rows) */
 .sr-trash-header-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
+}
+
+.sr-trash-header-actions .sr-ui-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .sr-trash-header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }
 
 .sr-trash-list {

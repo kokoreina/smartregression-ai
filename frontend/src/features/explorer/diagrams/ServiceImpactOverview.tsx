@@ -95,6 +95,7 @@ function ServiceDeepAiBlock({
   error,
   archived,
   onRequest,
+  onRegenerate,
 }: {
   serviceLabel: string
   explanation: ServiceDeepAiExplanation | null
@@ -102,10 +103,16 @@ function ServiceDeepAiBlock({
   error: string
   archived: boolean
   onRequest: () => void
+  onRegenerate: () => void
 }) {
+  const [collapsed, setCollapsed] = useState(false)
+
   if (explanation) {
     return (
-      <div className="sio-deep-ai-box" aria-label={`Giải thích sâu từ AI cho ${serviceLabel}`}>
+      <div
+        className={`sio-deep-ai-box${collapsed ? ' is-collapsed' : ''}`}
+        aria-label={`Giải thích sâu từ AI cho ${serviceLabel}`}
+      >
         <div className="sio-deep-ai-head">
           <div className="sio-deep-ai-title">
             <span className={`sio-risk-pill is-${explanation.overall_risk}`}>
@@ -113,35 +120,69 @@ function ServiceDeepAiBlock({
             </span>
             <strong>{explanation.headline}</strong>
           </div>
-          <span className="sio-ai-meta">
-            ✨ {explanation.provider} · {explanation.model} · Lưu dùng chung
-          </span>
+          <div className="sio-deep-ai-meta-row">
+            <span className="sio-ai-meta">
+              ✨ {explanation.provider} · {explanation.model} · Lưu dùng chung
+            </span>
+            <div className="sio-deep-ai-actions">
+              <button
+                type="button"
+                className="sio-deep-ai-action-btn"
+                onClick={() => setCollapsed(prev => !prev)}
+                aria-expanded={!collapsed}
+              >
+                {collapsed ? 'Mở rộng' : 'Thu gọn'}
+              </button>
+              <button
+                type="button"
+                className="sio-deep-ai-action-btn"
+                disabled={busy || archived}
+                onClick={onRegenerate}
+                title="Gọi AI tạo lại phân tích mới nhất cho service này"
+              >
+                {busy ? (
+                  <>
+                    <span className="sio-btn-spinner" aria-hidden="true" />
+                    Đang tạo lại…
+                  </>
+                ) : (
+                  '↻ Tạo lại'
+                )}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="sio-deep-ai-grid">
-          <div>
-            <span className="sio-deep-ai-label">Thay đổi cụ thể (AI phân tích)</span>
-            <p>{explanation.what_changed}</p>
-          </div>
-          <div>
-            <span className="sio-deep-ai-label">Tác động &amp; lan truyền chi tiết</span>
-            <p>{explanation.impact_detail}</p>
-          </div>
-        </div>
+        {error && <FormNotice error>{error}</FormNotice>}
 
-        {(explanation.recommended_checks?.length ?? 0) > 0 && (
-          <div className="sio-ai-checks">
-            <strong>Kịch bản / luồng nên ưu tiên kiểm tra cho {serviceLabel}:</strong>
-            <ul>
-              {explanation.recommended_checks!.map((chk, idx) => (
-                <li key={idx}>{chk}</li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {!collapsed && (
+          <>
+            <div className="sio-deep-ai-grid">
+              <div>
+                <span className="sio-deep-ai-label">Thay đổi cụ thể (AI phân tích)</span>
+                <p>{explanation.what_changed}</p>
+              </div>
+              <div>
+                <span className="sio-deep-ai-label">Tác động &amp; lan truyền chi tiết</span>
+                <p>{explanation.impact_detail}</p>
+              </div>
+            </div>
 
-        {explanation.who_should_care && (
-          <p className="sio-care-note">👉 Ai nên chú ý: {explanation.who_should_care}</p>
+            {(explanation.recommended_checks?.length ?? 0) > 0 && (
+              <div className="sio-ai-checks">
+                <strong>Kịch bản / luồng nên ưu tiên kiểm tra cho {serviceLabel}:</strong>
+                <ul>
+                  {explanation.recommended_checks!.map((chk, idx) => (
+                    <li key={idx}>{chk}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {explanation.who_should_care && (
+              <p className="sio-care-note">👉 Ai nên chú ý: {explanation.who_should_care}</p>
+            )}
+          </>
         )}
       </div>
     )
@@ -386,7 +427,7 @@ export function ServiceImpactOverview({
     }
   }, [])
 
-  async function requestServiceDeepAi(serviceId: string) {
+  async function requestServiceDeepAi(serviceId: string, force = false) {
     if (!overview || busyByService[serviceId] || archived) return
     setBusyByService(prev => ({ ...prev, [serviceId]: true }))
     setErrorByService(prev => ({ ...prev, [serviceId]: '' }))
@@ -398,6 +439,7 @@ export function ServiceImpactOverview({
           commit: overview.target_commit,
           ...(overview.base_commit ? { base: overview.base_commit } : {}),
           service_id: serviceId,
+          ...(force ? { force: true } : {}),
           idempotency_key: `svc-ai-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
         },
       )
@@ -574,6 +616,12 @@ export function ServiceImpactOverview({
                   >
                     {boundaryScopeLabel[svc.boundary_scope ?? 'boundary']}
                   </span>
+                  {svc.cosmetic_only && (
+                    <span className="sio-semantic-pill is-cosmetic">Chỉ đổi hình thức (No-op)</span>
+                  )}
+                  {svc.observational_only && (
+                    <span className="sio-semantic-pill is-observational">Chỉ log/debug · Tác động thấp</span>
+                  )}
                   {(svc.touched_layers ?? []).map(layer => (
                     <span key={layer} className="sio-layer-pill">
                       {layer}
@@ -628,7 +676,8 @@ export function ServiceImpactOverview({
                     busy={Boolean(busyByService[svc.id])}
                     error={errorByService[svc.id] ?? ''}
                     archived={archived}
-                    onRequest={() => void requestServiceDeepAi(svc.id)}
+                    onRequest={() => void requestServiceDeepAi(svc.id, false)}
+                    onRegenerate={() => void requestServiceDeepAi(svc.id, true)}
                   />
                 </div>
 
@@ -736,7 +785,8 @@ export function ServiceImpactOverview({
                     busy={Boolean(busyByService[item.id])}
                     error={errorByService[item.id] ?? ''}
                     archived={archived}
-                    onRequest={() => void requestServiceDeepAi(item.id)}
+                    onRequest={() => void requestServiceDeepAi(item.id, false)}
+                    onRegenerate={() => void requestServiceDeepAi(item.id, true)}
                   />
                 </article>
               )

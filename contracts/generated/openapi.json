@@ -1684,6 +1684,11 @@
             "title": "Changed Symbols",
             "type": "array"
           },
+          "cosmetic_only": {
+            "default": false,
+            "title": "Cosmetic Only",
+            "type": "boolean"
+          },
           "deleted_files": {
             "default": 0,
             "minimum": 0.0,
@@ -1741,6 +1746,11 @@
             "minimum": 0.0,
             "title": "Modified Files",
             "type": "integer"
+          },
+          "observational_only": {
+            "default": false,
+            "title": "Observational Only",
+            "type": "boolean"
           },
           "owner_names": {
             "items": {
@@ -2629,6 +2639,28 @@
               }
             ],
             "title": "Removed Lines"
+          },
+          "semantic_impact": {
+            "default": "functional",
+            "enum": [
+              "functional",
+              "observational",
+              "cosmetic"
+            ],
+            "title": "Semantic Impact",
+            "type": "string"
+          },
+          "semantic_reason": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Reason"
           }
         },
         "required": [
@@ -10792,6 +10824,11 @@
             "pattern": "^[0-9a-f]{40}$",
             "title": "Commit",
             "type": "string"
+          },
+          "force": {
+            "default": false,
+            "title": "Force",
+            "type": "boolean"
           },
           "idempotency_key": {
             "pattern": "^[A-Za-z0-9_-]{8,100}$",

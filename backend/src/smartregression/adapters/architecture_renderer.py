@@ -893,6 +893,25 @@ def native_candidate(document, view="overview", group=None):
     child_counts: dict[str, int] = {}
     if view == "overview" and not group and len(links) >= 2:
         nodes, links, child_counts = _collapse_to_c4_containers(nodes, links)
+        cat_by_id = {n.id: n.category for n in nodes}
+        # Avoid redundant bidirectional double-lines between Client App <-> Gateway/Edge
+        # (keep browser -> gateway traffic direction when both exist).
+        client_to_edge = {
+            (e.source, e.target)
+            for e in links
+            if cat_by_id.get(e.source) in {"frontend", "mobile"}
+            and cat_by_id.get(e.target) == "infrastructure"
+        }
+        if client_to_edge:
+            links = [
+                e
+                for e in links
+                if not (
+                    cat_by_id.get(e.source) == "infrastructure"
+                    and cat_by_id.get(e.target) in {"frontend", "mobile"}
+                    and (e.target, e.source) in client_to_edge
+                )
+            ]
         shown = {n.id for n in nodes}
     if view == "overview" and not group and len(links) > MAX_OVERVIEW_CONNECTIONS:
         links = _select_overview_links(
@@ -1288,7 +1307,12 @@ def _render_native(serialized, view, group):
             if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}
         }
         env["ARCHIFY_DIAGNOSTIC_FORMAT"] = "json"
-        css = [_presentation_svg_css()]
+        css = [
+            _presentation_svg_css(),
+            ".header{flex-wrap:wrap!important;row-gap:10px!important}",
+            ".header-row{min-width:220px!important;flex:1 1 220px!important}",
+            ".toolbar{flex-wrap:wrap!important;max-width:100%!important}",
+        ]
         for index, boundary in enumerate(candidate["boundaries"]):
             category = next(g.category for g in document.groups if g.label == boundary["label"])
             color = PALETTE[category]
@@ -1316,10 +1340,97 @@ def _render_native(serialized, view, group):
                 env=env,
             )
 
+        def _heal_label_collisions(
+            cand: dict, failure_output: bytes, *, selective_drop: bool = False
+        ) -> bool:
+            """Parse Archify label overlap diagnostics and relocate or selectively clear ONLY
+            the colliding edge label(s) so all other protocol labels remain visible."""
+            try:
+                payload = json.loads(failure_output.decode("utf-8", "replace"))
+            except ValueError:
+                return False
+            messages: list[str] = []
+            for diag in payload.get("diagnostics") or []:
+                msg = diag.get("message")
+                if isinstance(msg, str):
+                    messages.append(msg)
+            if not messages and isinstance(payload.get("error"), str):
+                messages.append(payload["error"])
+            if not messages:
+                return False
+
+            comp_centers: dict[str, tuple[float, float]] = {}
+            for comp in cand.get("components") or []:
+                pos = comp.get("pos")
+                size = comp.get("size") or [264, 86]
+                if isinstance(pos, list) and len(pos) == 2:
+                    comp_centers[comp["id"]] = (
+                        float(pos[0]) + float(size[0]) / 2.0,
+                        float(pos[1]) + float(size[1]) / 2.0,
+                    )
+
+            changed = False
+            pat = re.compile(
+                r'Label\s+"([^"]+)"\s+overlaps\s+(?:component\s+"([^"]+)"|label\s+"([^"]+)")'
+                r"[\s\S]*?label rect:\s*\[(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\]"
+                r"(?:[\s\S]*?Suggested fix:\s*set labelAt \[(\d+),\s*(\d+)\])?",
+            )
+            for msg in messages:
+                for match in pat.finditer(msg):
+                    lbl = match.group(1)
+                    overlap_comp = match.group(2)
+                    lx, ly, lw, lh = (int(match.group(i)) for i in (4, 5, 6, 7))
+                    cx, cy = lx + lw / 2.0, ly + lh / 2.0
+                    sx = int(match.group(8)) if match.group(8) else None
+                    sy = int(match.group(9)) if match.group(9) else None
+
+                    candidates = [
+                        c for c in cand.get("connections") or [] if (c.get("label") or "") == lbl
+                    ]
+                    if not candidates:
+                        continue
+
+                    def _dist(
+                        conn: dict,
+                        _cx: float = cx,
+                        _cy: float = cy,
+                        _ov: str | None = overlap_comp,
+                    ) -> float:
+                        p1 = comp_centers.get(conn.get("from", ""))
+                        p2 = comp_centers.get(conn.get("to", ""))
+                        if not p1 or not p2:
+                            return 1e9
+                        mx, my = (p1[0] + p2[0]) / 2.0, (p1[1] + p2[1]) / 2.0
+                        bonus = -200.0 if _ov and _ov in {conn.get("from"), conn.get("to")} else 0.0
+                        return ((mx - _cx) ** 2 + (my - _cy) ** 2) ** 0.5 + bonus
+
+                    target_conn = min(candidates, key=_dist)
+                    if not selective_drop and sx is not None and sy is not None:
+                        if target_conn.get("labelAt") != [sx, sy]:
+                            target_conn["labelAt"] = [sx, sy]
+                            changed = True
+                            continue
+                    if target_conn.get("label"):
+                        target_conn["label"] = ""
+                        target_conn.pop("labelAt", None)
+                        changed = True
+            return changed
+
+        def _run_with_label_heal(cand: dict, timeout: float) -> bytes:
+            attempt = json.loads(json.dumps(cand))
+            for step in range(3):
+                try:
+                    return run_renderer(attempt, timeout=timeout)
+                except CommandFailure as exc:
+                    healed = _heal_label_collisions(attempt, exc.output, selective_drop=(step >= 1))
+                    if not healed:
+                        raise
+            return run_renderer(attempt, timeout=timeout)
+
         def _try_variants(base_cand):
             # Fast bounded attempts that preserve 100% of edges + protocol labels first,
-            # widening horizontal/vertical lanes before ever dropping labels or edges.
-            variants: list[tuple[dict, float]] = [(base_cand, 20)]
+            # auto-healing colliding labels via Archify diagnostics before ever dropping labels.
+            variants: list[tuple[dict, float, bool]] = [(base_cand, 20, True)]
 
             # Variant 2: Wider layered horizontal layout (gives edge labels generous breathing room)
             wide_labeled = json.loads(json.dumps(base_cand))
@@ -1332,9 +1443,9 @@ def _render_native(serialized, view, group):
                 x_step=400,
                 y_step=260,
             )
-            variants.append((wide_labeled, 18))
+            variants.append((wide_labeled, 18, True))
 
-            # Variant 3: Extra-spacious layered layout (keeps ALL edges + protocol labels)
+            # Variant 3: Extra-spacious layered layout with fast profile + label heal
             spacious_labeled = json.loads(json.dumps(base_cand))
             spacious_labeled["meta"]["quality_profile"] = "fast"
             spacious_labeled["boundaries"] = []
@@ -1345,7 +1456,7 @@ def _render_native(serialized, view, group):
                 x_step=460,
                 y_step=340,
             )
-            variants.append((spacious_labeled, 14))
+            variants.append((spacious_labeled, 14, True))
 
             # Variant 4: Archify auto layout WITH all protocol labels preserved
             auto_labeled = json.loads(json.dumps(base_cand))
@@ -1354,27 +1465,29 @@ def _render_native(serialized, view, group):
             for comp in auto_labeled["components"]:
                 comp.pop("pos", None)
                 comp.pop("size", None)
-            variants.append((auto_labeled, 14))
+            variants.append((auto_labeled, 14, False))
 
-            # Variant 5: Wide layered layout unlabeled (only if every labeled layout failed)
+            # Variant 5: Wide layered layout unlabeled (only if every labeled heal attempt fails)
             unlabeled_layered = json.loads(json.dumps(wide_labeled))
             for conn in unlabeled_layered["connections"]:
                 conn["label"] = ""
-            variants.append((unlabeled_layered, 12))
+            variants.append((unlabeled_layered, 12, False))
 
             # Unlabeled / trimmed fallbacks only as absolute last resort for dense stress graphs.
             compact = json.loads(json.dumps(auto_labeled))
             for conn in compact["connections"]:
                 conn["label"] = ""
-            variants.append((compact, 10))
+            variants.append((compact, 10, False))
             if len(compact["connections"]) > 12:
                 trimmed_compact = json.loads(json.dumps(compact))
                 trimmed_compact["connections"] = trimmed_compact["connections"][:12]
-                variants.append((trimmed_compact, 10))
+                variants.append((trimmed_compact, 10, False))
 
             last_err = None
-            for attempt, timeout in variants:
+            for attempt, timeout, allow_heal in variants:
                 try:
+                    if allow_heal:
+                        return _run_with_label_heal(attempt, timeout=timeout)
                     return run_renderer(attempt, timeout=timeout)
                 except (CommandFailure, subprocess.TimeoutExpired) as exc:
                     last_err = exc
@@ -1417,7 +1530,13 @@ def _render_native(serialized, view, group):
     trusted[1] = patched
     # Patch only structural frame attributes/styles. Upstream card/routing/viewer
     # remain native and pinned; canonical groups retain their true semantic type.
-    css = [_presentation_svg_css(), _presentation_page_css()]
+    css = [
+        _presentation_svg_css(),
+        _presentation_page_css(),
+        ".header{flex-wrap:wrap!important;row-gap:10px!important}",
+        ".header-row{min-width:220px!important;flex:1 1 220px!important}",
+        ".toolbar{flex-wrap:wrap!important;max-width:100%!important}",
+    ]
     for index, boundary in enumerate(candidate["boundaries"]):
         category = next(g.category for g in document.groups if g.label == boundary["label"])
         color = PALETTE[category]

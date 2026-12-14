@@ -475,3 +475,45 @@ def test_render_native_includes_projector_styles_and_stage_bridge_with_valid_csp
     for script in scripts:
         digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
         assert f"'sha256-{digest}'" in csp[1]
+
+
+def test_external_service_urls_detected_in_python_and_edge_labels_preserved():
+    import re
+
+    from smartregression.adapters.architecture_renderer import native_candidate, render_native
+
+    repo = dict(MICROSERVICES)
+    repo["payment-service/requirements.txt"] = "fastapi==0.115.0\nhttpx==0.28.0\n"
+    repo["payment-service/main.py"] = (
+        "from fastapi import FastAPI\n"
+        "from clients.stripe_client import create_intent\n"
+        "app = FastAPI()\n"
+        "@app.post('/api/payments/charge')\n"
+        "def charge():\n"
+        "    return create_intent(1000)\n"
+    )
+    repo["payment-service/clients/stripe_client.py"] = (
+        "import httpx\n"
+        "def create_intent(amount):\n"
+        "    url = 'https://api.stripe.com/v1/payment_intents'\n"
+        "    return httpx.post(url, data={'amount': amount})\n"
+    )
+    repo["payment-service/tests/test_mail.py"] = (
+        "MOCK_URL = 'https://api.sendgrid.com/v3/mail/send'\n"
+    )
+
+    doc = discover_system(URL, SHA, repo)
+    ext_labels = {c.label for c in doc.components if c.category == "external"}
+    assert "Stripe Payment" in ext_labels
+    assert "SendGrid / Mailgun" not in ext_labels
+
+    cand, _ = native_candidate(doc, "overview", None)
+    assert any(c.get("label") for c in cand["connections"])
+
+    rendered = render_native(doc, "overview")
+    edge_texts = re.findall(
+        r"<g[^>]*data-edge-from[^>]*>[\s\S]*?<text[^>]*>([^<]+)</text>",
+        rendered["html"],
+    )
+    assert len(edge_texts) >= 2
+    assert any("HTTPS/REST" in t for t in edge_texts)

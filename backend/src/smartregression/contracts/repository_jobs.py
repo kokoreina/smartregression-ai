@@ -81,6 +81,8 @@ class CommitChange(WebValue):
     indirect_chains: dict[str, list[str]] = Field(default_factory=dict)
     direct_impact_count: int = 0
     indirect_impact_count: int = 0
+    semantic_impact: Literal["functional", "observational", "cosmetic"] = "functional"
+    semantic_reason: str | None = Field(default=None, max_length=240)
 
 
 class ImpactCodeLine(WebValue):
@@ -255,6 +257,8 @@ class ChangedServiceSummary(WebValue):
     internal_direct_count: int = Field(default=0, ge=0)
     internal_indirect_count: int = Field(default=0, ge=0)
     boundary_scope: Literal["boundary", "internal_logic", "contained"] = "boundary"
+    cosmetic_only: bool = False
+    observational_only: bool = False
     impacted_endpoints: list[str] = Field(default_factory=list, max_length=12)
     what_changed_summary: str = Field(default="", max_length=500)
     upstream_callers: list[str] = Field(default_factory=list, max_length=20)
@@ -354,6 +358,7 @@ class ServiceDeepAiRequest(WebValue):
     base: GitHubCommit | None = None
     service_id: str = Field(min_length=1, max_length=120)
     idempotency_key: str = Field(pattern="^[A-Za-z0-9_-]{8,100}$")
+    force: bool = False
 
 
 class ArchitectureComponent(WebValue):

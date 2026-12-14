@@ -128,6 +128,41 @@ _CALLER_URL_PATH_RE = re.compile(
     r"""['"`](?:https?://[^'"`\s/]{1,120})?(/[a-zA-Z0-9_:.-]+(?:/[a-zA-Z0-9_:.-]+){0,5})/?['"`]"""
 )
 _INTERNAL_HASH_ID_RE = re.compile(r"\s*\(\s*s[0-9a-f]{18,28}\s*\)")
+_STRAY_CJK_HANGUL_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+")
+
+
+def sanitize_service_ai_text(val: object, max_len: int = 800, default: str = "") -> str:
+    """Strip internal hash IDs and stray CJK/Hangul artifacts from Vietnamese AI output."""
+    text = _INTERNAL_HASH_ID_RE.sub("", str(val or ""))
+    text = _STRAY_CJK_HANGUL_RE.sub("", text)
+    text = re.sub(r"\s+", " ", text.strip())
+    if not text or not safe_output(text):
+        return default
+    return text[:max_len]
+
+
+def sanitize_service_deep_ai_dict(payload: dict) -> dict:
+    """Sanitize a stored ServiceDeepAiExplanation dict on read to keep legacy cache clean."""
+    if not isinstance(payload, dict):
+        return payload
+    cleaned = dict(payload)
+    for field, limit in (
+        ("headline", 320),
+        ("what_changed", 700),
+        ("impact_detail", 800),
+        ("who_should_care", 320),
+    ):
+        if field in cleaned and isinstance(cleaned[field], str):
+            sanitized = sanitize_service_ai_text(cleaned[field], limit, cleaned[field][:limit])
+            cleaned[field] = sanitized
+    for list_field in ("recommended_checks", "limitations"):
+        if isinstance(cleaned.get(list_field), list):
+            cleaned[list_field] = [
+                sanitize_service_ai_text(item, 320, str(item)[:320])
+                for item in cleaned[list_field]
+                if str(item or "").strip()
+            ]
+    return cleaned
 
 
 def _short_path(path: str) -> str:
@@ -531,23 +566,62 @@ def build_service_impact_overview(
     changed_layers_by_svc: dict[str, list[str]] = {}
     boundary_scope_by_svc: dict[str, str] = {}
     core_shared_by_svc: dict[str, bool] = {}
+    cosmetic_only_by_svc: dict[str, bool] = {}
+    observational_only_by_svc: dict[str, bool] = {}
     svc_routes: dict[str, tuple[list[str], dict[str, str], list[str], dict[str, str]]] = {}
 
     for sid, svc_changes in changed_by_svc.items():
         meta = all_svc_meta[sid]
         c_paths = [str(c.get("path") or "") for c in svc_changes if c.get("path")]
-        a_paths = set(c_paths) | direct_by_svc.get(sid, set()) | indirect_by_svc.get(sid, set())
+        sem_tiers = [str(c.get("semantic_impact") or "functional") for c in svc_changes]
+        is_cosmetic_only = bool(sem_tiers) and all(t == "cosmetic" for t in sem_tiers)
+        is_observational_only = (
+            bool(sem_tiers)
+            and not is_cosmetic_only
+            and all(t in {"cosmetic", "observational"} for t in sem_tiers)
+        )
+        cosmetic_only_by_svc[sid] = is_cosmetic_only
+        observational_only_by_svc[sid] = is_observational_only
+
+        # Only propagate functional files into boundary/route matching
+        active_c_paths = [
+            str(c.get("path") or "")
+            for c in svc_changes
+            if c.get("path") and str(c.get("semantic_impact") or "functional") == "functional"
+        ]
+        a_paths = (
+            set(active_c_paths) | direct_by_svc.get(sid, set()) | indirect_by_svc.get(sid, set())
+        )
         c_layers = _detect_layers(c_paths)
         a_layers = _detect_layers(sorted(a_paths))
-        b_scope = _classify_boundary_scope(
-            c_paths, a_paths, c_layers, a_layers, str(meta.get("category") or "backend")
-        )
+        if is_cosmetic_only or is_observational_only:
+            b_scope = "contained"
+            is_core_shared = False
+            routes_info: tuple[list[str], dict[str, str], list[str], dict[str, str]] = (
+                [],
+                {},
+                [],
+                {},
+            )
+        else:
+            b_scope = _classify_boundary_scope(
+                active_c_paths or c_paths,
+                a_paths,
+                _detect_layers(active_c_paths or c_paths),
+                a_layers,
+                str(meta.get("category") or "backend"),
+            )
+            is_core_shared = bool(
+                (set(_detect_layers(active_c_paths or c_paths)) | set(a_layers))
+                & _CORE_SHARED_LAYERS
+            )
+            routes_info = _extract_routes_and_queues(a_paths, sources)
         changed_paths_by_svc[sid] = c_paths
         affected_files_by_svc[sid] = a_paths
         changed_layers_by_svc[sid] = c_layers
         boundary_scope_by_svc[sid] = b_scope
-        core_shared_by_svc[sid] = bool((set(c_layers) | set(a_layers)) & _CORE_SHARED_LAYERS)
-        svc_routes[sid] = _extract_routes_and_queues(a_paths, sources)
+        core_shared_by_svc[sid] = is_core_shared
+        svc_routes[sid] = routes_info
 
     edge_evidence = _extract_edge_evidence_map(
         doc_relationships, doc_evidence, doc_components, service_by_id
@@ -826,6 +900,36 @@ def build_service_impact_overview(
         )
         routes_list, _, queues_list, _ = svc_routes.get(sid, ([], {}, [], {}))
         impacted_eps = routes_list[:8] + [f"queue:{q}" for q in queues_list[:4]]
+        is_cosmetic_svc = cosmetic_only_by_svc.get(sid, False)
+        is_obs_svc = observational_only_by_svc.get(sid, False)
+        if is_cosmetic_svc:
+            reasons = [
+                str(c.get("semantic_reason")) for c in svc_changes if c.get("semantic_reason")
+            ]
+            reason_note = (
+                reasons[0] if reasons else "dòng trống, khoảng trắng, comment hoặc định dạng"
+            )
+            summary_text = (
+                f"Thay đổi {len(paths)} file (+{add_l}/−{rem_l} dòng) nhưng chỉ là thay đổi "
+                f"hình thức ({reason_note}) — không làm thay đổi logic thực thi "
+                "hay lan truyền ảnh hưởng."
+            )
+        elif is_obs_svc:
+            summary_text = (
+                f"Thay đổi {len(paths)} file (+{add_l}/−{rem_l} dòng) chỉ thêm/sửa câu lệnh "
+                "log/debug (tác động thấp, không thay đổi hợp đồng API/DB)."
+            )
+        else:
+            summary_text = _summarize_service_change_text(
+                label=meta["label"],
+                changed_count=len(paths),
+                added_lines=add_l,
+                removed_lines=rem_l,
+                layers=layers,
+                symbols=symbols,
+                internal_direct=internal_direct,
+                internal_indirect=internal_indirect,
+            )
         changed_services.append(
             {
                 "id": sid,
@@ -846,17 +950,10 @@ def build_service_impact_overview(
                 "internal_direct_count": internal_direct,
                 "internal_indirect_count": internal_indirect,
                 "boundary_scope": boundary_scope_by_svc[sid],
+                "cosmetic_only": is_cosmetic_svc,
+                "observational_only": is_obs_svc,
                 "impacted_endpoints": impacted_eps[:12],
-                "what_changed_summary": _summarize_service_change_text(
-                    label=meta["label"],
-                    changed_count=len(paths),
-                    added_lines=add_l,
-                    removed_lines=rem_l,
-                    layers=layers,
-                    symbols=symbols,
-                    internal_direct=internal_direct,
-                    internal_indirect=internal_indirect,
-                ),
+                "what_changed_summary": summary_text,
                 "upstream_callers": up_labels[:20],
                 "downstream_dependencies": down_labels[:20],
                 "owner_names": owners,
@@ -1094,6 +1191,8 @@ def build_single_service_ai_packet(
             "category": svc.get("category", ""),
             "technology": svc.get("technology", ""),
             "boundary_scope": svc.get("boundary_scope", "boundary"),
+            "cosmetic_only": bool(svc.get("cosmetic_only", False)),
+            "observational_only": bool(svc.get("observational_only", False)),
             "impacted_endpoints": (svc.get("impacted_endpoints") or [])[:6],
             "changed_file_count": svc.get("changed_file_count", 0),
             "added_lines": svc.get("added_lines", 0),
@@ -1186,11 +1285,7 @@ def validate_single_service_ai_payload(
         raise ValueError("invalid_ai_output")
 
     def _clean_text(val: object, max_len: int, default: str = "") -> str:
-        text = _INTERNAL_HASH_ID_RE.sub("", str(val or ""))
-        text = re.sub(r"\s+", " ", text.strip())
-        if not text or not safe_output(text):
-            return default
-        return text[:max_len]
+        return sanitize_service_ai_text(val, max_len, default)
 
     headline = _clean_text(raw.get("headline"), 320)
     what_changed = _clean_text(raw.get("what_changed"), 700)
@@ -1346,11 +1441,7 @@ def validate_service_overview_ai_payload(
         raise ValueError("invalid_ai_output")
 
     def _clean_text(val: object, max_len: int, default: str = "") -> str:
-        text = _INTERNAL_HASH_ID_RE.sub("", str(val or ""))
-        text = re.sub(r"\s+", " ", text.strip())
-        if not text or not safe_output(text):
-            return default
-        return text[:max_len]
+        return sanitize_service_ai_text(val, max_len, default)
 
     headline = _clean_text(raw.get("headline"), 320)
     if len(headline) < 4:

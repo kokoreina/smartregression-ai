@@ -104,7 +104,9 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'owner' | 'member'>('all')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [warningByProject, setWarningByProject] = useState<Record<string, number>>({})
+  const [alertMetaByProject, setAlertMetaByProject] = useState<
+    Record<string, { focusCount: number; unreadCount: number; latestActivity: string }>
+  >({})
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [notice, setNotice] = useState<string>(location.state?.notice ?? '')
@@ -116,10 +118,16 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [createError, setCreateError] = useState('')
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
   const [showCreate, setShowCreate] = useState(() => !deleted && new URLSearchParams(location.search).get('create') === '1')
   const [refresh, setRefresh] = useState(0)
+
+  const closeCreateModal = () => {
+    setShowCreate(false)
+    setCreateError('')
+  }
 
   const flight = useRef(false)
   const sequence = useRef(0)
@@ -141,6 +149,7 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
       } else if (event.key === 'Escape') {
         setMenuState(null)
         setShowCreate(false)
+        setCreateError('')
       }
     }
     const onGlobalClick = () => setMenuState(null)
@@ -184,24 +193,38 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
     return () => { cancelled = true }
   }, [query, deleted, refresh])
 
-  // Load real unread scope-touching alerts per project (for Projects mode only)
+  // Load real unread alerts & latest activity per project (matches Dashboard.tsx)
   useEffect(() => {
     if (deleted) return
     let live = true
-    fetch('/api/v1/notifications?limit=60', { credentials: 'same-origin', cache: 'no-store' })
-      .then(res => (res.ok ? (res.json() as Promise<NotificationPage>) : null))
-      .then(page => {
-        if (!live || !page || !Array.isArray(page.items)) return
-        const counts: Record<string, number> = {}
-        for (const item of page.items) {
-          if (!item.read_at && item.touches_my_scope) {
-            counts[item.project_id] = (counts[item.project_id] ?? 0) + 1
+    const loadAlerts = () => {
+      fetch('/api/v1/notifications?limit=50', { credentials: 'same-origin', cache: 'no-store' })
+        .then(res => (res.ok ? (res.json() as Promise<NotificationPage>) : null))
+        .then(page => {
+          if (!live || !page || !Array.isArray(page.items)) return
+          const map: Record<string, { focusCount: number; unreadCount: number; latestActivity: string }> = {}
+          for (const item of page.items) {
+            const entry = map[item.project_id] ?? { focusCount: 0, unreadCount: 0, latestActivity: '' }
+            if (!item.read_at) {
+              entry.unreadCount += 1
+              if (item.touches_my_scope) entry.focusCount += 1
+            }
+            const stamp = item.commits[0]?.date || item.created_at
+            if (stamp && (!entry.latestActivity || stamp > entry.latestActivity)) {
+              entry.latestActivity = stamp
+            }
+            map[item.project_id] = entry
           }
-        }
-        setWarningByProject(counts)
-      })
-      .catch(() => {})
-    return () => { live = false }
+          setAlertMetaByProject(map)
+        })
+        .catch(() => {})
+    }
+    loadAlerts()
+    window.addEventListener('sr:notifications-refresh', loadAlerts)
+    return () => {
+      live = false
+      window.removeEventListener('sr:notifications-refresh', loadAlerts)
+    }
   }, [deleted, refresh])
 
   const normalizedSearch = search.trim().toLowerCase()
@@ -228,7 +251,7 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
     if (!title.trim() || !normalizedUrl) return
     flight.current = true
     setBusy(true)
-    setError('')
+    setCreateError('')
     try {
       const created = await productRequest<Project>('/projects', 'POST', {
         title: title.trim(),
@@ -237,14 +260,14 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
       })
       setTitle('')
       setUrl('')
-      setShowCreate(false)
+      closeCreateModal()
       setLoading(true)
       setItems([])
       setCursor(null)
       setRefresh(value => value + 1)
       navigate(`/app/projects/${created.id}`)
     } catch (cause) {
-      setError(errorMessage(cause))
+      setCreateError(errorMessage(cause))
     } finally {
       flight.current = false
       setBusy(false)
@@ -507,7 +530,7 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
           type="button"
           className="sr-ui-btn is-primary"
           onClick={() => {
-            setError('')
+            setCreateError('')
             setShowCreate(true)
           }}
         >
@@ -609,9 +632,11 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
       ) : viewMode === 'grid' ? (
         <div className="sr-prj-grid">
           {visibleItems.map(project => {
-            const warnings = warningByProject[project.id] ?? 0
+            const meta = alertMetaByProject[project.id]
+            const focusCount = meta?.focusCount ?? 0
+            const unreadCount = meta?.unreadCount ?? 0
             const slug = repoSlugOf(project.repository_url)
-            const timeLabel = formatRelativeTime(project.updated_at, nowMs)
+            const timeLabel = formatRelativeTime(meta?.latestActivity || project.updated_at, nowMs)
             return (
               <article
                 key={project.id}
@@ -647,10 +672,15 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
                 <p className="sr-prj-card-repo">{slug}</p>
 
                 <div className="sr-prj-card-footer">
-                  {warnings > 0 ? (
+                  {focusCount > 0 ? (
                     <span className="sr-status-txt is-warn">
                       <span className="sr-dot is-warn" />
-                      {warnings} cảnh báo
+                      {focusCount} chạm vùng
+                    </span>
+                  ) : unreadCount > 0 ? (
+                    <span className="sr-status-txt is-info">
+                      <span className="sr-dot is-info" />
+                      {unreadCount} mới
                     </span>
                   ) : (
                     <span className="sr-status-txt is-ok">
@@ -671,9 +701,11 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
       ) : (
         <div className="sr-prj-list-wrap">
           {visibleItems.map(project => {
-            const warnings = warningByProject[project.id] ?? 0
+            const meta = alertMetaByProject[project.id]
+            const focusCount = meta?.focusCount ?? 0
+            const unreadCount = meta?.unreadCount ?? 0
             const slug = repoSlugOf(project.repository_url)
-            const timeLabel = formatRelativeTime(project.updated_at, nowMs)
+            const timeLabel = formatRelativeTime(meta?.latestActivity || project.updated_at, nowMs)
             const isOwner = project.access_role !== 'member'
             return (
               <div
@@ -696,10 +728,15 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
                 </div>
 
                 <div className="sr-prj-list-right">
-                  {warnings > 0 ? (
+                  {focusCount > 0 ? (
                     <span className="sr-status-txt is-warn is-col">
                       <span className="sr-dot is-warn" />
-                      {warnings} cảnh báo
+                      {focusCount} chạm vùng
+                    </span>
+                  ) : unreadCount > 0 ? (
+                    <span className="sr-status-txt is-info is-col">
+                      <span className="sr-dot is-info" />
+                      {unreadCount} mới
                     </span>
                   ) : (
                     <span className="sr-status-txt is-ok is-col">
@@ -796,7 +833,7 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
 
       {/* Create Project Modal */}
       {showCreate && (
-        <div className="sr-modal-backdrop" role="presentation" onClick={() => !busy && setShowCreate(false)}>
+        <div className="sr-modal-backdrop" role="presentation" onClick={() => !busy && closeCreateModal()}>
           <div
             className="sr-modal-box"
             role="dialog"
@@ -811,13 +848,13 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
                 className="sr-ui-icon-btn"
                 aria-label="Đóng"
                 disabled={busy}
-                onClick={() => setShowCreate(false)}
+                onClick={closeCreateModal}
               >
                 ×
               </button>
             </div>
             <form className="sr-modal-form" onSubmit={event => void create(event)} aria-busy={busy}>
-              {error && <FormNotice error>{error}</FormNotice>}
+              {createError && <FormNotice error>{createError}</FormNotice>}
               <div className="sr-set-field">
                 <label htmlFor="project-title">Tên dự án</label>
                 <input
@@ -850,7 +887,7 @@ export function Projects({ mode = 'projects' }: { mode?: 'projects' | 'trash' })
                 </p>
               </div>
               <div className="sr-modal-actions">
-                <button type="button" className="sr-ui-btn" disabled={busy} onClick={() => setShowCreate(false)}>
+                <button type="button" className="sr-ui-btn" disabled={busy} onClick={closeCreateModal}>
                   Hủy
                 </button>
                 <button type="submit" className="sr-ui-btn is-primary" disabled={busy}>

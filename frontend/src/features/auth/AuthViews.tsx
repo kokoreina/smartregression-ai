@@ -332,6 +332,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
       {!showSocial && <Link to="/login">Đăng nhập</Link>}
       {kind === 'login' && <><Link to="/forgot-password">Quên mật khẩu?</Link><Link to="/">← Về trang chủ</Link></>}
       {kind === 'register' && <Link to="/">← Về trang chủ</Link>}
+      {kind === 'forgot' && <Link to="/">← Về trang chủ</Link>}
       {needsLink && <Link to={kind === 'reset' ? '/forgot-password' : '/check-email'}>Yêu cầu email mới</Link>}
       {kind === 'check' && state.kind === 'user' && <Link to="/app/account">Tài khoản</Link>}
     </nav>

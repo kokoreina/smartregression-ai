@@ -773,7 +773,12 @@ def build_impact_explanations(
     """Build prioritized Phase 1 static explanations, multi-hop steppers, and central hubs."""
     old_sources = old_sources or {}
     change_by_path = {item.path: item for item in changes}
-    changed_paths = set(impact_summary.changed) | set(change_by_path.keys())
+    propagating_paths = {
+        item.path
+        for item in changes
+        if getattr(item, "semantic_impact", "functional") != "cosmetic"
+    }
+    changed_paths = propagating_paths or (set(impact_summary.changed) | set(change_by_path.keys()))
 
     # Index import edges (consumer -> dependency) -> first observed line
     edge_line_map: dict[tuple[str, str], int | None] = {}
@@ -854,14 +859,16 @@ def build_impact_explanations(
     # Map direct consumer -> best changed source (preferring a source with matched changed symbols)
     direct_reverse: dict[str, list[str]] = defaultdict(list)
     for item in changes:
+        if getattr(item, "semantic_impact", "functional") == "cosmetic":
+            continue
         for dep in item.direct_dependents:
             if item.path not in direct_reverse[dep]:
                 direct_reverse[dep].append(item.path)
     for edge in target_graph.edges:
         if (
             edge.kind == "imports"
-            and edge.target_path in changed_paths
-            and edge.source_path not in changed_paths
+            and edge.target_path in propagating_paths
+            and edge.source_path not in change_by_path
         ):
             if edge.target_path not in direct_reverse[edge.source_path]:
                 direct_reverse[edge.source_path].append(edge.target_path)
@@ -911,9 +918,23 @@ def build_impact_explanations(
 
         assert best_choice is not None
         _, src_path, analysis, src_syms, src_kind = best_choice
+        chosen_change = change_by_path.get(src_path)
+        is_observational = (
+            getattr(chosen_change, "semantic_impact", "functional") == "observational"
+        )
+        effective_strength = "low" if is_observational else analysis.impact_strength
         reason_text, suggested_check = _direct_reason_and_check(
             src_path, path, src_kind, src_syms, analysis, role.role_category, role.is_test
         )
+        if is_observational:
+            reason_text = (
+                f"File nguồn {_basename(src_path)} chỉ thêm/sửa câu lệnh log/debug "
+                "(tác động thấp, không thay đổi logic nghiệp vụ hay hợp đồng export)."
+            )
+            suggested_check = (
+                "Ưu tiên thấp: chỉ cần rà soát nhanh nguy cơ lỗi runtime trong đối số log "
+                "hoặc rò rỉ dữ liệu nhạy cảm."
+            )
         direct_details.append(
             ImpactedFileDetail(
                 path=path,
@@ -921,7 +942,7 @@ def build_impact_explanations(
                 relation="direct",
                 distance=1,
                 is_test=role.is_test,
-                impact_strength=analysis.impact_strength,  # type: ignore[arg-type]
+                impact_strength=effective_strength,  # type: ignore[arg-type]
                 role_label=role.role_label,
                 role_category=role.role_category,
                 purpose_summary=role.purpose_summary,

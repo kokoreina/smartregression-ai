@@ -10,18 +10,15 @@ export interface ChangeCompareBarProps {
   commits: Commit[]
   pullRequests: PullRequest[]
   activePr: PullRequest | null
-  base: string
-  advanced: boolean
+  resolvedBase?: string | null
   busy: boolean
   running: boolean
   archived: boolean
-  onSelectBase: (nextBase: string) => void
   onSelectTarget: (nextTarget: string) => void
-  onSwapPair: (nextBase: string, nextTarget: string) => void
   onAnalyze: () => void
 }
 
-type PopoverKind = 'base' | 'target' | 'help' | null
+type PopoverKind = 'target' | 'help' | null
 
 const SHA_40_RE = /^[0-9a-f]{40}$/
 
@@ -58,23 +55,18 @@ export function ChangeCompareBar({
   commits,
   pullRequests,
   activePr,
-  base,
-  advanced,
+  resolvedBase,
   busy,
   running,
   archived,
-  onSelectBase,
   onSelectTarget,
-  onSwapPair,
   onAnalyze,
 }: ChangeCompareBarProps) {
   const barId = useId()
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const baseSearchRef = useRef<HTMLInputElement | null>(null)
   const targetSearchRef = useRef<HTMLInputElement | null>(null)
 
   const [openMenu, setOpenMenu] = useState<PopoverKind>(null)
-  const [baseQuery, setBaseQuery] = useState('')
   const [targetQuery, setTargetQuery] = useState('')
   const [targetTab, setTargetTab] = useState<'commits' | 'prs'>(activePr ? 'prs' : 'commits')
 
@@ -83,13 +75,8 @@ export function ChangeCompareBar({
     () => recentCommits.find(item => item.sha === commit) ?? commits.find(item => item.sha === commit) ?? null,
     [recentCommits, commits, commit],
   )
-  const selectedBaseCommit = useMemo(
-    () => (advanced && base ? commits.find(item => item.sha === base) ?? null : null),
-    [advanced, base, commits],
-  )
 
-  const canSwap = Boolean(advanced && base && commit && base !== commit && !busy && !archived)
-  const analyzeDisabled = !commit || busy || archived || (advanced && (!base || base === commit))
+  const analyzeDisabled = !commit || busy || archived
   const isAnalyzing = busy || running
 
   // Close popovers on outside click or Escape
@@ -113,11 +100,9 @@ export function ChangeCompareBar({
     }
   }, [openMenu])
 
-  // Focus search box when opening Base or Target popover
+  // Focus search box when opening Target popover
   useEffect(() => {
-    if (openMenu === 'base') {
-      window.requestAnimationFrame(() => baseSearchRef.current?.focus())
-    } else if (openMenu === 'target') {
+    if (openMenu === 'target') {
       window.requestAnimationFrame(() => targetSearchRef.current?.focus())
     }
   }, [openMenu])
@@ -133,7 +118,6 @@ export function ChangeCompareBar({
   function toggleMenu(kind: Exclude<PopoverKind, null>) {
     setOpenMenu(prev => {
       const next = prev === kind ? null : kind
-      if (next === 'base') setBaseQuery('')
       if (next === 'target') {
         setTargetQuery('')
         setTargetTab(activePr && pullRequests.length > 0 ? 'prs' : 'commits')
@@ -141,22 +125,6 @@ export function ChangeCompareBar({
       return next
     })
   }
-
-  // Base filtering + custom 40-char SHA paste detection
-  const normalizedBaseSha = normalizeShaInput(baseQuery)
-  const baseCustomShaValid =
-    SHA_40_RE.test(normalizedBaseSha) &&
-    normalizedBaseSha !== commit &&
-    !recentCommits.some(c => c.sha === normalizedBaseSha)
-
-  const filteredBaseCommits = useMemo(() => {
-    const q = baseQuery.trim().toLowerCase()
-    if (!q) return recentCommits
-    return recentCommits.filter(item => {
-      const hay = `${item.sha} ${item.message ?? ''} ${item.author_login ?? ''} ${item.author_name ?? ''}`.toLowerCase()
-      return hay.includes(q)
-    })
-  }, [recentCommits, baseQuery])
 
   // Target filtering + custom 40-char SHA paste detection
   const normalizedTargetSha = normalizeShaInput(targetQuery)
@@ -205,13 +173,9 @@ export function ChangeCompareBar({
   }
   const targetMetaText = targetMetaParts.join(' · ')
 
-  // Display summary for Base trigger
-  const baseIsCustom = Boolean(advanced && base)
-  const baseLabel = baseIsCustom
-    ? selectedBaseCommit?.message?.trim() || 'Mốc tùy chỉnh'
-    : activePr
-      ? `Nhánh ${activePr.base_ref} (PR)`
-      : 'Commit cha (tự động)'
+  // Display summary for auto-parent Base pill (fixed to parent commit / PR base)
+  const baseDisplaySha = activePr?.base_sha || resolvedBase || ''
+  const baseLabel = activePr ? `Nhánh ${activePr.base_ref} (PR)` : 'Commit cha (tự động)'
 
   return (
     <section
@@ -221,22 +185,19 @@ export function ChangeCompareBar({
       onMouseMove={handleMouseMove}
     >
       <div className="sr-ccb-row">
-        {/* 1. LEFT: BASE SELECTOR */}
+        {/* 1. LEFT: FIXED AUTO-PARENT BASE PILL */}
         <div className="sr-ccb-slot sr-ccb-base-slot">
-          <button
-            type="button"
-            id={`${barId}-base-trigger`}
-            className={`sr-ccb-trigger${openMenu === 'base' ? ' is-open' : ''}${baseIsCustom ? ' is-custom' : ''}`}
-            aria-haspopup="listbox"
-            aria-expanded={openMenu === 'base'}
-            aria-controls={`${barId}-base-popover`}
-            disabled={busy}
-            onClick={() => toggleMenu('base')}
+          <div
+            className="sr-ccb-static-base"
+            title={
+              activePr
+                ? `So sánh từ nhánh gốc ${activePr.base_ref} (${activePr.base_sha.slice(0, 10)})`
+                : 'Luôn tự động so sánh từ commit cha trực tiếp của phiên bản được chọn'
+            }
           >
             <span className="sr-ccb-trigger-top">
               <span className="sr-ccb-kicker">So sánh từ</span>
-              {baseIsCustom && <code className="sr-ccb-micro-sha">{base.slice(0, 7)}</code>}
-              {!baseIsCustom && activePr && <code className="sr-ccb-micro-sha">{activePr.base_sha.slice(0, 7)}</code>}
+              {baseDisplaySha && <code className="sr-ccb-micro-sha">{baseDisplaySha.slice(0, 7)}</code>}
             </span>
             <span className="sr-ccb-trigger-main">
               <span className="sr-ccb-base-icon" aria-hidden="true">
@@ -246,159 +207,17 @@ export function ChangeCompareBar({
                 </svg>
               </span>
               <span className="sr-ccb-trigger-text">{baseLabel}</span>
-              <span className="sr-ccb-chevron" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
-                  <path d="M4.25 6.25 8 10l3.75-3.75" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
             </span>
-          </button>
-
-          {/* BASE POPOVER */}
-          <div
-            id={`${barId}-base-popover`}
-            className={`sr-ccb-popover sr-ccb-popover-base${openMenu === 'base' ? ' is-open' : ''}`}
-            role="dialog"
-            aria-label="Chọn phiên bản mốc so sánh"
-            hidden={openMenu !== 'base'}
-          >
-            <div className="sr-ccb-search-wrap">
-              <svg className="sr-ccb-search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="m10.5 10.5 3 3" strokeLinecap="round" />
-              </svg>
-              <input
-                ref={baseSearchRef}
-                type="text"
-                className="sr-ccb-search-input"
-                value={baseQuery}
-                onChange={e => setBaseQuery(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && baseCustomShaValid) {
-                    e.preventDefault()
-                    onSelectBase(normalizedBaseSha)
-                    setOpenMenu(null)
-                  }
-                }}
-                placeholder="Tìm commit hoặc dán SHA 40 ký tự…"
-                spellCheck={false}
-                aria-label="Tìm commit mốc hoặc dán mã SHA 40 ký tự"
-              />
-            </div>
-
-            <div className="sr-ccb-list" role="listbox" aria-label="Danh sách phiên bản mốc">
-              {baseCustomShaValid && (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  className="sr-ccb-opt is-sha-action"
-                  onClick={() => {
-                    onSelectBase(normalizedBaseSha)
-                    setOpenMenu(null)
-                  }}
-                >
-                  <code className="sr-ccb-badge is-amber">{normalizedBaseSha.slice(0, 7)}</code>
-                  <span className="sr-ccb-opt-body">
-                    <strong>Dùng mã commit tùy chỉnh</strong>
-                    <small>{normalizedBaseSha}</small>
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                role="option"
-                aria-selected={!baseIsCustom}
-                className={`sr-ccb-opt${!baseIsCustom ? ' is-selected' : ''}`}
-                onClick={() => {
-                  onSelectBase('')
-                  setOpenMenu(null)
-                }}
-              >
-                <span className="sr-ccb-badge is-auto">AUTO</span>
-                <span className="sr-ccb-opt-body">
-                  <strong>
-                    {activePr ? `Nhánh gốc PR (${activePr.base_ref})` : 'Commit cha gần nhất (Tự động)'}
-                  </strong>
-                  <small>
-                    {activePr
-                      ? `So toàn bộ nhánh ${activePr.head_ref} với ${activePr.base_sha.slice(0, 7)}`
-                      : 'Mặc định so với phiên bản ngay trước commit đích'}
-                  </small>
-                </span>
-                {!baseIsCustom && <span className="sr-ccb-check" aria-hidden="true">✓</span>}
-              </button>
-
-              <div className="sr-ccb-group-label">Commit gần đây ({filteredBaseCommits.length})</div>
-
-              {filteredBaseCommits.length === 0 ? (
-                <p className="sr-ccb-empty">Không khớp commit nào. Bạn có thể dán mã SHA 40 ký tự vào ô tìm kiếm.</p>
-              ) : (
-                filteredBaseCommits.map(item => {
-                  const isSameAsTarget = item.sha === commit
-                  const isSelected = baseIsCustom && base === item.sha
-                  const who = formatCommitAuthor(item)
-                  const when = formatShortDate(item.date)
-                  return (
-                    <button
-                      key={item.sha}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      disabled={isSameAsTarget}
-                      className={`sr-ccb-opt${isSelected ? ' is-selected' : ''}${isSameAsTarget ? ' is-disabled' : ''}`}
-                      onClick={() => {
-                        onSelectBase(item.sha)
-                        setOpenMenu(null)
-                      }}
-                    >
-                      <code className="sr-ccb-badge is-sha">{item.sha.slice(0, 7)}</code>
-                      <span className="sr-ccb-opt-body">
-                        <strong>{item.message || 'Không có mô tả'}</strong>
-                        <small>
-                          {isSameAsTarget
-                            ? 'Đang là phiên bản đích'
-                            : [who, when].filter(Boolean).join(' · ') || item.sha.slice(0, 10)}
-                        </small>
-                      </span>
-                      {isSelected && <span className="sr-ccb-check" aria-hidden="true">✓</span>}
-                    </button>
-                  )
-                })
-              )}
-            </div>
           </div>
         </div>
 
-        {/* 2. CENTER: ANIMATED ARROW / SWAP */}
+        {/* 2. CENTER: DIRECTION ARROW */}
         <div className="sr-ccb-arrow-slot">
-          {canSwap ? (
-            <button
-              type="button"
-              className="sr-ccb-arrow-btn is-swappable"
-              title="Hoán đổi phiên bản gốc và phiên bản đích"
-              aria-label="Hoán đổi phiên bản gốc và phiên bản đích"
-              onClick={() => onSwapPair(commit, base)}
-            >
-              <span className="sr-ccb-arrow-icon is-default" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7">
-                  <path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-              <span className="sr-ccb-arrow-icon is-hover" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7">
-                  <path d="M3 5.5h10M10.5 3 13 5.5 10.5 8M13 10.5H3M5.5 8 3 10.5 5.5 13" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            </button>
-          ) : (
-            <span className={`sr-ccb-arrow-pill${isAnalyzing ? ' is-running' : ''}`} aria-hidden="true">
-              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          )}
+          <span className={`sr-ccb-arrow-pill${isAnalyzing ? ' is-running' : ''}`} aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
         </div>
 
         {/* 3. MIDDLE-RIGHT: TARGET COMMIT / PR SELECTOR */}
@@ -608,7 +427,7 @@ export function ChangeCompareBar({
                 ? 'Đang tiếp nhận…'
                 : running
                   ? 'Đang phân tích…'
-                  : activePr && !advanced
+                  : activePr
                     ? `Phân tích PR #${activePr.number}`
                     : 'Phân tích ảnh hưởng'}
             </span>
@@ -637,13 +456,13 @@ export function ChangeCompareBar({
               <div className="sr-ccb-help-title">Cách so sánh thay đổi & ảnh hưởng</div>
               <ul className="sr-ccb-help-list">
                 <li>
-                  <strong>Mặc định (Tự động):</strong> so commit đích với commit cha ngay trước đó, hoặc so toàn bộ nhánh của Pull Request đang mở với nhánh gốc trước khi merge.
+                  <strong>So sánh từ Commit cha (tự động):</strong> hệ thống luôn tự động đối chiếu commit được chọn với commit cha trực tiếp ngay trước đó (hoặc so toàn bộ nhánh của Pull Request đang mở với nhánh gốc trước khi merge) để đọc đúng Git diff.
                 </li>
                 <li>
-                  <strong>Mốc tùy chỉnh:</strong> bấm <em>So sánh từ</em> để chọn một commit cũ hơn hoặc dán trực tiếp mã SHA 40 ký tự. Khi chọn mốc tùy chỉnh, bạn có thể bấm nút mũi tên ở giữa để hoán đổi nhanh hai đầu.
+                  <strong>Chọn commit / PR đích:</strong> bấm ô <em>Kiểm tra thay đổi</em> để chọn một commit gần đây, một Pull Request đang mở hoặc dán trực tiếp mã SHA 40 ký tự.
                 </li>
                 <li>
-                  <strong>Tải từ cache:</strong> cặp commit đã từng phân tích sẽ tự động hiển thị lại ngay mà không cần chạy lại.
+                  <strong>Tải từ cache:</strong> commit/PR đã từng phân tích sẽ tự động hiển thị lại ngay mà không cần chạy lại.
                 </li>
               </ul>
               {activePr?.html_url?.startsWith('https://github.com/') && (

@@ -186,11 +186,21 @@ interface StageSpotlight {
   outCount: number
 }
 
+function resolveAppStageMode(): StageDisplayMode {
+  if (typeof document === 'undefined') return 'dark-hc'
+  const theme =
+    document.documentElement.dataset.theme ??
+    (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light')
+  return theme === 'light' ? 'projector' : 'dark-hc'
+}
+
 function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc: Document; project: string; versionInfo: ArchitectureVersionInfo; updateTrigger?: { disabled: boolean; onUpdate: () => void } }) {
   const [params,setParams] = useSearchParams(), [loaded,setLoaded] = useState<{key:string;value:Render} | null>(null), [error,setError] = useState('')
   const [retry,setRetry] = useState(0), [selected,setSelected] = useState(''), [source,setSource] = useState<Source | null>(null), [activeProofId,setActiveProofId] = useState(''), [expanded,setExpanded] = useState(false)
   const [renderedIds, setRenderedIds] = useState<{ key: string; ids: string[] } | null>(null)
-  const [stageMode, setStageMode] = useState<StageDisplayMode>('projector')
+  const [stageMode, setStageMode] = useState<StageDisplayMode>(resolveAppStageMode)
   const [compactLabels, setCompactLabels] = useState(false)
   const [flowAnimated, setFlowAnimated] = useState(false)
   const [stageLiveMotion, setStageLiveMotion] = useState(true)
@@ -247,8 +257,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   }, [])
   const renderNonce = render?.nonce ?? ''
   const openProjectorStage = useCallback(() => {
-    const currentTheme = document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-    setStageMode(currentTheme === 'dark' ? 'dark-hc' : 'projector')
+    setStageMode(resolveAppStageMode())
     setStageLiveMotion(true)
     setActiveRegion('all')
     setZoomPercent(100)
