@@ -328,7 +328,8 @@
   flex-direction: column;
   gap: 14px;
   padding: 14px 16px;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   animation: srEiPanelFade 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -518,8 +519,8 @@
 
 /* D) Mini Code Viewer */
 .sr-ei-code-card {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 260px;
+  min-height: 260px;
   border-radius: 9px;
   border: 1px solid var(--ei-border);
   background: var(--ei-bg-deep);
@@ -691,6 +692,7 @@
 }
 
 .sr-ei-interactions-section {
+  flex-shrink: 0;
   display: grid;
   gap: 6px;
   padding: 0 0 10px;

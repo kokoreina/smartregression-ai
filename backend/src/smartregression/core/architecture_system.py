@@ -39,7 +39,7 @@ from smartregression.core.git.snapshots import validate_snapshot_paths
 from smartregression.core.retrieval.exclusions import contains_recognized_secret, exclusion_reason
 
 PROFILE = "system-architecture/2"
-ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context14"
+ANALYZER_VERSION = "reader7-detectors16-python2-ts5.9.3-java0.23.5-context15"
 CATEGORIES = {
     "frontend": "Client App",
     "backend": "Service",
