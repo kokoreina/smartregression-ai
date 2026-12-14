@@ -2908,6 +2908,11 @@ export interface components {
             /** Changed Symbols */
             changed_symbols?: string[];
             /**
+             * Cosmetic Only
+             * @default false
+             */
+            cosmetic_only?: boolean;
+            /**
              * Deleted Files
              * @default 0
              */
@@ -2940,6 +2945,11 @@ export interface components {
              * @default 0
              */
             modified_files?: number;
+            /**
+             * Observational Only
+             * @default false
+             */
+            observational_only?: boolean;
             /** Owner Names */
             owner_names?: string[];
             /**
@@ -3298,6 +3308,14 @@ export interface components {
             path: string;
             /** Removed Lines */
             removed_lines?: number | null;
+            /**
+             * Semantic Impact
+             * @default functional
+             * @enum {string}
+             */
+            semantic_impact?: "functional" | "observational" | "cosmetic";
+            /** Semantic Reason */
+            semantic_reason?: string | null;
         };
         /** CommitDigestAiGenerate */
         CommitDigestAiGenerate: {
@@ -6456,6 +6474,11 @@ export interface components {
             base?: string | null;
             /** Commit */
             commit: string;
+            /**
+             * Force
+             * @default false
+             */
+            force?: boolean;
             /** Idempotency Key */
             idempotency_key: string;
             /** Service Id */

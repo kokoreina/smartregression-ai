@@ -13,6 +13,7 @@ from smartregression.core.explorer.parsing import (
     is_js_ts_path,
 )
 from smartregression.core.explorer.python import parse_python
+from smartregression.core.explorer.semantic_change import classify_semantic_change
 from smartregression.core.retrieval.exclusions import contains_recognized_secret
 
 MAX_DIFF_LINES = 36
@@ -66,8 +67,16 @@ def summarize_file_change(
     parse_javascript: Callable[[str], ParsedFile] | None = None,
     *,
     include_diff: bool = True,
+    same_blob_sha: bool = False,
 ) -> dict:
-    """Compute bounded diff, line delta and AST changed symbols without executing repo code."""
+    """Compute bounded diff, semantic tier, line delta and AST changed symbols without exec."""
+    semantic_impact, semantic_reason = classify_semantic_change(
+        path,
+        change,
+        old_source,
+        new_source,
+        same_blob_sha=same_blob_sha,
+    )
     if old_source is None and new_source is None:
         return {
             "added_lines": None,
@@ -75,6 +84,8 @@ def summarize_file_change(
             "changed_symbols": [],
             "diff_excerpt": [],
             "diff_truncated": False,
+            "semantic_impact": semantic_impact,
+            "semantic_reason": semantic_reason,
         }
     old_lines = (old_source or "").splitlines()
     new_lines = (new_source or "").splitlines()
@@ -108,56 +119,57 @@ def summarize_file_change(
             line[:MAX_LINE_CHARS] + ("…" if len(line) > MAX_LINE_CHARS else "") for line in body
         ]
 
-    old_parsed = _parse_for_symbols(path, old_source, parse_javascript)
-    new_parsed = _parse_for_symbols(path, new_source, parse_javascript)
     changed_symbols: list[ChangedSymbol] = []
-    if old_parsed or new_parsed:
-        old_map = (
-            {s.name: s for s in old_parsed.symbols}
-            if old_parsed and not old_parsed.syntax_error
-            else {}
-        )
-        new_map = (
-            {s.name: s for s in new_parsed.symbols}
-            if new_parsed and not new_parsed.syntax_error
-            else {}
-        )
-        for name in sorted(new_map.keys() | old_map.keys()):
-            old_sym = old_map.get(name)
-            new_sym = new_map.get(name)
-            if new_sym and not old_sym:
-                changed_symbols.append(
-                    ChangedSymbol(
-                        name=name,
-                        kind=new_sym.kind,
-                        change="added",
-                        line_start=new_sym.start,
-                        line_end=new_sym.end,
-                    )
-                )
-            elif old_sym and not new_sym:
-                changed_symbols.append(
-                    ChangedSymbol(
-                        name=name,
-                        kind=old_sym.kind,
-                        change="deleted",
-                        line_start=old_sym.start,
-                        line_end=old_sym.end,
-                    )
-                )
-            elif old_sym and new_sym:
-                if _overlaps(old_sym.start, old_sym.end, old_changed) or _overlaps(
-                    new_sym.start, new_sym.end, new_changed
-                ):
+    if semantic_impact != "cosmetic":
+        old_parsed = _parse_for_symbols(path, old_source, parse_javascript)
+        new_parsed = _parse_for_symbols(path, new_source, parse_javascript)
+        if old_parsed or new_parsed:
+            old_map = (
+                {s.name: s for s in old_parsed.symbols}
+                if old_parsed and not old_parsed.syntax_error
+                else {}
+            )
+            new_map = (
+                {s.name: s for s in new_parsed.symbols}
+                if new_parsed and not new_parsed.syntax_error
+                else {}
+            )
+            for name in sorted(new_map.keys() | old_map.keys()):
+                old_sym = old_map.get(name)
+                new_sym = new_map.get(name)
+                if new_sym and not old_sym:
                     changed_symbols.append(
                         ChangedSymbol(
                             name=name,
                             kind=new_sym.kind,
-                            change="modified",
+                            change="added",
                             line_start=new_sym.start,
                             line_end=new_sym.end,
                         )
                     )
+                elif old_sym and not new_sym:
+                    changed_symbols.append(
+                        ChangedSymbol(
+                            name=name,
+                            kind=old_sym.kind,
+                            change="deleted",
+                            line_start=old_sym.start,
+                            line_end=old_sym.end,
+                        )
+                    )
+                elif old_sym and new_sym:
+                    if _overlaps(old_sym.start, old_sym.end, old_changed) or _overlaps(
+                        new_sym.start, new_sym.end, new_changed
+                    ):
+                        changed_symbols.append(
+                            ChangedSymbol(
+                                name=name,
+                                kind=new_sym.kind,
+                                change="modified",
+                                line_start=new_sym.start,
+                                line_end=new_sym.end,
+                            )
+                        )
     changed_symbols.sort(key=lambda s: (s.line_start or 0, s.name))
     return {
         "added_lines": added_lines,
@@ -165,6 +177,8 @@ def summarize_file_change(
         "changed_symbols": changed_symbols[:MAX_SYMBOLS],
         "diff_excerpt": diff_excerpt,
         "diff_truncated": diff_truncated,
+        "semantic_impact": semantic_impact,
+        "semantic_reason": semantic_reason,
     }
 
 

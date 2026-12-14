@@ -215,6 +215,21 @@ const basenameOf = (path: string) => {
   const idx = path.lastIndexOf('/')
   return idx >= 0 ? path.slice(idx + 1) : path
 }
+function githubBlobUrl(
+  repositoryUrl: string | null | undefined,
+  commitSha: string,
+  filePath: string,
+): string | null {
+  if (!repositoryUrl || !commitSha || !filePath) return null
+  const cleanRepo = repositoryUrl.trim().replace(/\/+$/, '').replace(/\.git$/i, '')
+  if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/i.test(cleanRepo)) return null
+  const encodedPath = filePath
+    .replace(/^\/+/, '')
+    .split('/')
+    .map(seg => encodeURIComponent(seg))
+    .join('/')
+  return `${cleanRepo}/blob/${encodeURIComponent(commitSha)}/${encodedPath}`
+}
 const symbolMatchesAny = (imp: string, changed: string[]) =>
   changed.some(cs => imp === cs || cs.startsWith(`${imp}.`) || imp.startsWith(`${cs}.`))
 
@@ -324,7 +339,6 @@ function ChangePanel({
   archived,
   role,
   onSelectCommit,
-  onSelectPair,
 }: {
   project: string
   commit: string
@@ -334,11 +348,9 @@ function ChangePanel({
   archived: boolean
   role: 'owner' | 'member'
   onSelectCommit: (sha: string) => void
-  onSelectPair: (nextBase: string, nextTarget: string) => void
 }) {
   const [params, setParams] = useSearchParams()
-  const [base, setBase] = useState(params.get('base') ?? ''), [advanced, setAdvanced] = useState(params.has('base'))
-  const effectiveBase = advanced ? base : (activePr?.base_sha ?? '')
+  const effectiveBase = activePr?.base_sha ?? ''
   const [job, setJob] = useState<Job | null>(null), [result, setResult] = useState<Impact | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [selected, setSelected] = useState('')
   const [loadedFromCache, setLoadedFromCache] = useState(false)
   const [scopeMode, setScopeMode] = useState<'all' | 'mine'>(params.get('scope_mode') === 'mine' ? 'mine' : 'all')
@@ -502,17 +514,17 @@ function ChangePanel({
     try {
       const value = await productRequest<Job>(`/projects/${project}/analysis-jobs`, 'POST', { operation: 'changes', commit, ...(effectiveBase ? { base: effectiveBase } : {}), idempotency_key: crypto.randomUUID() })
       if (!live.current || started !== inputRevision.current) return
-      acceptedJob.current = value.id; setJob(value); setInspectedImpact(null); setParams(previous => { const next = new URLSearchParams(previous); next.set('job', value.id); if (advanced && base) next.set('base', base); else next.delete('base'); return next }, { replace: true })
+      acceptedJob.current = value.id; setJob(value); setInspectedImpact(null); setParams(previous => { const next = new URLSearchParams(previous); next.set('job', value.id); next.delete('base'); return next }, { replace: true })
     } catch (cause) { if (live.current) setError(explain(cause)) } finally { flight.current = false; if (live.current) setBusy(false) }
   }
   useEffect(() => {
     const identity = params.get('job')
     let active = true
     if (identity) {
-      productRequest<Job>(`/projects/${project}/analysis-jobs/${identity}`).then(value => { if (active && value.commit === commit && value.operation === 'changes' && (!params.has('base') || value.base === params.get('base'))) { acceptedJob.current = value.id; setJob(value) } }).catch(cause => { if (active) setError(explain(cause)) })
+      productRequest<Job>(`/projects/${project}/analysis-jobs/${identity}`).then(value => { if (active && value.commit === commit && value.operation === 'changes') { acceptedJob.current = value.id; setJob(value) } }).catch(cause => { if (active) setError(explain(cause)) })
       return () => { active = false }
     }
-    if (!commit || (advanced && !base)) return () => { active = false }
+    if (!commit) return () => { active = false }
     const qs = new URLSearchParams({ commit })
     if (effectiveBase) qs.set('base', effectiveBase)
     productRequest<CachedImpact>(`/projects/${project}/changes/cached?${qs.toString()}`)
@@ -531,7 +543,7 @@ function ChangePanel({
     return () => { active = false }
     // A keyed commit/base lifetime prevents old results appearing under new inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, commit, advanced, base, effectiveBase])
+  }, [project, commit, effectiveBase])
   async function complete(value: Job) {
     if (acceptedJob.current === value.id) setJob(value)
     if (!value.result || !['completed', 'partial'].includes(value.status)) return
@@ -994,39 +1006,17 @@ function ChangePanel({
     )
   }
 
-  function handleSelectBase(nextBase: string) {
-    inputRevision.current += 1
-    acceptedJob.current = ''
-    setAdvanced(Boolean(nextBase))
-    setBase(nextBase)
-    setJob(null)
-    setResult(null)
-    setError('')
-    setSelected('')
-    setInspectedImpact(null)
-    setParams(previous => {
-      const next = new URLSearchParams(previous)
-      next.delete('job')
-      if (nextBase) next.set('base', nextBase)
-      else next.delete('base')
-      return next
-    }, { replace: true })
-  }
-
   return <div className="repo-changes">
     <ChangeCompareBar
       commit={commit}
       commits={commits}
       pullRequests={pullRequests}
       activePr={activePr}
-      base={base}
-      advanced={advanced}
+      resolvedBase={result?.base ?? null}
       busy={busy}
       running={Boolean(job && !terminal(job))}
       archived={archived}
-      onSelectBase={handleSelectBase}
       onSelectTarget={onSelectCommit}
-      onSwapPair={onSelectPair}
       onAnalyze={() => void submit()}
     />
     {error && <FormNotice error>{error}</FormNotice>}{job && <JobProgress key={job.id} project={project} value={job} onUpdate={next => { if (acceptedJob.current === next.id) setJob(next) }} onFinish={value => void complete(value)} />}
@@ -1239,7 +1229,8 @@ function ChangePanel({
           </div>
           <ul className="repo-change-list">{filteredChanges.length === 0 ? <li className="repo-empty-row">Không có file nào khớp bộ lọc hiện tại.</li> : filteredChanges.map(item => {
             const counts = itemImpactCount(item)
-            const hasImpact = counts.direct + counts.indirect > 0
+            const semTier = item.semantic_impact ?? 'functional'
+            const hasImpact = semTier !== 'cosmetic' && counts.direct + counts.indirect > 0
             const highCnt = highDirectBySource.get(item.path) ?? 0
             return <li key={item.path}><button type="button" aria-pressed={selected === item.path} onClick={() => { setSelected(item.path); setInspectedImpact(null); setSourceError('') }}>
               <span className="repo-change-row-top">
@@ -1250,11 +1241,19 @@ function ChangePanel({
                 </span>
               </span>
               <span className="repo-change-row-meta">
-                <span className={hasImpact ? 'is-impacted' : ''}>
-                  {hasImpact
-                    ? `${highCnt > 0 ? `${highCnt} ưu tiên cao · ` : ''}${counts.direct} trực tiếp${counts.indirect ? ` · ${counts.indirect} gián tiếp` : ''}`
-                    : 'Chưa thấy file dùng'}
-                </span>
+                {semTier === 'cosmetic' ? (
+                  <span className="repo-semantic-pill is-cosmetic">Hình thức · Không ảnh hưởng</span>
+                ) : semTier === 'observational' ? (
+                  <span className="repo-semantic-pill is-observational">
+                    Chỉ log/debug{counts.direct > 0 ? ` · ${counts.direct} trực tiếp (thấp)` : ' · Tác động thấp'}
+                  </span>
+                ) : (
+                  <span className={hasImpact ? 'is-impacted' : ''}>
+                    {hasImpact
+                      ? `${highCnt > 0 ? `${highCnt} ưu tiên cao · ` : ''}${counts.direct} trực tiếp${counts.indirect ? ` · ${counts.indirect} gián tiếp` : ''}`
+                      : 'Chưa thấy file dùng'}
+                  </span>
+                )}
                 {item.added_lines != null && item.removed_lines != null && <span className="repo-line-delta">+{item.added_lines} −{item.removed_lines}</span>}
               </span>
             </button></li>
@@ -1265,6 +1264,7 @@ function ChangePanel({
             <ImpactInspector
               key={`${inspectedDetail.source_path}::${inspectedDetail.path}`}
               project={project}
+              repositoryUrl={result.repository_url}
               commit={result.target}
               base={result.base ?? null}
               detail={inspectedDetail}
@@ -1278,9 +1278,25 @@ function ChangePanel({
           ) : <>
             <div className="repo-change-detail-head">
               <div className="repo-detail-title-row">
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h3>{selected ? basenameOf(selected) : 'Chọn file để đọc nội dung thay đổi & ảnh hưởng'}</h3>
-                  {selected && <code className="repo-detail-full-path">{selected}</code>}
+                  {selected && (() => {
+                    const ghUrl = githubBlobUrl(result.repository_url, fileCommit, selected)
+                    return ghUrl ? (
+                      <a
+                        className="repo-github-path-link"
+                        href={ghUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Mở ${selected} trên GitHub`}
+                      >
+                        <code className="repo-detail-full-path">{selected}</code>
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    ) : (
+                      <code className="repo-detail-full-path">{selected}</code>
+                    )
+                  })()}
                 </div>
                 {selected && (
                   <button type="button" className="repo-sort-btn" onClick={() => setSelected('')}>
@@ -1291,10 +1307,30 @@ function ChangePanel({
               {selected && <div className="repo-change-detail-bar">
                 <div className="repo-change-detail-badges">
                   {selectedChange && <span className={`repo-change-badge ${selectedChange.change}`}>{({ added: 'Thêm mới', modified: 'Đã sửa', deleted: 'Đã xóa' })[selectedChange.change]}</span>}
+                  {selectedChange?.semantic_impact === 'cosmetic' && (
+                    <span className="repo-semantic-pill is-cosmetic">Hình thức (No-op) · Không lan truyền</span>
+                  )}
+                  {selectedChange?.semantic_impact === 'observational' && (
+                    <span className="repo-semantic-pill is-observational">Chỉ log/debug · Tác động thấp</span>
+                  )}
                   {selectedChange?.added_lines != null && selectedChange?.removed_lines != null && <span className="repo-count-chip">+{selectedChange.added_lines} / −{selectedChange.removed_lines} dòng</span>}
                   {matchedRoot && <span className="repo-root-chip">Gốc mã {matchedRoot}/</span>}
                 </div>
                 <div className="repo-change-detail-actions">
+                  {(() => {
+                    const ghUrl = githubBlobUrl(result.repository_url, fileCommit, selected)
+                    return ghUrl ? (
+                      <a
+                        className="repo-github-btn"
+                        href={ghUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Mở mã nguồn ${selected} trực tiếp trên GitHub`}
+                      >
+                        Mở trên GitHub ↗
+                      </a>
+                    ) : null
+                  })()}
                   <button type="button" disabled={sourceBusy} onClick={() => void loadSelectedFile()}>{sourceBusy ? 'Đang đọc…' : fileSource?.key === sourceKey ? 'Ẩn nội dung file' : 'Xem toàn bộ file'}</button>
                 </div>
               </div>}
@@ -1302,12 +1338,39 @@ function ChangePanel({
             {sourceError && <FormNotice error>{sourceError}</FormNotice>}
             {fileSource?.key === sourceKey && <pre className="repo-file-source-preview" tabIndex={0} aria-label={`Nội dung ${selected}`}><code>{fileSource.value.content}</code></pre>}
             {selectedChange && <section className="repo-diff-card" aria-label="Nội dung vừa thay đổi trong file">
-              <div className="repo-diff-head"><h4>1. Nội dung vừa thay đổi trong file</h4><span>{selectedChange.changed_symbols?.length ? `${selectedChange.changed_symbols.length} hàm/lớp thay đổi` : ({ added: 'File mới thêm vào dự án', modified: 'Nội dung file đã thay đổi', deleted: 'File đã bị xóa ở phiên bản mới' })[selectedChange.change]}</span></div>
+              <div className="repo-diff-head">
+                <h4>1. Nội dung vừa thay đổi trong file</h4>
+                <span>
+                  {selectedChange.semantic_impact === 'cosmetic'
+                    ? 'Chỉ thay đổi hình thức (không đổi logic)'
+                    : selectedChange.semantic_impact === 'observational'
+                      ? 'Chỉ thêm/sửa log/debug (tác động thấp)'
+                      : selectedChange.changed_symbols?.length
+                        ? `${selectedChange.changed_symbols.length} hàm/lớp thay đổi`
+                        : ({ added: 'File mới thêm vào dự án', modified: 'Nội dung file đã thay đổi', deleted: 'File đã bị xóa ở phiên bản mới' })[selectedChange.change]}
+                </span>
+              </div>
+              {selectedChange.semantic_impact === 'cosmetic' && (
+                <div className="repo-semantic-callout is-cosmetic" role="status">
+                  <strong>Không lan truyền ảnh hưởng:</strong>{' '}
+                  {selectedChange.semantic_reason || 'Chỉ thay đổi dòng trống, khoảng trắng, comment hoặc định dạng'} — phân tích AST/Token xác nhận không làm thay đổi logic thực thi, nên hệ thống đã tự động chặn báo động sang các file và service khác.
+                </div>
+              )}
+              {selectedChange.semantic_impact === 'observational' && (
+                <div className="repo-semantic-callout is-observational" role="status">
+                  <strong>Thay đổi quan sát / log mức thấp:</strong>{' '}
+                  {selectedChange.semantic_reason || 'Chỉ thêm/sửa câu lệnh log/debug'} — các file gọi trực tiếp vẫn được liệt kê ở mức <em>Ưu tiên thấp</em> để rà soát nhanh nguy cơ lỗi runtime hoặc rò rỉ dữ liệu nhạy cảm.
+                </div>
+              )}
               {(selectedChange.changed_symbols?.length ?? 0) > 0 && <ul className="repo-symbol-chips">{selectedChange.changed_symbols!.map(sym => <li key={`${sym.kind}:${sym.name}`} className={`sym-${sym.change}`}><code>{sym.kind === 'class' ? 'C' : 'ƒ'} {sym.name}</code><span>{symbolActionLabel[sym.change]}{sym.line_start ? ` · dòng ${sym.line_start}${sym.line_end && sym.line_end !== sym.line_start ? `–${sym.line_end}` : ''}` : ''}</span></li>)}</ul>}
               {(selectedChange.diff_excerpt?.length ?? 0) > 0 ? <details open className="repo-diff-details"><summary>Xem diff thay đổi ({selectedChange.diff_excerpt!.length} dòng{selectedChange.diff_truncated ? ' · đã cắt gọn' : ''})</summary><pre className="repo-diff-lines" tabIndex={0}>{selectedChange.diff_excerpt!.map((line, index) => <span key={index} className={line.startsWith('+') ? 'diff-add' : line.startsWith('-') ? 'diff-del' : line.startsWith('@@') ? 'diff-hunk' : 'diff-ctx'}>{line}</span>)}</pre></details>
                 : <p className="repo-diff-empty">{selectedChange.diff_truncated ? 'Ẩn preview diff vì nội dung chứa chuỗi giống bí mật/token hoặc vượt giới hạn hiển thị.' : 'Chưa có preview diff văn bản cho file này (file nhị phân, ngoài phạm vi đọc hoặc dữ liệu cũ trước nâng cấp).'}</p>}
             </section>}
-            <p className="repo-impact-disclaimer">Bấm vào từng thẻ bên dưới để xem chức năng file, đoạn code ngữ cảnh ±3 dòng và gợi ý kiểm tra cụ thể (đây là gợi ý từ phân tích tĩnh, chưa phải kết luận lỗi thực tế).</p>
+            {selectedChange?.semantic_impact !== 'cosmetic' && (
+            <>
+            {(directResolved.length > 0 || indirectResolved.length > 0) && (
+              <p className="repo-impact-disclaimer">Bấm vào từng thẻ bên dưới để xem chức năng file, đoạn code ngữ cảnh ±3 dòng và gợi ý kiểm tra cụ thể (đây là gợi ý từ phân tích tĩnh, chưa phải kết luận lỗi thực tế).</p>
+            )}
             <div className="repo-impact-columns">
               <div className="repo-impact-box">
                 <h4>Ảnh hưởng trực tiếp ({directResolved.length}{myScopeActive && directResolved.length !== directItems.length ? `/${directItems.length}` : ''})</h4>
@@ -1436,19 +1499,21 @@ function ChangePanel({
               <p>Các vị trí sau có nhắc tới tên module nhưng chưa nối chắc chắn được bằng phân tích tĩnh (ví dụ import động hoặc chuỗi tên).</p>
               <ul>{fileClues.slice(0, 8).map((clue, index) => <li key={`${clue.referencing_path}:${clue.line}:${index}`}><code>{clue.referencing_path}{clue.line ? `:${clue.line}` : ''}</code><span>{clue.reference} ({clue.reason})</span></li>)}</ul>
             </div>}
-            <details className="repo-proof-details">
-              <summary>
-                Bảng bằng chứng cạnh import ({relevantEdgeFacts.length > 0 ? relevantEdgeFacts.length : relatedProof.length} cạnh liên quan)
-              </summary>
-              <p className="repo-impact-low-hint">Chỉ hiển thị đúng các dòng <code>import</code> trực tiếp nối tới file đang chọn hoặc nằm trên chuỗi lan truyền thực tế (đã loại bỏ các cạnh import ngoài lề).</p>
-              {relevantEdgeFacts.length > 0 ? (
-                <CompactEvidenceTable project={project} commit={fileCommit} facts={relevantEdgeFacts} />
-              ) : relatedProof.length > 0 ? (
-                relatedProof.slice(0, 20).map(proof => <ReadEvidence key={proof.id} project={project} evidence={proof} />)
-              ) : (
-                <p className="repo-impact-empty">Chưa có cạnh import bằng chứng trực tiếp cho file đang chọn.</p>
-              )}
-            </details>
+            {(relevantEdgeFacts.length > 0 || relatedProof.length > 0) && (
+              <details className="repo-proof-details">
+                <summary>
+                  Bảng bằng chứng cạnh import ({relevantEdgeFacts.length > 0 ? relevantEdgeFacts.length : relatedProof.length} cạnh liên quan)
+                </summary>
+                <p className="repo-impact-low-hint">Chỉ hiển thị đúng các dòng <code>import</code> trực tiếp nối tới file đang chọn hoặc nằm trên chuỗi lan truyền thực tế (đã loại bỏ các cạnh import ngoài lề).</p>
+                {relevantEdgeFacts.length > 0 ? (
+                  <CompactEvidenceTable project={project} commit={fileCommit} facts={relevantEdgeFacts} />
+                ) : (
+                  relatedProof.slice(0, 20).map(proof => <ReadEvidence key={proof.id} project={project} evidence={proof} />)
+                )}
+              </details>
+            )}
+            </>
+            )}
           </>}
         </section>
       </div>
@@ -1485,18 +1550,6 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
   function selectCommit(nextSha: string) {
     setParams(previous => { const next = new URLSearchParams(previous); next.set('commit', nextSha); next.delete('job'); next.delete('base'); next.delete('path'); next.delete('scope'); return next })
   }
-  function selectPair(nextBase: string, nextTarget: string) {
-    setParams(previous => {
-      const next = new URLSearchParams(previous)
-      next.set('commit', nextTarget)
-      if (nextBase) next.set('base', nextBase)
-      else next.delete('base')
-      next.delete('job')
-      next.delete('path')
-      next.delete('scope')
-      return next
-    })
-  }
   function changeMode(nextMode: string) {
     if (commit) remembered.current[mode] = commit
     setParams(previous => { const next = new URLSearchParams(previous); next.set('mode', nextMode); next.delete('scope'); next.delete('path'); next.delete('job'); next.delete('base'); next.delete('legacy'); if (nextMode === 'architecture') next.delete('commit'); else { const value = remembered.current[nextMode] || overview?.commits[0]?.sha; if (value) next.set('commit', value) }; return next })
@@ -1508,7 +1561,7 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
     {mode === 'architecture' ? <><SystemArchitecture key={`${projectId}:${params.get("artifact_commit") ?? "current"}`} project={projectId} archived={archived} legacy={<ArchitecturePanel key={projectId} project={projectId} archived={archived} />} />{commit && <details><summary>Liên kết sơ đồ cũ</summary><p>Kiến trúc hiện tại dùng nhánh mặc định, độc lập với mã commit trong liên kết cũ.</p><button type="button" onClick={() => setParams(previous => { const next = new URLSearchParams(previous); next.set('legacy', 'module'); return next })}>Mở sơ đồ module đã ghim</button></details>}</>
       : mode === 'dependencies' ? (
         <ChangePanel
-          key={`${projectId}:${commit}:${params.get('base') ?? (activePr?.base_sha ?? 'parent')}`}
+          key={`${projectId}:${commit}:${activePr?.base_sha ?? 'parent'}`}
           project={projectId}
           commit={/^[0-9a-f]{40}$/.test(commit) ? commit : ''}
           commits={overview?.commits ?? []}
@@ -1517,7 +1570,6 @@ export function RepositoryExperience({ embedded = false, archived = false, role 
           archived={archived}
           role={role}
           onSelectCommit={selectCommit}
-          onSelectPair={selectPair}
         />
       ) : /^[0-9a-f]{40}$/.test(commit) ? (
         <DirectoryBrowser

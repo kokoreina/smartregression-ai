@@ -178,6 +178,24 @@ function EntryIcon({ entry }: { entry: Entry }) {
   )
 }
 
+function isUnindexedAssetPath(filePath: string): boolean {
+  const normalized = filePath.toLowerCase()
+  const baseName = normalized.split('/').pop() ?? normalized
+  return (
+    baseName === 'package-lock.json' ||
+    baseName === 'yarn.lock' ||
+    baseName === 'pnpm-lock.yaml' ||
+    baseName === 'uv.lock' ||
+    baseName === 'poetry.lock' ||
+    baseName === 'cargo.lock' ||
+    baseName === 'composer.lock' ||
+    baseName.endsWith('.lock') ||
+    /\.(png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tar|tgz|7z|rar|woff2?|ttf|eot|otf|mp3|mp4|wav|exe|dll|so|dylib|bin|onnx|pt|pth|pkl|pyc|class|jar|db|sqlite3?)$/.test(
+      baseName,
+    )
+  )
+}
+
 export function DirectoryBrowser({
   project,
   commit,
@@ -331,9 +349,11 @@ export function DirectoryBrowser({
     }
   }, [hidden])
 
+  const isUnindexedFile = Boolean(file && isUnindexedAssetPath(file))
+
   // Fetch file content for inline code viewer
   useEffect(() => {
-    if (!file) return
+    if (!file || isUnindexedFile) return
     let live = true
     const epoch = ++request.current
     void productRequest<Source>(
@@ -358,7 +378,7 @@ export function DirectoryBrowser({
     return () => {
       live = false
     }
-  }, [project, commit, file])
+  }, [project, commit, file, isUnindexedFile])
 
   // Close version popover on outside click
   useEffect(() => {
@@ -1046,7 +1066,7 @@ export function DirectoryBrowser({
                   </button>
                   <span className="sr-dir-viewer-path" title={file}>{file}</span>
                   <span className="sr-dir-viewer-tag">{detectFileLang(file.split('/').pop() ?? file)}</span>
-                  {source && (
+                  {!isUnindexedFile && source && (
                     <span className="sr-dir-viewer-range">
                       L{source.line_start}–{source.line_end}
                     </span>
@@ -1055,14 +1075,19 @@ export function DirectoryBrowser({
                 <button
                   type="button"
                   className={`sr-dir-copy-btn${copied ? ' is-copied' : ''}`}
-                  disabled={!source?.content}
+                  disabled={isUnindexedFile || !source?.content}
                   onClick={() => void copyCurrentCode()}
                 >
                   {copied ? '✓ Đã chép' : 'Sao chép'}
                 </button>
               </div>
               <div className="sr-dir-viewer-scroll sr-dir-slim-scroll">
-                {fileError ? (
+                {isUnindexedFile ? (
+                  <div className="sr-dir-viewer-msg">
+                    Tệp khóa phụ thuộc hoặc tệp nhị phân không được lập chỉ mục nội dung để tối ưu
+                    tốc độ phân tích.
+                  </div>
+                ) : fileError ? (
                   <div className="sr-dir-viewer-msg">{fileError}</div>
                 ) : source?.path === file ? (
                   <table className="sr-dir-code-table">

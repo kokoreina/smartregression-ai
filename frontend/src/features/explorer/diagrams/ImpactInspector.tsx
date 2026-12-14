@@ -16,6 +16,24 @@ const basename = (path: string) => {
   return idx >= 0 ? path.slice(idx + 1) : path
 }
 
+function buildGithubBlobUrl(
+  repositoryUrl: string | null | undefined,
+  commitSha: string,
+  filePath: string,
+  line?: number | null,
+): string | null {
+  if (!repositoryUrl || !commitSha || !filePath) return null
+  const cleanRepo = repositoryUrl.trim().replace(/\/+$/, '').replace(/\.git$/i, '')
+  if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/i.test(cleanRepo)) return null
+  const encodedPath = filePath
+    .replace(/^\/+/, '')
+    .split('/')
+    .map(seg => encodeURIComponent(seg))
+    .join('/')
+  const anchor = line && line > 0 ? `#L${line}` : ''
+  return `${cleanRepo}/blob/${encodeURIComponent(commitSha)}/${encodedPath}${anchor}`
+}
+
 const strengthMeta: Record<
   ImpactDetail['impact_strength'],
   { label: string; badgeClass: string; short: string }
@@ -45,6 +63,7 @@ const aiRiskLabel: Record<ImpactAiExplanation['risk_assessment'], string> = {
 
 interface ImpactInspectorProps {
   project: string
+  repositoryUrl?: string | null
   commit: string
   base: string | null
   detail: ImpactDetail
@@ -58,6 +77,7 @@ interface ImpactInspectorProps {
 
 export function ImpactInspector({
   project,
+  repositoryUrl,
   commit,
   base,
   detail,
@@ -166,6 +186,25 @@ export function ImpactInspector({
           ← Quay lại diff của {basename(detail.source_path)}
         </button>
         <div className="impact-inspector-actions">
+          {(() => {
+            const targetGhUrl = buildGithubBlobUrl(
+              repositoryUrl,
+              commit,
+              detail.path,
+              detail.evidence_line,
+            )
+            return targetGhUrl ? (
+              <a
+                className="repo-github-btn"
+                href={targetGhUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Mở ${detail.path} trên GitHub`}
+              >
+                Mở trên GitHub ↗
+              </a>
+            ) : null
+          })()}
           <button type="button" disabled={sourceBusy} onClick={() => void toggleFullSource()}>
             {sourceBusy
               ? 'Đang mở file…'
@@ -459,11 +498,27 @@ export function ImpactInspector({
               <div className="impact-symbol-group">
                 <span className="impact-meta-label">File bằng chứng AI tham chiếu:</span>
                 <ul className="impact-inline-chips">
-                  {aiExplanation.evidence_paths!.map(p => (
-                    <li key={p}>
-                      <code>{p}</code>
-                    </li>
-                  ))}
+                  {aiExplanation.evidence_paths!.map(p => {
+                    const ghUrl = buildGithubBlobUrl(repositoryUrl, commit, p)
+                    return ghUrl ? (
+                      <li key={p} className="is-link">
+                        <a
+                          className="impact-github-chip"
+                          href={ghUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Mở ${p} trên GitHub`}
+                        >
+                          <code>{p}</code>
+                          <span className="impact-gh-ext" aria-hidden="true">↗</span>
+                        </a>
+                      </li>
+                    ) : (
+                      <li key={p}>
+                        <code>{p}</code>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             )}

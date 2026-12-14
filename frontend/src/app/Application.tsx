@@ -142,7 +142,6 @@ function Shell() {
   const projectMatch = location.pathname.match(/^\/app\/projects\/([^/]+)/)
   const activeProjectId = projectMatch?.[1] ?? null
   const isProjectSettings = activeProjectId !== null && new URLSearchParams(location.search).get('section') === 'settings'
-  const settingsActive = isProjectSettings || location.pathname === '/app/settings'
 
   useEffect(() => {
     if (activeProjectId) writeStorage(LAST_PROJECT_STORAGE_KEY, activeProjectId)
@@ -228,12 +227,13 @@ function Shell() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Đăng xuất chưa hoàn tất.') }
     finally { inFlight.current = false; setBusy(false) }
   }
-  const savedProjectId = user ? readStorage(LAST_PROJECT_STORAGE_KEY) : null
   const settingsTarget = activeProjectId
     ? `/app/projects/${activeProjectId}?section=settings`
-    : savedProjectId
-      ? `/app/projects/${savedProjectId}?section=settings`
-      : '/app/settings'
+    : '/app/account'
+  const settingsLabel = activeProjectId ? 'Cài đặt dự án' : 'Cài đặt'
+  const isSettingsNavActive = activeProjectId
+    ? isProjectSettings
+    : location.pathname.startsWith('/app/account') || location.pathname === '/app/settings'
 
   const currentProjectLabel = activeProjectMeta?.id === activeProjectId
     ? activeProjectMeta.repo || activeProjectMeta.title
@@ -261,7 +261,7 @@ function Shell() {
       <NavLink to="/app" end title="Tổng quan"><WorkspaceIcon name="overview" /><span className="nav-label">Tổng quan</span></NavLink>
       <NavLink to="/app/projects" title="Dự án" className={({ isActive }) => isActive && !isProjectSettings ? 'active' : undefined}><WorkspaceIcon name="projects" /><span className="nav-label">Dự án</span></NavLink>
       <NavLink to="/app/trash" title="Thùng rác"><WorkspaceIcon name="trash" /><span className="nav-label">Thùng rác</span></NavLink>
-      <Link to={settingsTarget} title="Cài đặt" className={settingsActive ? 'active' : undefined}><WorkspaceIcon name="settings" /><span className="nav-label">Cài đặt</span></Link>
+      <Link to={settingsTarget} title={settingsLabel} className={isSettingsNavActive ? 'active' : undefined}><WorkspaceIcon name="settings" /><span className="nav-label">{settingsLabel}</span></Link>
     </nav><div className="sidebar-footer">{user ? (() => {
       const supportCode = `SR-${user.id.replace(/-/g, '').slice(0, 6).toUpperCase()}`
       const goAccountTab = (tab: string) => {

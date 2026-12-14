@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { components } from '../../types/generated'
-import { productRequest } from '../auth/authClient'
+import { AccountError, productRequest } from '../auth/authClient'
 import { useAuth } from '../auth/authContext'
 import { FormNotice } from '../auth/AuthViews'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -90,6 +90,7 @@ export function ProjectMembers({
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [inviteError, setInviteError] = useState('')
   const [notice, setNotice] = useState('')
   const [refreshTick, setRefreshTick] = useState(0)
   const serviceDropdownRef = useRef<HTMLDivElement>(null)
@@ -330,11 +331,16 @@ export function ProjectMembers({
     event.preventDefault()
     const email = inviteEmail.trim()
     if (!email) {
-      setError('Vui lòng nhập email của tài khoản đã đăng ký trên hệ thống.')
+      setInviteError('Vui lòng nhập email của tài khoản đã đăng ký trên hệ thống.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(email) || email.toLowerCase().endsWith('.invalid')) {
+      setInviteError('Địa chỉ email không hợp lệ. Vui lòng nhập đúng định dạng email.')
       return
     }
     setBusy(true)
     setError('')
+    setInviteError('')
     setNotice('')
     setCopied(false)
     setCreatedInvite(null)
@@ -349,7 +355,13 @@ export function ProjectMembers({
       )
       setRefreshTick(v => v + 1)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chưa tạo được lời mời.')
+      const msg =
+        cause instanceof AccountError && cause.status === 422 && cause.code === 'invalid_request'
+          ? 'Địa chỉ email không hợp lệ. Vui lòng nhập đúng định dạng email.'
+          : cause instanceof Error
+            ? cause.message
+            : 'Chưa tạo được lời mời.'
+      setInviteError(msg)
     } finally {
       setBusy(false)
     }
@@ -943,7 +955,10 @@ export function ProjectMembers({
                     required
                     aria-label="Email tài khoản thành viên đã đăng ký"
                     value={inviteEmail}
-                    onChange={e => setInviteEmail(e.target.value)}
+                    onChange={e => {
+                      setInviteEmail(e.target.value)
+                      if (inviteError) setInviteError('')
+                    }}
                     placeholder="thanhvien@gmail.com (tài khoản đã đăng ký)"
                     disabled={busy}
                   />
@@ -951,6 +966,8 @@ export function ProjectMembers({
                     {busy ? 'Đang gửi…' : 'Gửi lời mời'}
                   </button>
                 </form>
+
+                {inviteError && <FormNotice error>{inviteError}</FormNotice>}
 
                 {createdInvite && (
                   <div className="pm-invite-result">

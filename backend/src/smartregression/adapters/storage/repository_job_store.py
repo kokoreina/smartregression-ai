@@ -17,6 +17,7 @@ from smartregression.contracts.repository_jobs import (
     ServiceOverviewAiSummary,
 )
 from smartregression.core.explorer.graph import PARSER_CONFIG
+from smartregression.core.explorer.service_impact import sanitize_service_deep_ai_dict
 from smartregression.core.explorer.web_index import PROFILE
 
 SERVICE_OVERVIEW_CACHE_KEY = "__service_overview__"
@@ -54,7 +55,7 @@ class PostgresRepositoryJobStore:
     def create(self, owner, project, body, commit, base, repository):
         parts = [PROFILE, PARSER_CONFIG, repository, body.operation, commit, base]
         if body.operation == "changes":
-            parts.append("impact-explain/3")
+            parts.append("impact-explain/4")
         digest = signature(parts)
         with database_transaction(self.engine) as conn:
             tx = BoundProjectStore(conn)
@@ -477,7 +478,7 @@ class PostgresRepositoryJobStore:
                         "changes",
                         commit,
                         base,
-                        "impact-explain/3",
+                        "impact-explain/4",
                     ]
                 )
                 row = (
@@ -520,7 +521,7 @@ class PostgresRepositoryJobStore:
                         "changes",
                         commit,
                         row["base"],
-                        "impact-explain/3",
+                        "impact-explain/4",
                     ]
                 )
                 if row["input_digest"] == expected:
@@ -538,13 +539,14 @@ class PostgresRepositoryJobStore:
                         "SELECT explanation FROM smartregression.web_impact_explanations "
                         "WHERE owner_id=:owner AND project_id=:project "
                         "AND target_commit=:commit AND base_commit_key=:base_key "
-                        "AND source_path <> :svc_key "
+                        "AND source_path NOT IN (:svc_key, :svc_deep_key) "
                         "ORDER BY updated_at DESC LIMIT 200",
                         owner=owner,
                         project=project,
                         commit=target_commit,
                         base_key=base_key,
                         svc_key=SERVICE_OVERVIEW_CACHE_KEY,
+                        svc_deep_key=SERVICE_DEEP_AI_SOURCE_KEY,
                     )
                     .mappings()
                     .all()
@@ -555,17 +557,24 @@ class PostgresRepositoryJobStore:
                         "SELECT explanation FROM smartregression.web_impact_explanations "
                         "WHERE owner_id=:owner AND project_id=:project "
                         "AND target_commit=:commit "
-                        "AND source_path <> :svc_key "
+                        "AND source_path NOT IN (:svc_key, :svc_deep_key) "
                         "ORDER BY updated_at DESC LIMIT 200",
                         owner=owner,
                         project=project,
                         commit=target_commit,
                         svc_key=SERVICE_OVERVIEW_CACHE_KEY,
+                        svc_deep_key=SERVICE_DEEP_AI_SOURCE_KEY,
                     )
                     .mappings()
                     .all()
                 )
-            return [ImpactAiExplanation.model_validate(r["explanation"]) for r in rows]
+            items: list[ImpactAiExplanation] = []
+            for r in rows:
+                try:
+                    items.append(ImpactAiExplanation.model_validate(r["explanation"]))
+                except Exception:
+                    continue
+            return items
 
     def get_impact_explanation(
         self, owner, project, target_commit, base_commit, source_path, impacted_path
@@ -741,7 +750,9 @@ class PostgresRepositoryJobStore:
             result: dict[str, ServiceDeepAiExplanation] = {}
             for row in rows:
                 try:
-                    item = ServiceDeepAiExplanation.model_validate(row["explanation"])
+                    item = ServiceDeepAiExplanation.model_validate(
+                        sanitize_service_deep_ai_dict(row["explanation"])
+                    )
                     result[item.service_id] = item
                 except Exception:
                     continue
@@ -772,7 +783,9 @@ class PostgresRepositoryJobStore:
             )
             if row is None:
                 return None
-            return ServiceDeepAiExplanation.model_validate(row["explanation"])
+            return ServiceDeepAiExplanation.model_validate(
+                sanitize_service_deep_ai_dict(row["explanation"])
+            )
 
     def save_service_deep_ai(
         self,

@@ -1033,6 +1033,22 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
         ("worker", "Celery", r"\bCelery\s*\(", "Cấu hình tác vụ nền", "configuration"),
     ]
     external_scan_ext = SOURCE_EXT | {".java", ".kt", ".go", ".cs", ".php", ".rb"}
+    external_url_host_re = re.compile(
+        r"(?:https?://)?(?:"
+        r"api-merchant\.payos\.vn|"
+        r"api\.stripe\.com|"
+        r"api(?:-m)?(?:\.sandbox)?\.paypal\.com|"
+        r"(?:sandbox\.)?vnpayment\.vn|"
+        r"(?:test-)?payment\.momo\.vn|"
+        r"api\.sendgrid\.com|"
+        r"api\.mailgun\.net|"
+        r"api\.twilio\.com|"
+        r"api\.github\.com|github\.com/login/oauth|"
+        r"oauth2\.googleapis\.com|accounts\.google\.com/o/oauth2|"
+        r"integrate\.api\.nvidia\.com"
+        r")",
+        re.I,
+    )
     file_to_stores = {}
     file_to_modules = {}
     for path, content in text.items():
@@ -1054,10 +1070,25 @@ def discover_system(url, commit, sources, *, syntax=None, inventory_entries=None
                 r"handler",
             )
             scopes[(str(PurePosixPath(path).parent) + "/", "worker")] = actor
+        is_test_file = bool(
+            re.search(
+                r"(?:^|/)(?:tests?|__tests__|specs?)/|(?:\.test\.|\.spec\.|^test_[^/]+\.py$|/test_[^/]+\.py$)",
+                path,
+                re.I,
+            )
+        )
+        external_hosts = (
+            [m.group(0) for m in external_url_host_re.finditer(content)] if not is_test_file else []
+        )
         for category, technology, pattern, label, kind in detectors:
             if not is_primary_source and category != "external":
                 continue
-            if not observed(path, pattern):
+            if category == "external" and is_test_file:
+                continue
+            matched = observed(path, pattern)
+            if not matched and category == "external" and external_hosts:
+                matched = any(re.search(pattern, host) for host in external_hosts)
+            if not matched:
                 continue
             own = (
                 actor or owner(path) or (module_node(path, pattern) if is_primary_source else None)

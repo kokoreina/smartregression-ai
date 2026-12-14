@@ -107,7 +107,8 @@
   min-width: 240px;
 }
 
-/* Selector Triggers */
+/* Selector Triggers & Fixed Auto-Parent Pill */
+.sr-ccb .sr-ccb-static-base,
 .sr-ccb button.sr-ccb-trigger {
   width: 100%;
   min-height: 48px;
@@ -123,8 +124,16 @@
   justify-content: center;
   gap: 2px;
   text-align: left;
-  cursor: pointer;
   transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sr-ccb .sr-ccb-static-base {
+  cursor: default;
+  box-sizing: border-box;
+}
+
+.sr-ccb button.sr-ccb-trigger {
+  cursor: pointer;
 }
 
 .sr-ccb button.sr-ccb-trigger:hover:not(:disabled) {
