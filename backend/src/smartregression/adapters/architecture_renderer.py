@@ -162,6 +162,7 @@ def _collapse_to_c4_containers(nodes, links):
         key = (src, tgt)
         existing = seen_edges.get(key)
         if existing is not None:
+            updates: dict[str, object] = {}
             extra = getattr(edge, "interactions", None) or []
             if extra:
                 cur = list(getattr(existing, "interactions", None) or [])
@@ -173,10 +174,21 @@ def _collapse_to_c4_containers(nodes, links):
                         seen_ix.add(sig)
                         merged.append(ix)
                 if len(merged) != len(cur):
-                    updated = existing.model_copy(update={"interactions": merged})
-                    idx_existing = rerouted.index(existing)
-                    rerouted[idx_existing] = updated
-                    seen_edges[key] = updated
+                    updates["interactions"] = merged
+            extra_ev = getattr(edge, "evidence_ids", None) or []
+            if extra_ev:
+                cur_ev = list(getattr(existing, "evidence_ids", None) or [])
+                merged_ev = list(cur_ev)
+                for eid in extra_ev:
+                    if eid not in merged_ev and len(merged_ev) < 12:
+                        merged_ev.append(eid)
+                if len(merged_ev) != len(cur_ev):
+                    updates["evidence_ids"] = merged_ev
+            if updates:
+                updated = existing.model_copy(update=updates)
+                idx_existing = rerouted.index(existing)
+                rerouted[idx_existing] = updated
+                seen_edges[key] = updated
             continue
         chosen = (
             edge.model_copy(update={"source": src, "target": tgt})
@@ -884,7 +896,7 @@ def _format_service_sublabel(node, proofs: dict, child_count: int) -> str:
     return f"{base} · {child_count} module con" if child_count else base
 
 
-def native_candidate(document, view="overview", group=None):
+def _native_candidate_with_links(document, view="overview", group=None):
     selected = next((v for v in document.views if v.id == view), None)
     if selected is None:
         raise ValueError("architecture_view_not_found")
@@ -1137,6 +1149,11 @@ def native_candidate(document, view="overview", group=None):
                     member["label"] = member["label"][:35] + "…"
             row_height = max(row_height, ((len(members) + columns - 1) // columns) * y_step)
             x += columns * x_step + 220
+    return candidate, truncated, links
+
+
+def native_candidate(document, view="overview", group=None):
+    candidate, truncated, _links = _native_candidate_with_links(document, view, group)
     return candidate, truncated
 
 
@@ -1393,43 +1410,72 @@ def _presentation_page_css() -> str:
         '.semantic-passport-meta [data-passport="tag"],'
         '.semantic-passport-meta [data-passport="id"],'
         ".semantic-passport-reach{display:none!important}"
-        ".sr-exp-src{display:flex;align-items:center;justify-content:space-between;gap:6px;"
-        "padding:6px 8px;border-radius:6px;background:rgba(148,163,184,0.1);margin-bottom:8px;"
-        "font-size:0.62rem;color:var(--text-muted)}"
-        ".sr-exp-src code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-        "color:var(--text);font-size:0.61rem}"
-        ".sr-exp-sec{margin-top:8px}"
-        ".sr-exp-sec-title{font-size:0.56rem;font-weight:800;letter-spacing:0.08em;"
-        "text-transform:uppercase;color:var(--frontend-stroke);margin-bottom:5px}"
-        ".sr-exp-item{display:grid;gap:3px;padding:6px 8px;margin-bottom:5px;border-radius:6px;"
-        "border:1px solid var(--toolbar-border);background:rgba(15,23,42,0.22)}"
-        'html[data-sr-mode="projector"] .sr-exp-item{background:rgba(241,245,249,0.85)}'
-        ".sr-exp-top{display:flex;align-items:center;justify-content:space-between;gap:6px}"
-        ".sr-exp-top strong{font-size:0.67rem;color:var(--text);overflow:hidden;"
-        "text-overflow:ellipsis;white-space:nowrap}"
-        ".sr-exp-badge{flex:none;padding:1px 5px;border-radius:999px;font-size:0.54rem;"
+        ".sr-exp-src{display:flex;align-items:center;justify-content:space-between;gap:8px;"
+        "min-width:0;box-sizing:border-box;width:100%;"
+        "padding:7px 10px;border-radius:8px;background:rgba(148,163,184,0.12);margin-bottom:8px;"
+        "font-size:0.66rem;color:var(--text-muted)}"
+        ".sr-exp-src code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;"
+        "white-space:nowrap;color:var(--text);font-size:0.66rem;"
+        "font-family:ui-monospace,SFMono-Regular,Menlo,monospace}"
+        ".sr-exp-sec{margin-top:8px;min-width:0}"
+        ".sr-exp-sec-title{font-size:0.62rem;font-weight:800;letter-spacing:0.08em;"
+        "text-transform:uppercase;color:var(--frontend-stroke);margin-bottom:6px}"
+        ".sr-exp-item{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;"
+        "box-sizing:border-box;width:100%;padding:9px 10px;margin-bottom:7px;border-radius:9px;"
+        "border:1px solid var(--toolbar-border);background:rgba(15,23,42,0.28)}"
+        'html[data-sr-mode="projector"] .sr-exp-item{background:rgba(241,245,249,0.9)}'
+        ".sr-exp-top{display:flex;align-items:center;justify-content:space-between;gap:8px;"
+        "min-width:0}"
+        ".sr-exp-top strong{flex:1;min-width:0;font-size:0.72rem;color:var(--text);"
+        "overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+        ".sr-exp-badge{flex:none;padding:2px 8px;border-radius:999px;font-size:0.58rem;"
         "font-weight:700;border:1px solid var(--frontend-stroke);color:var(--frontend-stroke)}"
-        ".sr-exp-bot{display:flex;align-items:center;justify-content:space-between;gap:6px;"
-        "font-size:0.58rem;color:var(--text-muted)}"
-        ".sr-exp-why{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-        ".sr-exp-gh{flex:none;padding:2px 6px!important;border-radius:5px!important;"
+        ".sr-exp-desc{margin:0;font-size:0.65rem;line-height:1.45;color:var(--text);"
+        "white-space:pre-line;overflow-wrap:anywhere;min-width:0}"
+        ".sr-exp-bot{display:flex;align-items:center;justify-content:space-between;gap:8px;"
+        "min-width:0;padding-top:2px;font-size:0.61rem;color:var(--text-muted)}"
+        ".sr-exp-file{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;"
+        "white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"
+        "color:var(--text-muted)}"
+        ".sr-exp-gh{flex:none;padding:3px 9px!important;border-radius:6px!important;"
         "border:1px solid var(--frontend-stroke)!important;color:var(--frontend-stroke)!important;"
-        "background:transparent!important;font-size:0.56rem!important;font-weight:700!important;"
+        "background:transparent!important;font-size:0.6rem!important;font-weight:700!important;"
         "cursor:pointer!important}"
         ".sr-exp-gh:hover{background:var(--toolbar-hover)!important}"
+        ".sr-exp-role{margin:0 0 8px;padding:7px 10px;border-radius:8px;"
+        "background:rgba(56,189,248,0.08);border-left:2.5px solid var(--frontend-stroke);"
+        "font-size:0.65rem;line-height:1.45;color:var(--text);min-width:0;overflow-wrap:anywhere}"
+        'html[data-sr-mode="projector"] .sr-exp-role{background:rgba(2,132,199,0.07)}'
+        '#focus-chip[data-explaining="true"]{'
+        "width:clamp(320px,38vw,440px)!important;max-width:calc(100% - 24px)!important;"
+        "height:auto!important;top:12px!important;bottom:auto!important;"
+        "max-height:calc(100% - 24px)!important;display:flex!important;"
+        "flex-direction:column!important}"
+        '#focus-chip[data-explaining="true"] .relationship-lens-head,'
+        '#focus-chip[data-explaining="true"] .relationship-lens-list,'
+        '#focus-chip[data-explaining="true"] .semantic-passport-reach,'
+        '#focus-chip[data-explaining="true"] .semantic-passport-drilldowns{'
+        "display:none!important}"
+        '#focus-chip[data-explaining="true"] .semantic-passport-explanation{'
+        "position:static!important;inset:auto!important;display:flex!important;"
+        "flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;"
+        "max-height:calc(100vh - 36px)!important}"
+        "#focus-explanation-body{display:grid!important;"
+        "grid-template-columns:minmax(0,1fr)!important;align-content:start!important;"
+        "flex:1 1 auto!important;min-height:0!important;"
+        "max-height:min(60vh,460px)!important;overflow-y:auto!important;"
+        "overflow-x:hidden!important;padding-right:4px!important}"
         ".relationship-lens-list{"
         "max-height:min(12.5rem,36vh)!important;padding:0.28rem!important}"
         ".relationship-lens-group-title{padding:0.18rem 0.3rem 0.1rem!important}"
         ".relationship-lens-row{padding:0.28rem 0.38rem!important;gap:0.04rem 0.35rem!important}"
         ".relationship-lens-row strong{font-size:0.64rem!important}"
         ".relationship-lens-row small{font-size:0.53rem!important}"
-        # Hide broken Copy link actions & format structured static Explanation view
+        # Hide broken Copy link actions & keep explanation prose cleanly wrapped
         "#btn-focus-copy,#route-probe-copy{display:none!important}"
-        '#focus-chip[data-explaining="true"]{'
-        "width:clamp(310px,36vw,440px)!important;max-width:calc(100% - 24px)!important}"
-        ".semantic-passport-explanation-body p{"
-        "white-space:pre-line!important;line-height:1.5!important;"
-        "font-size:0.68rem!important;margin:0 0 0.6rem!important}"
+        ".semantic-passport-explanation-body p.sr-exp-desc{"
+        "white-space:pre-line!important;line-height:1.45!important;"
+        "font-size:0.65rem!important;margin:0!important}"
     )
 
 
@@ -1456,11 +1502,208 @@ def _short_edge_why(proto: str, kind: str, target_cat: str) -> str:
     return "Kết nối dịch vụ"
 
 
-def _build_explain_map(document, candidate: dict) -> dict[str, dict]:
+def _is_compose_path(path: str) -> bool:
+    low = Path(path).name.casefold()
+    return "compose" in low and low.endswith((".yml", ".yaml"))
+
+
+def _pick_best_edge_evidence(rel, proofs: dict) -> tuple[str, int]:
+    """Prefer verified call-site source/proxy lines over generic Compose depends_on lines."""
+    if rel is None:
+        return "", 1
+    ixs = getattr(rel, "interactions", None) or []
+    for ix in ixs:
+        sp = getattr(ix, "source_path", "") or ""
+        if sp and not _is_compose_path(sp):
+            return sp, int(getattr(ix, "line", 1) or 1)
+    ev_list = [proofs[eid] for eid in (rel.evidence_ids or []) if eid in proofs]
+    non_compose = next((ev for ev in ev_list if ev.path and not _is_compose_path(ev.path)), None)
+    chosen = non_compose or (ev_list[0] if ev_list else None)
+    if chosen and chosen.path:
+        return chosen.path, int(chosen.line_start or 1)
+    for ix in ixs:
+        sp = getattr(ix, "source_path", "") or ""
+        if sp:
+            return sp, int(getattr(ix, "line", 1) or 1)
+    return "", 1
+
+
+def _format_single_interaction(text: str, *, src_label: str, tgt_label: str, direction: str) -> str:
+    low = text.casefold()
+    if low.startswith("đọc/ghi bảng:"):
+        tables = text.split(":", 1)[1].strip()
+        if direction == "out":
+            return f"Truy vấn & lưu dữ liệu bảng {tables} trên {tgt_label} qua SQL."
+        return f"{src_label} truy vấn & lưu trực tiếp bảng {tables} qua SQL."
+    if low.startswith("chuyển tiếp api "):
+        if direction == "in":
+            route = text[len("chuyển tiếp api ") :].split(" tới ", 1)[0].strip()
+            return f"Nhận yêu cầu {route} do {src_label} chuyển tiếp vào."
+        return text if text.endswith(".") else text + "."
+    if low.startswith("phát sự kiện:"):
+        ev = text.split(":", 1)[1].strip()
+        if direction == "out":
+            return f"Phát sự kiện bất đồng bộ ({ev}) lên {tgt_label}."
+        return f"Nhận sự kiện ({ev}) do {src_label} phát lên hàng đợi."
+    if low.startswith(("nhận sự kiện:", "lắng nghe", "tiêu thụ sự kiện:")):
+        if direction == "in":
+            return f"Nhận sự kiện bất đồng bộ từ {src_label} ({text})."
+        return f"Đẩy sự kiện bất đồng bộ sang {tgt_label} ({text})."
+    if "cache" in low or "redis" in low:
+        if direction == "out":
+            return f"{text} trên {tgt_label}." if tgt_label.casefold() not in low else text
+        return f"{src_label} {text[0].lower() + text[1:]}."
+    if direction == "in" and not low.startswith(src_label.casefold()):
+        return f"{src_label} gọi {text}."
+    return text if text.endswith(".") else text + "."
+
+
+def _edge_explain_summary(
+    rel,
+    proto: str,
+    kind: str,
+    tgt_cat: str,
+    *,
+    src_label: str,
+    tgt_label: str,
+    direction: str,
+) -> str:
+    """Build concise, concrete directional explanation for a single relationship card."""
+    ixs = getattr(rel, "interactions", None) or [] if rel is not None else []
+    summaries = [
+        (getattr(ix, "summary", "") or "").strip()
+        for ix in ixs
+        if (getattr(ix, "summary", "") or "").strip()
+    ]
+    if summaries:
+        if len(summaries) == 1:
+            return _format_single_interaction(
+                summaries[0], src_label=src_label, tgt_label=tgt_label, direction=direction
+            )
+        shown = [f"• {s}" for s in summaries[:3]]
+        if len(summaries) > 3:
+            shown.append(f"• … và {len(summaries) - 3} lời gọi khác")
+        return "\n".join(shown)
+    low = (proto or "").casefold()
+    if "proxy" in low:
+        if direction == "out":
+            return f"Reverse proxy chuyển tiếp lưu lượng HTTP sang {tgt_label}."
+        return f"Nhận lưu lượng HTTP do {src_label} chuyển tiếp vào."
+    if low in {"http", "https"}:
+        if direction == "out":
+            return f"Gửi yêu cầu {proto} từ giao diện người dùng qua {tgt_label}."
+        return f"Tiếp nhận lưu lượng {proto} từ giao diện {src_label}."
+    if tgt_cat == "external":
+        if direction == "out":
+            return f"Gọi API dịch vụ bên ngoài {tgt_label} qua {proto or 'HTTPS/REST'}."
+        return f"Được {src_label} gọi tích hợp qua {proto or 'HTTPS/REST'}."
+    if "sql" in low or "mongo" in low or "dynamo" in low or kind == "storage":
+        if "redis" in low:
+            return (
+                f"Đọc/ghi dữ liệu bộ nhớ đệm trên {tgt_label}."
+                if direction == "out"
+                else f"Lưu trữ bộ nhớ đệm cho {src_label}."
+            )
+        return (
+            f"Truy vấn & lưu trữ dữ liệu trên {tgt_label} qua {proto or 'SQL'}."
+            if direction == "out"
+            else f"{src_label} đọc/ghi dữ liệu trực tiếp qua {proto or 'SQL'}."
+        )
+    if "sub" in low:
+        return (
+            f"Đẩy sự kiện bất đồng bộ sang {tgt_label} xử lý nền."
+            if direction == "out"
+            else f"Lắng nghe & xử lý sự kiện bất đồng bộ từ {src_label}."
+        )
+    if "pub" in low or "amqp" in low or "kafka" in low or kind == "message":
+        return (
+            f"Phát sự kiện bất đồng bộ vào hàng đợi {tgt_label}."
+            if direction == "out"
+            else f"Nhận sự kiện bất đồng bộ do {src_label} phát lên."
+        )
+    if "rest" in low or "grpc" in low or kind == "request":
+        if direction == "out":
+            return f"Gọi API đồng bộ sang {tgt_label} qua {proto or 'HTTP/REST'}."
+        return f"Nhận yêu cầu API đồng bộ từ {src_label} qua {proto or 'HTTP/REST'}."
+    return _short_edge_why(proto, kind, tgt_cat)
+
+
+def _join_peers(items: list[dict], limit: int = 3) -> str:
+    names = [it["peer"] for it in items if it.get("peer")]
+    if not names:
+        return ""
+    if len(names) <= limit:
+        return ", ".join(names)
+    return ", ".join(names[:limit]) + f" và {len(names) - limit} khối khác"
+
+
+def _build_node_summary(comp, out_items: list[dict], in_items: list[dict]) -> str:
+    """Build a crisp 1–2 sentence Vietnamese summary of what this component does."""
+    if comp is None:
+        return ""
+    cat = comp.category
+    tech = (comp.technology or "").strip()
+    tech_tag = f" ({tech})" if tech and tech != comp.label else ""
+    in_names = _join_peers(in_items)
+    out_names = _join_peers(out_items)
+
+    if cat == "frontend":
+        via = f" — gửi yêu cầu người dùng tới {out_names}" if out_names else ""
+        return f"Ứng dụng giao diện web{tech_tag}{via}."
+    if cat == "infrastructure":
+        parts = []
+        if in_names:
+            parts.append(f"nhận lưu lượng từ {in_names}")
+        if out_names:
+            parts.append(f"chuyển tiếp vào {out_names}")
+        tail = " — " + " và ".join(parts) if parts else ""
+        return f"Cổng điều phối / Reverse Proxy{tech_tag}{tail}."
+    if cat == "database":
+        is_cache = "redis" in tech.casefold() or "cache" in tech.casefold()
+        kind_label = (
+            f"Bộ nhớ đệm {tech or 'Cache'}" if is_cache else f"Cơ sở dữ liệu {tech or 'DB'}"
+        )
+        tail = f" — lưu trữ dữ liệu cho {in_names}" if in_names else ""
+        return f"{kind_label}{tail}."
+    if cat == "messaging":
+        parts = []
+        if in_names:
+            parts.append(f"nhận sự kiện từ {in_names}")
+        if out_names:
+            parts.append(f"chuyển tới {out_names}")
+        tail = " — " + " và ".join(parts) if parts else ""
+        return f"Hàng đợi sự kiện {tech or comp.label}{tail}."
+    if cat == "external":
+        tail = f" — được {in_names} gọi tích hợp từ bên ngoài" if in_names else ""
+        return f"Dịch vụ bên thứ ba{tech_tag}{tail}."
+
+    # Backend / Worker service
+    if "gateway" in comp.label.casefold():
+        tail = (
+            f" — điều phối yêu cầu từ {in_names or 'client'} sang {len(out_items)} service nội bộ"
+        )
+        return f"Cổng API trung tâm{tech_tag}{tail}."
+    details: list[str] = []
+    eps = list(getattr(comp, "exposed_endpoints", None) or [])
+    if eps:
+        preview = ", ".join(eps[:2])
+        more = f" (+{len(eps) - 2})" if len(eps) > 2 else ""
+        details.append(f"mở API {preview}{more}")
+    if out_names:
+        details.append(f"kết nối tới {out_names}")
+    if in_names and not details:
+        details.append(f"nhận yêu cầu từ {in_names}")
+    tail = " — " + "; ".join(details) if details else ""
+    return f"Service xử lý{tech_tag}{tail}."
+
+
+def _build_explain_map(document, candidate: dict, merged_links=None) -> dict[str, dict]:
     """Build concise, evidence-linked explanation payloads for each rendered node."""
     proofs = {p.id: p for p in document.evidence}
     comps_by_id = {c.id: c for c in document.components}
-    rels_by_id = {r.id: r for r in document.relationships}
+    source_rels = list(merged_links) if merged_links is not None else list(document.relationships)
+    rels_by_id = {r.id: r for r in source_rels}
+    rels_by_pair = {(r.source, r.target): r for r in source_rels}
     cand_labels = {c["id"]: c["label"] for c in candidate.get("components", [])}
     out_map: dict[str, list[dict]] = {cid: [] for cid in cand_labels}
     in_map: dict[str, list[dict]] = {cid: [] for cid in cand_labels}
@@ -1469,33 +1712,37 @@ def _build_explain_map(document, candidate: dict) -> dict[str, dict]:
         src_id, tgt_id = conn.get("from", ""), conn.get("to", "")
         if src_id not in cand_labels or tgt_id not in cand_labels:
             continue
-        rel = rels_by_id.get(conn.get("id", ""))
+        rel = rels_by_id.get(conn.get("id", "")) or rels_by_pair.get((src_id, tgt_id))
         if rel is None:
             rel = next(
                 (r for r in document.relationships if r.source == src_id and r.target == tgt_id),
                 None,
             )
-        ev0 = proofs.get(rel.evidence_ids[0]) if rel and rel.evidence_ids else None
         proto = conn.get("label") or (rel.protocol if rel else "") or ""
         kind = rel.kind if rel else "request"
         tgt_cat = comps_by_id[tgt_id].category if tgt_id in comps_by_id else ""
-        why = _short_edge_why(proto, kind, tgt_cat)
-        ev_path = ev0.path if ev0 else ""
-        ev_line = ev0.line_start if ev0 else 1
+        ev_path, ev_line = _pick_best_edge_evidence(rel, proofs)
+        src_lbl, tgt_lbl = cand_labels[src_id], cand_labels[tgt_id]
+        why_out = _edge_explain_summary(
+            rel, proto, kind, tgt_cat, src_label=src_lbl, tgt_label=tgt_lbl, direction="out"
+        )
+        why_in = _edge_explain_summary(
+            rel, proto, kind, tgt_cat, src_label=src_lbl, tgt_label=tgt_lbl, direction="in"
+        )
         out_map[src_id].append(
             {
-                "peer": cand_labels[tgt_id],
+                "peer": tgt_lbl,
                 "proto": proto,
-                "why": why,
+                "why": why_out,
                 "path": ev_path,
                 "line": ev_line,
             }
         )
         in_map[tgt_id].append(
             {
-                "peer": cand_labels[src_id],
+                "peer": src_lbl,
                 "proto": proto,
-                "why": why,
+                "why": why_in,
                 "path": ev_path,
                 "line": ev_line,
             }
@@ -1505,12 +1752,20 @@ def _build_explain_map(document, candidate: dict) -> dict[str, dict]:
     for comp in candidate.get("components", []):
         cid = comp["id"]
         doc_comp = comps_by_id.get(cid)
-        ev0 = proofs.get(doc_comp.evidence_ids[0]) if doc_comp and doc_comp.evidence_ids else None
+        ev_list = [
+            proofs[eid] for eid in (doc_comp.evidence_ids if doc_comp else []) if eid in proofs
+        ]
+        ev0 = next((ev for ev in ev_list if ev.path and not _is_compose_path(ev.path)), None) or (
+            ev_list[0] if ev_list else None
+        )
+        outs = out_map.get(cid, [])
+        ins = in_map.get(cid, [])
         payload[cid] = {
             "title": comp["label"],
+            "summary": _build_node_summary(doc_comp, outs, ins),
             "src": {"path": ev0.path, "line": ev0.line_start} if ev0 else None,
-            "out": out_map.get(cid, []),
-            "in": in_map.get(cid, []),
+            "out": outs,
+            "in": ins,
         }
     return payload
 
@@ -1519,7 +1774,7 @@ def _render_native(serialized, view, group):
     from smartregression.contracts.architecture_system import SystemDocument
 
     document = SystemDocument.model_validate_json(serialized)
-    candidate, truncated = native_candidate(document, view, group)
+    candidate, truncated, rendered_links = _native_candidate_with_links(document, view, group)
     if not candidate["components"]:
         return {"html": "", "nonce": "", "truncated": False, "components": 0}
     node = shutil.which("node")
@@ -1780,7 +2035,7 @@ def _render_native(serialized, view, group):
         'data-composition-frame-kind="region"', 'data-composition-frame-kind="subsystem"'
     )
     nonce = secrets.token_hex(16)
-    explain_map = _build_explain_map(document, candidate)
+    explain_map = _build_explain_map(document, candidate, merged_links=rendered_links)
     explain_json = (
         json.dumps(explain_map, ensure_ascii=False)
         .replace("<", "\\u003c")
@@ -2333,10 +2588,17 @@ def _render_native(serialized, view, group):
  const renderRichExplanation=nid=>{
   const body=document.getElementById('focus-explanation-body');
   const titleEl=document.getElementById('focus-explanation-title');
+  const chip=document.getElementById('focus-chip');
   const info=nid?explainMap[nid]:null;
   if(!body||!info)return;
   if(titleEl)titleEl.textContent=info.title;
   body.textContent='';
+  if(chip){
+   chip.style.height='auto';
+   requestAnimationFrame(()=>{
+    if(chip.getAttribute('data-explaining')==='true')chip.style.height='auto';
+   });
+  }
   const mkGhBtn=(path,line)=>{
    const b=document.createElement('button');
    b.type='button';b.className='sr-exp-gh';b.textContent='GitHub ↗';
@@ -2347,6 +2609,11 @@ def _render_native(serialized, view, group):
    });
    return b;
   };
+  if(info.summary){
+   const roleEl=document.createElement('p');roleEl.className='sr-exp-role';
+   roleEl.textContent=info.summary;
+   body.appendChild(roleEl);
+  }
   if(info.src&&info.src.path){
    const box=document.createElement('div');box.className='sr-exp-src';
    const c=document.createElement('code');
@@ -2372,14 +2639,21 @@ def _render_native(serialized, view, group):
      badge.textContent=item.proto;top.appendChild(badge);
     }
     row.appendChild(top);
-    const bot=document.createElement('div');bot.className='sr-exp-bot';
-    const why=document.createElement('span');why.className='sr-exp-why';
-    const shortFile=item.path?item.path.split('/').pop()+(item.line?':L'+item.line:''):'';
-    why.textContent=item.why+(shortFile?' · '+shortFile:'');
-    why.title=item.path?(item.why+' — '+item.path+(item.line?':L'+item.line:'')):item.why;
-    bot.appendChild(why);
-    if(item.path)bot.appendChild(mkGhBtn(item.path,item.line));
-    row.appendChild(bot);sec.appendChild(row);
+    if(item.why){
+     const desc=document.createElement('p');desc.className='sr-exp-desc';
+     desc.textContent=item.why;
+     row.appendChild(desc);
+    }
+    if(item.path){
+     const bot=document.createElement('div');bot.className='sr-exp-bot';
+     const fileEl=document.createElement('span');fileEl.className='sr-exp-file';
+     const fileRef=item.path+(item.line?':L'+item.line:'');
+     fileEl.textContent=fileRef;fileEl.title=fileRef;
+     bot.appendChild(fileEl);
+     bot.appendChild(mkGhBtn(item.path,item.line));
+     row.appendChild(bot);
+    }
+    sec.appendChild(row);
    });
    body.appendChild(sec);
   };

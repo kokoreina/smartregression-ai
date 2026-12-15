@@ -517,3 +517,37 @@ def test_external_service_urls_detected_in_python_and_edge_labels_preserved():
     )
     assert len(edge_texts) >= 2
     assert any("HTTPS/REST" in t for t in edge_texts)
+
+
+def test_sibling_python_services_with_same_module_name_do_not_cross_import():
+    sources = {
+        "docker-compose.yml": """
+services:
+  auth-service:
+    build: ./auth-service
+    ports: ["8001:8001"]
+  payment-service:
+    build: ./payment-service
+    ports: ["8002:8002"]
+""",
+        "auth-service/requirements.txt": "fastapi==0.115.0\n",
+        "auth-service/app/main.py": (
+            "from fastapi import FastAPI\nfrom app.db.connection import get_conn\napp = FastAPI()\n"
+        ),
+        "auth-service/app/db/connection.py": "def get_conn():\n    return 'auth-db'\n",
+        "payment-service/requirements.txt": "fastapi==0.115.0\n",
+        "payment-service/app/main.py": (
+            "from fastapi import FastAPI\nfrom app.db.connection import get_conn\napp = FastAPI()\n"
+        ),
+        "payment-service/app/db/connection.py": "def get_conn():\n    return 'payment-db'\n",
+    }
+    doc = discover_system(URL, SHA, sources)
+    by_label = {c.label: c for c in doc.components if c.environment == "application"}
+    assert "auth-service" in by_label
+    assert "payment-service" in by_label
+    false_edges = [
+        e
+        for e in doc.relationships
+        if {e.source, e.target} == {by_label["auth-service"].id, by_label["payment-service"].id}
+    ]
+    assert false_edges == []

@@ -460,7 +460,7 @@ export function EvidenceInspector({
       )}
 
       {/* PANEL BODY: MASTER-DETAIL EVIDENCE LIST + MINI CODE VIEWER */}
-      <div className="sr-ei-body" key={node?.id ?? edge?.id ?? 'empty'}>
+      <div className="sr-ei-body sr-ei-slim-scroll" key={node?.id ?? edge?.id ?? 'empty'}>
         {edge && (edge.interactions?.length ?? 0) > 0 && (
           <div className="sr-ei-interactions-section">
             <div className="sr-ei-section-bar">
@@ -493,82 +493,6 @@ export function EvidenceInspector({
                   </li>
                 )
               })}
-            </ul>
-          </div>
-        )}
-
-        {node && (node.exposed_endpoints?.length ?? 0) > 0 && (
-          <div className="sr-ei-interactions-section">
-            <div className="sr-ei-section-bar">
-              <span className="sr-ei-section-title">
-                API CỦA {node.label.toUpperCase()} ({node.exposed_endpoints!.length})
-              </span>
-            </div>
-            <p className="sr-ei-section-hint">
-              Endpoint service này mở ra để client hoặc service khác gọi vào.
-            </p>
-            <ul className="sr-ei-endpoint-list">
-              {node.exposed_endpoints!.map(ep => (
-                <li key={ep} className="sr-ei-endpoint-item">
-                  <code>{ep}</code>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {node && (outgoing.some(r => (r.interactions?.length ?? 0) > 0) || incoming.some(r => (r.interactions?.length ?? 0) > 0)) && (
-          <div className="sr-ei-interactions-section">
-            <div className="sr-ei-section-bar">
-              <span className="sr-ei-section-title">LUỒNG TRAO ĐỔI DỮ LIỆU ĐẦY ĐỦ</span>
-            </div>
-            <ul className="sr-ei-interaction-list">
-              {outgoing
-                .filter(rel => (rel.interactions?.length ?? 0) > 0)
-                .flatMap(rel => {
-                  const peer = doc.components.find(c => c.id === rel.target)?.label ?? rel.target
-                  return (rel.interactions ?? []).map((ix, idx) => {
-                    const ghUrl = ix.source_path
-                      ? safeGitHubBlobUrl(doc.repository_url, doc.commit, ix.source_path, ix.line, ix.line)
-                      : null
-                    return (
-                      <li key={`out-${rel.id}-${idx}`} className="sr-ei-interaction-item">
-                        <div className="sr-ei-interaction-top">
-                          <span className="sr-ei-flow-peer">→ {peer}</span>
-                          {ghUrl && (
-                            <a href={ghUrl} target="_blank" rel="noopener noreferrer" className="sr-ei-ix-gh">
-                              Mở nguồn ↗
-                            </a>
-                          )}
-                        </div>
-                        <p className="sr-ei-interaction-summary">{ix.summary}</p>
-                      </li>
-                    )
-                  })
-                })}
-              {incoming
-                .filter(rel => (rel.interactions?.length ?? 0) > 0)
-                .flatMap(rel => {
-                  const peer = doc.components.find(c => c.id === rel.source)?.label ?? rel.source
-                  return (rel.interactions ?? []).map((ix, idx) => {
-                    const ghUrl = ix.source_path
-                      ? safeGitHubBlobUrl(doc.repository_url, doc.commit, ix.source_path, ix.line, ix.line)
-                      : null
-                    return (
-                      <li key={`in-${rel.id}-${idx}`} className="sr-ei-interaction-item">
-                        <div className="sr-ei-interaction-top">
-                          <span className="sr-ei-flow-peer is-in">← {peer}</span>
-                          {ghUrl && (
-                            <a href={ghUrl} target="_blank" rel="noopener noreferrer" className="sr-ei-ix-gh">
-                              Mở nguồn ↗
-                            </a>
-                          )}
-                        </div>
-                        <p className="sr-ei-interaction-summary">{ix.summary}</p>
-                      </li>
-                    )
-                  })
-                })}
             </ul>
           </div>
         )}

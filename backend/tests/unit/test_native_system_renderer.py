@@ -193,6 +193,7 @@ def test_short_edge_label_formats_raw_routes_and_long_names_cleanly():
 
 def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_passport_clutter():
     from smartregression.contracts.architecture_system import (
+        ServiceInteraction,
         SystemComponent,
         SystemCoverage,
         SystemDocument,
@@ -203,6 +204,13 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
     from smartregression.contracts.explorer import GraphEvidence
 
     sha = "b" * 40
+    ev_compose = GraphEvidence(
+        id="ev-compose",
+        commit=sha,
+        path="docker-compose.yml",
+        line_start=5,
+        line_end=10,
+    )
     ev_gw = GraphEvidence(
         id="ev-gw",
         commit=sha,
@@ -239,7 +247,7 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
                 role="API api-gateway",
                 basis="source",
                 assessment="observed",
-                evidence_ids=["ev-gw"],
+                evidence_ids=["ev-compose", "ev-gw"],
             ),
             SystemComponent(
                 id="svc-user",
@@ -260,9 +268,18 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
                 target="svc-user",
                 label="HTTP/REST",
                 kind="request",
-                condition="Gọi HTTP/REST trong api-gateway/src/routes/users.js.",
+                condition="Theo depends_on trong Compose; chưa xác minh luồng mạng runtime.",
                 assessment="observed",
-                evidence_ids=["ev-call"],
+                evidence_ids=["ev-compose", "ev-call"],
+                interactions=[
+                    ServiceInteraction(
+                        operation="PROXY",
+                        target="/api/users",
+                        summary="Chuyển tiếp API /api/users tới user-service",
+                        source_path="api-gateway/src/routes/users.js",
+                        line=42,
+                    )
+                ],
             )
         ],
         groups=[
@@ -283,8 +300,8 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
             )
         ],
         flows=[],
-        evidence=[ev_gw, ev_call, ev_user],
-        coverage=SystemCoverage(indexed_files=3, inventory_entries=3, eligible_files=3),
+        evidence=[ev_compose, ev_gw, ev_call, ev_user],
+        coverage=SystemCoverage(indexed_files=4, inventory_entries=4, eligible_files=4),
     )
     rendered = render_native(doc)
     html = rendered["html"]
@@ -296,9 +313,11 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
     assert '[data-passport="tag"]' in html
     assert '[data-passport="id"]' in html
 
-    # Structured concise explanation payload + GitHub postMessage action
+    # Structured concise explanation payload + GitHub postMessage action + source-over-compose
     assert "architecture-open-github" in html
     assert "api-gateway/src/routes/users.js" in html
-    assert "Gọi API đồng bộ" in html
+    assert "Chuyển tiếp API /api/users tới user-service" in html
+    assert "Nhận yêu cầu /api/users do api-gateway chuyển tiếp vào." in html
+    assert "height:auto!important" in html
     assert '"line": 42' in html
     assert "GitHub ↗" in html

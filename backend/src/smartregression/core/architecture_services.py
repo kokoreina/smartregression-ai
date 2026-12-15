@@ -771,9 +771,52 @@ def _resolve_js_target(parent, src, pool):
     return None
 
 
+def _resolve_py_import(
+    src_file: str, mod_name: str, py_modules: dict[str, list[str]]
+) -> str | None:
+    """Resolve a Python module import preferring files inside the same service/package."""
+    candidates = [c for c in py_modules.get(mod_name, ()) if c != src_file]
+    if not candidates:
+        return None
+    src_parts = PurePosixPath(src_file).parts
+    src_top = src_parts[0] if len(src_parts) > 1 else ""
+    same_top = [
+        c
+        for c in candidates
+        if src_top and len(PurePosixPath(c).parts) > 1 and PurePosixPath(c).parts[0] == src_top
+    ]
+    if same_top:
+
+        def _shared_depth(cand: str) -> tuple[int, int, str]:
+            c_parts = PurePosixPath(cand).parts
+            shared = 0
+            for a, b in zip(src_parts[:-1], c_parts[:-1], strict=False):
+                if a == b:
+                    shared += 1
+                else:
+                    break
+            return (-shared, len(c_parts), cand)
+
+        return min(same_top, key=_shared_depth)
+    if len(src_parts) > 1:
+        # Cross-service Python import is only legitimate when the import explicitly names
+        # the target's top-level directory (e.g. `from shared.db import ...`), never for
+        # generic sibling names like `app.db.connection` or `connection`.
+        first_mod = mod_name.split(".", 1)[0]
+        explicit = [
+            c
+            for c in candidates
+            if len(PurePosixPath(c).parts) > 1 and PurePosixPath(c).parts[0] == first_mod
+        ]
+        if explicit:
+            return min(explicit)
+        return None
+    return min(candidates)
+
+
 def _build_static_imports(text, clean, syntax):
     """Map each source file to the set of repository files it statically imports."""
-    py_modules = {}
+    py_modules: dict[str, list[str]] = {}
     for p in clean:
         if not p.endswith(".py"):
             continue
@@ -783,8 +826,8 @@ def _build_static_imports(text, clean, syntax):
         )
         for start in range(len(mod_parts)):
             name = ".".join(mod_parts[start:])
-            if name and name not in py_modules:
-                py_modules[name] = p
+            if name:
+                py_modules.setdefault(name, []).append(p)
 
     imports = {}
     for p, content in clean.items():
@@ -798,15 +841,18 @@ def _build_static_imports(text, clean, syntax):
                 for stmt in ast.walk(tree):
                     if isinstance(stmt, ast.Import):
                         for alias in stmt.names:
-                            if alias.name in py_modules:
-                                targets.add(py_modules[alias.name])
+                            resolved = _resolve_py_import(p, alias.name, py_modules)
+                            if resolved:
+                                targets.add(resolved)
                     elif isinstance(stmt, ast.ImportFrom) and stmt.module:
-                        if stmt.module in py_modules:
-                            targets.add(py_modules[stmt.module])
+                        resolved = _resolve_py_import(p, stmt.module, py_modules)
+                        if resolved:
+                            targets.add(resolved)
                         for alias in stmt.names:
                             full = stmt.module + "." + alias.name
-                            if full in py_modules:
-                                targets.add(py_modules[full])
+                            resolved_full = _resolve_py_import(p, full, py_modules)
+                            if resolved_full:
+                                targets.add(resolved_full)
         elif p.endswith(JS_SOURCE_EXT):
             parent = str(PurePosixPath(p).parent)
             specs = [
