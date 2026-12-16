@@ -85,6 +85,7 @@ def create_app(
             if configured:
                 app.state.auth_service, app.state.auth_settings = configured
                 from smartregression.composition import (
+                    acquire_product_cluster_lease,
                     durable_run_service,
                     personal_project_service,
                     product_ai_service,
@@ -93,10 +94,13 @@ def create_app(
                     product_scenario_service,
                 )
 
+                cold_start, finish_cluster_startup = acquire_product_cluster_lease(stack)
                 app.state.project_service = personal_project_service(app.state.auth_service)
-                app.state.web_run_service = durable_run_service(stack, app.state.auth_service)
+                app.state.web_run_service = durable_run_service(
+                    stack, app.state.auth_service, recover=cold_start
+                )
                 app.state.web_ai_service = product_ai_service(
-                    app.state.auth_service, app.state.web_run_service
+                    app.state.auth_service, app.state.web_run_service, recover=cold_start
                 )
                 app.state.explorer_service = product_explorer_service(app.state.auth_service)
                 from smartregression.composition import product_diagram_service
@@ -119,8 +123,9 @@ def create_app(
                     app.state.auth_service,
                     app.state.project_service,
                     app.state.web_ai_service,
-                    recover=True,
+                    recover=cold_start,
                 )
+                finish_cluster_startup()
                 app.state.note_service = product_note_service(app.state.auth_service)
                 app.state.scenario_service = product_scenario_service(
                     app.state.auth_service, app.state.explorer_service
