@@ -194,23 +194,44 @@ def product_collaboration_service(auth, projects, repository_jobs=None, ai=None)
     )
 
 
-def durable_run_service(stack, auth):
+def acquire_product_cluster_lease(stack):
+    """Coordinate active-active product backend nodes with PostgreSQL advisory locks."""
     from sqlalchemy import text
 
     from smartregression.adapters.storage.config import load_database_settings
     from smartregression.adapters.storage.connection import database_engine
-    from smartregression.adapters.storage.web_run_store import PostgresWebRunStore
-    from smartregression.application.web_runs import WebRunService
     from smartregression.auth_config import web_environment
 
     settings = load_database_settings(web_environment(), allow_loopback_test=True)
     lease_engine = stack.enter_context(database_engine(settings))
     lease = stack.enter_context(lease_engine.connect())
-    if not lease.scalar(text("SELECT pg_try_advisory_lock(741032)")):
-        raise RuntimeError("single_product_backend_required")
+    cold_start = bool(lease.scalar(text("SELECT pg_try_advisory_lock(741032)")))
+    if not cold_start:
+        # Wait briefly if the first node is finishing cold-start recovery, then join as peer.
+        lease.execute(text("SELECT pg_advisory_lock_shared(741032)"))
     lease.commit()
+
+    def finish_startup() -> None:
+        if cold_start:
+            lease.execute(text("SELECT pg_advisory_lock_shared(741032)"))
+            lease.execute(text("SELECT pg_advisory_unlock(741032)"))
+            lease.commit()
+
+    return cold_start, finish_startup
+
+
+def durable_run_service(stack, auth, *, recover: bool | None = None):
+    from smartregression.adapters.storage.web_run_store import PostgresWebRunStore
+    from smartregression.application.web_runs import WebRunService
+
+    finish_startup = None
+    if recover is None:
+        recover, finish_startup = acquire_product_cluster_lease(stack)
     store = PostgresWebRunStore(auth.store.engine)
-    store.interrupt()
+    if recover:
+        store.interrupt()
+    if finish_startup is not None:
+        finish_startup()
     return WebRunService(store, published_repository_service(auth).analyze)
 
 
