@@ -339,6 +339,10 @@ def test_render_native_uses_crisp_svg_text_without_glyph_squishing():
     assert "spacingAndGlyphs" not in html
     assert "text-rendering:geometricPrecision" in html
     assert "fitNodeTexts" in html
+    assert 'html[data-sr-stage="true"] svg [data-legend]{display:none!important}' not in html
+    assert "svg.querySelector('[data-legend]')" in html
+    assert ".preset-wrap,#btn-preset,#preset-menu{display:none!important}" in html
+    assert f"· {'b' * 40}" not in html
 
 
 def test_shared_render_nonce_matches_across_separate_ec2_app_instances():

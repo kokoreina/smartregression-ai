@@ -1387,13 +1387,16 @@
   border: 1px solid var(--cf-border);
   background: var(--cf-canvas);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .cf-drawer-kpi {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 
 .cf-drawer-kpi + .cf-drawer-kpi {
@@ -1402,6 +1405,7 @@
 
 .cf-drawer-kpi span {
   font-size: 11px;
+  line-height: 1.35;
   color: var(--cf-muted);
 }
 
@@ -1409,6 +1413,7 @@
   font-family: var(--cf-mono);
   font-size: 18px;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--cf-ink);
 }
 
@@ -1420,6 +1425,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .cf-drawer-sec h4 {
@@ -1451,12 +1457,16 @@
   font-family: var(--cf-mono);
   font-size: 12px;
   color: var(--cf-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cf-drawer-mod span {
   font-family: var(--cf-mono);
   font-size: 11px;
   color: var(--cf-muted-soft);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .cf-drawer-chips {
