@@ -200,6 +200,8 @@ class AffectedMemberView(WebValue):
     high_count: int = 0
     medium_count: int = 0
     test_count: int = 0
+    cross_service_count: int = 0
+    cross_service_reasons: list[str] = Field(default_factory=list)
     reason: Literal["direct_change", "impact_propagation"] | None = None
     ack_status: ImpactAckStatus | None = None
     ack_note: str = ""
@@ -216,6 +218,16 @@ class CommitImpactTeamStatus(WebValue):
     unaffected_member_count: int = 0
 
 
+class CrossServiceScopeSummary(WebValue):
+    label: str = Field(min_length=1, max_length=160)
+    watch_path: str | None = Field(default=None, max_length=240)
+    category: str = Field(default="backend", max_length=40)
+    role: Literal["caller", "dependency"] = "caller"
+    confidence: Literal["high", "medium", "low"] = "high"
+    reasons: list[str] = Field(default_factory=list, max_length=6)
+    evidence_paths: list[str] = Field(default_factory=list, max_length=8)
+
+
 class CommitNotificationSummary(WebValue):
     coverage_status: Literal["complete", "partial", "metadata_only"] = "metadata_only"
     changed_file_count: int = 0
@@ -229,6 +241,7 @@ class CommitNotificationSummary(WebValue):
     high_impact_paths: list[str] = Field(default_factory=list)
     medium_impact_paths: list[str] = Field(default_factory=list)
     impact_links: list[CommitImpactLink] = Field(default_factory=list)
+    cross_service_scopes: list[CrossServiceScopeSummary] = Field(default_factory=list)
     direct_impact_count: int = 0
     indirect_impact_count: int = 0
     unresolved_clue_count: int = 0
@@ -255,6 +268,7 @@ class CommitNotificationItem(WebValue):
     touches_my_scope: bool = False
     matched_watch_paths: list[str] = Field(default_factory=list)
     matched_impact_files: list[str] = Field(default_factory=list)
+    cross_service_reasons: list[str] = Field(default_factory=list)
     matched_strength: Literal["high", "medium", "low"] | None = None
     matched_reason: Literal["direct_change", "impact_propagation"] | None = None
     my_ack: ImpactAckView | None = None

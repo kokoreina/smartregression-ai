@@ -1315,28 +1315,16 @@ class RepositoryJobService:
             saved_dict,
         )
 
-    def _compute_service_impact_overview_raw(
+    def _assemble_service_impact_overview(
         self,
         owner: str,
         project: str,
         commit: str,
-        base: str | None = None,
+        impact_dict: dict,
         *,
         system_architecture=None,
         collaboration=None,
-    ) -> tuple[dict, dict, str | None]:
-        self.projects.get(owner, project)
-        lookup_base = base
-        if lookup_base is None:
-            lookup_base = self._resolve_auto_parent(owner, project, commit)
-        cached = self.store.latest_impact_result(owner, project, commit, lookup_base)
-        if cached is None and base is None and lookup_base is not None:
-            cached = self.store.latest_impact_result(owner, project, commit, None)
-        if not cached or not isinstance(cached[0], dict):
-            raise AuthFailure("report_not_ready", 409)
-        impact_dict = cached[0]
-        resolved_base = impact_dict.get("base")
-
+    ) -> dict:
         overview_components: list[dict] | None = None
         overview_connections: list[dict] | None = None
         doc_components = None
@@ -1410,7 +1398,7 @@ class RepositoryJobService:
             except Exception:
                 participants = []
 
-        overview_dict = build_service_impact_overview(
+        return build_service_impact_overview(
             commit_impact=impact_dict,
             overview_components=overview_components,
             overview_connections=overview_connections,
@@ -1420,6 +1408,36 @@ class RepositoryJobService:
             source_texts=source_texts,
             known_directories=known_dirs,
             participants=participants,
+        )
+
+    def _compute_service_impact_overview_raw(
+        self,
+        owner: str,
+        project: str,
+        commit: str,
+        base: str | None = None,
+        *,
+        system_architecture=None,
+        collaboration=None,
+    ) -> tuple[dict, dict, str | None]:
+        self.projects.get(owner, project)
+        lookup_base = base
+        if lookup_base is None:
+            lookup_base = self._resolve_auto_parent(owner, project, commit)
+        cached = self.store.latest_impact_result(owner, project, commit, lookup_base)
+        if cached is None and base is None and lookup_base is not None:
+            cached = self.store.latest_impact_result(owner, project, commit, None)
+        if not cached or not isinstance(cached[0], dict):
+            raise AuthFailure("report_not_ready", 409)
+        impact_dict = cached[0]
+        resolved_base = impact_dict.get("base")
+        overview_dict = self._assemble_service_impact_overview(
+            owner,
+            project,
+            commit,
+            impact_dict,
+            system_architecture=system_architecture,
+            collaboration=collaboration,
         )
         return overview_dict, impact_dict, resolved_base
 

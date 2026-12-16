@@ -171,7 +171,9 @@ def _structured_ai_summarizer(max_output: int = 1200):
     return summarize
 
 
-def product_collaboration_service(auth, projects, repository_jobs=None, ai=None):
+def product_collaboration_service(
+    auth, projects, repository_jobs=None, ai=None, system_architecture=None
+):
     from smartregression.adapters.github_repository import lookup_github_user
     from smartregression.adapters.storage.collaboration_store import PostgresCollaborationStore
     from smartregression.ai_config import AiSettings
@@ -188,6 +190,7 @@ def product_collaboration_service(auth, projects, repository_jobs=None, ai=None)
         repository_jobs=repository_jobs,
         repository_sync=getattr(projects, "repository_sync", None),
         projects=projects,
+        system_architecture=system_architecture,
         ai=ai,
         ai_summarizer=_structured_ai_summarizer(1200),
         ai_settings=settings,

@@ -317,7 +317,7 @@ export function NotificationBell() {
                         </span>
                       )}
                     </div>
-                    {item.touches_my_scope && (matchedScopes.length > 0 || matchedFiles.length > 0) && (
+                    {item.touches_my_scope && (matchedScopes.length > 0 || matchedFiles.length > 0 || (item.cross_service_reasons?.length ?? 0) > 0) && (
                       <div className="notif-scope-detail">
                         {matchedScopes.length > 0 && (
                           <span>
@@ -329,6 +329,9 @@ export function NotificationBell() {
                             {' · '}File: <code>{matchedFiles.slice(0, 2).map(p => p.split('/').pop()).join(', ')}</code>
                             {matchedFiles.length > 2 ? ` (+${matchedFiles.length - 2})` : ''}
                           </span>
+                        )}
+                        {(item.cross_service_reasons?.length ?? 0) > 0 && (
+                          <span> · {item.cross_service_reasons![0]}</span>
                         )}
                       </div>
                     )}

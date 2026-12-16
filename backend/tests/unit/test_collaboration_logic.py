@@ -368,3 +368,93 @@ def test_cross_member_impact_filters_low_noise_and_computes_acks():
     assert validate_impact_ack_note("  Đã chạy test order, ổn áp  ") == "Đã chạy test order, ổn áp"
     with pytest.raises(ValueError, match="invalid_ack_note"):
         validate_impact_ack_note("Xem https://evil.example/x")
+
+
+def test_cross_service_scopes_trigger_alerts_and_affected_members():
+    cross_scopes = [
+        {
+            "label": "cart-service",
+            "watch_path": "cart-service",
+            "category": "backend",
+            "role": "caller",
+            "confidence": "high",
+            "reasons": ["Gọi HTTP/REST vào product-service vừa thay đổi"],
+            "evidence_paths": ["cart-service/src/clients/productClient.js"],
+        },
+        {
+            "label": "order-service",
+            "watch_path": "order-service",
+            "category": "backend",
+            "role": "caller",
+            "confidence": "high",
+            "reasons": ["Gọi HTTP/REST vào product-service vừa thay đổi"],
+            "evidence_paths": ["order-service/src/clients/productClient.ts"],
+        },
+    ]
+    summary, _digest = summarize_commit_batch(
+        changes=[{"path": "product-service/src/routes/products.ts", "change": "modified"}],
+        direct_paths=["product-service/src/index.ts"],
+        cross_service_scopes=cross_scopes,
+        coverage_status="complete",
+    )
+    assert len(summary["cross_service_scopes"]) == 2
+
+    # Member owning only cart-service (HTTP/REST caller, no direct AST import) MUST match
+    touched, matched_wps, matched_files, reason, strength = match_watch_paths_detailed(
+        summary["changed_paths"],
+        summary["direct_impact_paths"],
+        summary["indirect_impact_paths"],
+        ["cart-service"],
+        cross_service_scopes=summary["cross_service_scopes"],
+    )
+    assert touched is True
+    assert matched_wps == ["cart-service"]
+    assert "cart-service/src/clients/productClient.js" in matched_files
+    assert reason == "impact_propagation"
+    assert strength == "high"
+
+    # Affected members tracks direct owner + cross-service owner while skipping unrelated services
+    participants = [
+        {
+            "user_id": "11111111-1111-4111-8111-111111111111",
+            "display_name": "test1",
+            "role": "member",
+            "effective_github_login": "test1",
+            "github_avatar_url": None,
+            "watch_paths": ["product-service", "order-service"],
+        },
+        {
+            "user_id": "22222222-2222-4222-8222-222222222222",
+            "display_name": "test3",
+            "role": "member",
+            "effective_github_login": "test3",
+            "github_avatar_url": None,
+            "watch_paths": ["cart-service"],
+        },
+        {
+            "user_id": "33333333-3333-4333-8333-333333333333",
+            "display_name": "unrelated",
+            "role": "member",
+            "effective_github_login": "unrelated",
+            "github_avatar_url": None,
+            "watch_paths": ["payment-service"],
+        },
+    ]
+    affected, unaffected = compute_affected_members(
+        participants,
+        changed_paths=summary["changed_paths"],
+        direct_paths=summary["direct_impact_paths"],
+        indirect_paths=summary["indirect_impact_paths"],
+        cross_service_scopes=summary["cross_service_scopes"],
+    )
+    assert unaffected == 1
+    by_name = {m["display_name"]: m for m in affected}
+    assert set(by_name) == {"test1", "test3"}
+    assert by_name["test1"]["high_count"] == 1
+    assert by_name["test1"]["cross_service_count"] == 1
+    assert by_name["test3"]["high_count"] == 0
+    assert by_name["test3"]["cross_service_count"] == 1
+    assert by_name["test3"]["matched_watch_paths"] == ["cart-service"]
+    assert by_name["test3"]["cross_service_reasons"] == [
+        "Gọi HTTP/REST vào product-service vừa thay đổi"
+    ]

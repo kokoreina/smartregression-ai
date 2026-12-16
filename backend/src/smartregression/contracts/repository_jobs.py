@@ -277,6 +277,7 @@ class CrossServiceImpactItem(WebValue):
     reasons: list[str] = Field(default_factory=list, max_length=12)
     matched_endpoints: list[str] = Field(default_factory=list, max_length=10)
     evidence_chain: list[str] = Field(default_factory=list, max_length=8)
+    evidence_paths: list[str] = Field(default_factory=list, max_length=12)
     related_changed_services: list[str] = Field(default_factory=list, max_length=16)
     owner_names: list[str] = Field(default_factory=list, max_length=20)
 

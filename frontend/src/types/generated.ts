@@ -2258,6 +2258,13 @@ export interface components {
             ack_updated_at?: string | null;
             /** Avatar Url */
             avatar_url?: string | null;
+            /**
+             * Cross Service Count
+             * @default 0
+             */
+            cross_service_count?: number;
+            /** Cross Service Reasons */
+            cross_service_reasons?: string[];
             /** Display Name */
             display_name: string;
             /** Github Login */
@@ -3505,6 +3512,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Cross Service Reasons */
+            cross_service_reasons?: string[];
             /**
              * Id
              * Format: uuid
@@ -3574,6 +3583,8 @@ export interface components {
              * @enum {string}
              */
             coverage_status?: "complete" | "partial" | "metadata_only";
+            /** Cross Service Scopes */
+            cross_service_scopes?: components["schemas"]["CrossServiceScopeSummary"][];
             /**
              * Direct Impact Count
              * @default 0
@@ -3708,6 +3719,8 @@ export interface components {
             confidence?: "high" | "medium" | "low";
             /** Evidence Chain */
             evidence_chain?: string[];
+            /** Evidence Paths */
+            evidence_paths?: string[];
             /** Id */
             id: string;
             /** Label */
@@ -3730,6 +3743,34 @@ export interface components {
              * @default
              */
             technology?: string;
+            /** Watch Path */
+            watch_path?: string | null;
+        };
+        /** CrossServiceScopeSummary */
+        CrossServiceScopeSummary: {
+            /**
+             * Category
+             * @default backend
+             */
+            category?: string;
+            /**
+             * Confidence
+             * @default high
+             * @enum {string}
+             */
+            confidence?: "high" | "medium" | "low";
+            /** Evidence Paths */
+            evidence_paths?: string[];
+            /** Label */
+            label: string;
+            /** Reasons */
+            reasons?: string[];
+            /**
+             * Role
+             * @default caller
+             * @enum {string}
+             */
+            role?: "caller" | "dependency";
             /** Watch Path */
             watch_path?: string | null;
         };

@@ -413,12 +413,48 @@ def _area_key(path: str) -> str:
     return f"{parts[0]}/{parts[1]}"
 
 
+def _normalize_cross_service_scopes(scopes: list[dict] | None) -> list[dict]:
+    normalized: list[dict] = []
+    for raw in scopes or []:
+        if not isinstance(raw, dict):
+            continue
+        label = str(raw.get("label") or "").strip()[:160]
+        if not label:
+            continue
+        wp_raw = raw.get("watch_path")
+        wp = str(wp_raw).strip().replace("\\", "/").strip("/")[:240] if wp_raw else None
+        role = "dependency" if raw.get("role") == "dependency" else "caller"
+        conf_raw = str(raw.get("confidence") or "high")
+        conf = conf_raw if conf_raw in {"high", "medium", "low"} else "high"
+        reasons = [
+            str(r).strip()[:240] for r in (raw.get("reasons") or []) if str(r or "").strip()
+        ][:6]
+        ev_paths = [
+            str(p).strip().replace("\\", "/").lstrip("/")[:300]
+            for p in (raw.get("evidence_paths") or [])
+            if str(p or "").strip()
+        ][:8]
+        normalized.append(
+            {
+                "label": label,
+                "watch_path": wp or None,
+                "category": str(raw.get("category") or "backend")[:40],
+                "role": role,
+                "confidence": conf,
+                "reasons": reasons,
+                "evidence_paths": ev_paths,
+            }
+        )
+    return normalized[:40]
+
+
 def summarize_commit_batch(
     *,
     changes: list[dict] | None = None,
     direct_paths: list[str] | None = None,
     indirect_paths: list[str] | None = None,
     impacted_files: list[dict] | None = None,
+    cross_service_scopes: list[dict] | None = None,
     source_roots: list[str] | None = None,
     unresolved_clue_count: int = 0,
     coverage_status: str = "metadata_only",
@@ -513,6 +549,7 @@ def summarize_commit_batch(
                     }
                 )
 
+    cross_scopes = _normalize_cross_service_scopes(cross_service_scopes)
     areas = sorted(areas_map.values(), key=lambda x: (-x["file_count"], x["area"]))[:12]
     summary = {
         "coverage_status": coverage_status,
@@ -527,6 +564,7 @@ def summarize_commit_batch(
         "high_impact_paths": high_paths,
         "medium_impact_paths": medium_paths,
         "impact_links": links[:60],
+        "cross_service_scopes": cross_scopes,
         "direct_impact_count": len(direct),
         "indirect_impact_count": len(indirect),
         "unresolved_clue_count": max(0, int(unresolved_clue_count)),
@@ -552,6 +590,101 @@ def _path_in_watch(path: str, watch_paths: list[str]) -> list[str]:
     return hits
 
 
+def match_cross_service_scopes(
+    watch_paths: list[str],
+    cross_service_scopes: list[dict] | None,
+) -> tuple[list[str], list[str], list[str], str | None, int]:
+    """Match a member's watch_paths against cross-service architecture impacts."""
+    if not watch_paths or not cross_service_scopes:
+        return [], [], [], None, 0
+
+    matched_wps: list[str] = []
+    evidence_files: list[str] = []
+    reasons: list[str] = []
+    matched_count = 0
+    has_high = False
+    has_medium = False
+
+    for raw in cross_service_scopes:
+        if not isinstance(raw, dict):
+            continue
+        label = str(raw.get("label") or "").strip()
+        scope_wp = str(raw.get("watch_path") or "").strip().replace("\\", "/").strip("/")
+        ev_paths = [
+            str(p).strip().replace("\\", "/").lstrip("/")
+            for p in (raw.get("evidence_paths") or [])
+            if str(p or "").strip()
+        ]
+        slug_token = (
+            f"@service/{re.sub(r'[^a-z0-9._-]+', '-', label.lower()).strip('-._')}" if label else ""
+        )
+
+        scope_hits: list[str] = []
+        matched_subpaths: list[str] = []
+        for wp in watch_paths:
+            wp_clean = str(wp).strip().replace("\\", "/").strip("/")
+            if not wp_clean:
+                continue
+            hit = False
+            if slug_token and wp_clean.lower() == slug_token:
+                hit = True
+            elif scope_wp and (
+                wp_clean == scope_wp
+                or scope_wp.startswith(wp_clean + "/")
+                or wp_clean.startswith(scope_wp + "/")
+            ):
+                hit = True
+            else:
+                for fp in ev_paths:
+                    if fp == wp_clean or fp.startswith(wp_clean + "/"):
+                        hit = True
+                        if fp not in matched_subpaths:
+                            matched_subpaths.append(fp)
+            if hit:
+                if wp not in scope_hits:
+                    scope_hits.append(wp)
+                if scope_wp and (wp_clean == scope_wp or scope_wp.startswith(wp_clean + "/")):
+                    for fp in ev_paths:
+                        if fp not in matched_subpaths:
+                            matched_subpaths.append(fp)
+                elif slug_token and wp_clean.lower() == slug_token:
+                    for fp in ev_paths:
+                        if fp not in matched_subpaths:
+                            matched_subpaths.append(fp)
+                else:
+                    for fp in ev_paths:
+                        if (
+                            fp == wp_clean or fp.startswith(wp_clean + "/")
+                        ) and fp not in matched_subpaths:
+                            matched_subpaths.append(fp)
+
+        if not scope_hits:
+            continue
+        matched_count += 1
+        conf = str(raw.get("confidence") or "medium")
+        if conf == "high":
+            has_high = True
+        else:
+            has_medium = True
+        for wp in scope_hits:
+            if wp not in matched_wps:
+                matched_wps.append(wp)
+        for fp in matched_subpaths or ev_paths:
+            if fp not in evidence_files:
+                evidence_files.append(fp)
+        scope_reasons = [str(r).strip() for r in (raw.get("reasons") or []) if str(r or "").strip()]
+        if not scope_reasons and label:
+            scope_reasons = [f"Ảnh hưởng chéo qua {label}"]
+        for r in scope_reasons:
+            if r not in reasons:
+                reasons.append(r)
+
+    if matched_count == 0:
+        return [], [], [], None, 0
+    strength = "high" if has_high else ("medium" if has_medium else "low")
+    return matched_wps, evidence_files[:12], reasons[:8], strength, matched_count
+
+
 def match_watch_paths_detailed(
     changed_paths: list[str],
     direct_paths: list[str],
@@ -560,8 +693,9 @@ def match_watch_paths_detailed(
     *,
     high_impact_paths: list[str] | None = None,
     medium_impact_paths: list[str] | None = None,
+    cross_service_scopes: list[dict] | None = None,
 ) -> tuple[bool, list[str], list[str], str | None, str | None]:
-    """Match watched paths against changed files and non-noise (high/medium) impacts."""
+    """Match watched paths against changed files, file impacts, and cross-service callers."""
     if not watch_paths:
         return False, [], [], None, None
 
@@ -601,13 +735,19 @@ def match_watch_paths_detailed(
                 if wp not in impact_watch_hits:
                     impact_watch_hits.append(wp)
 
-    combined_watches = list(dict.fromkeys([*direct_watch_hits, *impact_watch_hits]))
-    combined_files = list(dict.fromkeys([*direct_files, *impact_files]))[:20]
+    cross_wps, cross_files, _cross_reasons, cross_strength, _cross_n = match_cross_service_scopes(
+        watch_paths, cross_service_scopes
+    )
+
+    combined_watches = list(dict.fromkeys([*direct_watch_hits, *impact_watch_hits, *cross_wps]))
+    combined_files = list(dict.fromkeys([*direct_files, *impact_files, *cross_files]))[:20]
     if not combined_watches:
         return False, [], [], None, None
     reason = "direct_change" if direct_watch_hits else "impact_propagation"
     strength: str | None = (
-        "high" if (direct_watch_hits or matched_high) else ("medium" if matched_medium else "low")
+        "high"
+        if (direct_watch_hits or matched_high or cross_strength == "high")
+        else ("medium" if (matched_medium or cross_strength == "medium") else "low")
     )
     return True, combined_watches, combined_files, reason, strength
 
@@ -620,6 +760,7 @@ def match_watch_paths(
     *,
     high_impact_paths: list[str] | None = None,
     medium_impact_paths: list[str] | None = None,
+    cross_service_scopes: list[dict] | None = None,
 ) -> tuple[bool, list[str], str | None]:
     """Check whether any watched folder/file is directly changed or impacted."""
     touches, matched, _files, reason, _strength = match_watch_paths_detailed(
@@ -629,6 +770,7 @@ def match_watch_paths(
         watch_paths,
         high_impact_paths=high_impact_paths,
         medium_impact_paths=medium_impact_paths,
+        cross_service_scopes=cross_service_scopes,
     )
     return touches, matched, reason
 
@@ -660,6 +802,7 @@ def compute_affected_members(
     indirect_paths: list[str],
     high_impact_paths: list[str] | None = None,
     medium_impact_paths: list[str] | None = None,
+    cross_service_scopes: list[dict] | None = None,
     author_user_ids: set[str] | None = None,
     acks_by_user: dict[str, dict] | None = None,
 ) -> tuple[list[dict], int]:
@@ -676,7 +819,7 @@ def compute_affected_members(
         uid = str(member["user_id"])
         wps = list(member.get("watch_paths") or [])
         ack = acks.get(uid)
-        touches, matched_wps, matched_files, reason, _strength = match_watch_paths_detailed(
+        _, _, file_level_files, _, _ = match_watch_paths_detailed(
             changed_paths,
             direct_paths,
             indirect_paths,
@@ -684,13 +827,25 @@ def compute_affected_members(
             high_impact_paths=high_impact_paths,
             medium_impact_paths=medium_impact_paths,
         )
+        touches, matched_wps, matched_files, reason, _strength = match_watch_paths_detailed(
+            changed_paths,
+            direct_paths,
+            indirect_paths,
+            wps,
+            high_impact_paths=high_impact_paths,
+            medium_impact_paths=medium_impact_paths,
+            cross_service_scopes=cross_service_scopes,
+        )
+        _cs_wps, _cs_files, cross_reasons, _cs_strength, cross_n = match_cross_service_scopes(
+            wps, cross_service_scopes
+        )
         if not touches and ack is None:
             unaffected += 1
             continue
-        high_n = sum(1 for f in matched_files if f in high_set or f in changed_paths)
+        high_n = sum(1 for f in file_level_files if f in high_set or f in changed_paths)
         medium_n = sum(
             1
-            for f in matched_files
+            for f in file_level_files
             if f not in high_set and f not in changed_paths and (f in medium_set or not has_split)
         )
         test_n = sum(1 for f in matched_files if _TEST_PATH_RE.search(f))
@@ -708,6 +863,8 @@ def compute_affected_members(
                 "high_count": high_n,
                 "medium_count": medium_n,
                 "test_count": test_n,
+                "cross_service_count": cross_n,
+                "cross_service_reasons": cross_reasons[:4],
                 "reason": reason,
                 "ack_status": ack["status"] if ack else None,
                 "ack_note": ack["note"] if ack else "",
@@ -719,6 +876,7 @@ def compute_affected_members(
         key=lambda item: (
             1 if item["is_author"] else 0,
             -item["high_count"],
+            -item["cross_service_count"],
             -item["medium_count"],
             item["display_name"].casefold(),
         )
