@@ -211,6 +211,8 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   const [stageEvidenceOpen, setStageEvidenceOpen] = useState(false)
   const sourceFlight = useRef(0)
   const iframe = useRef<HTMLIFrameElement>(null), dialog = useRef<HTMLDialogElement>(null)
+  const iframeReady = useRef(false)
+  const pendingCamera = useRef<Array<{ action: 'region'; region: 'all' | 'upper' | 'data' } | { action: 'zoom'; factor: number } | { action: 'reset' }>>([])
   const filteredViews = doc.views.filter(v => v.id !== 'ci' && v.id !== 'local')
   const views = filteredViews.length ? filteredViews : doc.views
   const view = views.find(v=>v.id === params.get('architecture_view')) ?? views.find(v=>v.component_ids.length) ?? views[0]
@@ -285,6 +287,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
   }, [])
   const renderNonce = render?.nonce ?? ''
   const openProjectorStage = useCallback(() => {
+    pendingCamera.current = []
     setStageMode(resolveAppStageMode())
     setStageLiveMotion(true)
     setActiveRegion('all')
@@ -295,15 +298,23 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
     setExpanded(true)
   }, [])
   const closeProjectorStage = useCallback(() => {
+    pendingCamera.current = []
     setExpanded(false)
     setStageLegendOpen(false)
     setStageEvidenceOpen(false)
     setSpotlight(null)
   }, [])
   const postCamera = useCallback((payload: { action: 'region'; region: 'all' | 'upper' | 'data' } | { action: 'zoom'; factor: number } | { action: 'reset' }) => {
-    if (!renderNonce || !iframe.current?.contentWindow) return
+    if (!renderNonce || !iframe.current?.contentWindow || !iframeReady.current) {
+      pendingCamera.current.push(payload)
+      return
+    }
     iframe.current.contentWindow.postMessage({ type: 'architecture-camera', nonce: renderNonce, ...payload }, '*')
   }, [renderNonce])
+  useEffect(() => {
+    iframeReady.current = false
+    pendingCamera.current = []
+  }, [renderKey, expanded])
   const clearStageSpotlight = useCallback(() => {
     setSpotlight(null)
     setStageEvidenceOpen(false)
@@ -361,9 +372,20 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
     function receive(event:MessageEvent){
       if(event.source!==iframe.current?.contentWindow || event.origin!=='null' || !render || event.data?.nonce!==render.nonce)return
       if(event.data.type==='architecture-ready' && Array.isArray(event.data.nodeIds)){
+        iframeReady.current = true
         setRenderedIds({ key: renderKey, ids: event.data.nodeIds.filter((x: unknown): x is string => typeof x === 'string') })
         if (expanded) {
           postStageSignals(render.nonce, true, stageMode, compactLabels, flowAnimated, stageLiveMotion)
+        } else {
+          postThemeSignal(render.nonce, true)
+          postStageSignals(render.nonce, false, stageMode, false, false, true)
+        }
+        postFocusSignal(render.nonce, focusNodesKey, focusAnchorId)
+        const queued = pendingCamera.current.splice(0)
+        if (queued.length && iframe.current?.contentWindow) {
+          for (const item of queued) {
+            iframe.current.contentWindow.postMessage({ type: 'architecture-camera', nonce: render.nonce, ...item }, '*')
+          }
         }
         return
       }
@@ -427,7 +449,7 @@ function NativeSystemDiagram({ doc, project, versionInfo, updateTrigger }: { doc
       }
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[render,renderKey,doc.repository_url,doc.commit,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,stageLiveMotion,postStageSignals,openProjectorStage,closeProjectorStage])
+  },[render,renderKey,doc.repository_url,doc.commit,doc.components,doc.relationships,openSelection,expanded,stageMode,compactLabels,flowAnimated,stageLiveMotion,postStageSignals,postThemeSignal,postFocusSignal,focusNodesKey,focusAnchorId,openProjectorStage,closeProjectorStage])
   useEffect(()=>{ if(expanded) dialog.current?.showModal();else if(dialog.current?.open){dialog.current.close()} },[expanded])
   function select(key:string,value:string){
     sourceFlight.current++;setSource(null);setActiveProofId('')

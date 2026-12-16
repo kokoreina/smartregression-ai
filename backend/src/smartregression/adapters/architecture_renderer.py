@@ -1157,16 +1157,16 @@ def native_candidate(document, view="overview", group=None):
     return candidate, truncated
 
 
-def render_native(document, view="overview", group=None):
-    return _render_native_cached(document.model_dump_json(), view, group).copy()
+def render_native(document, view="overview", group=None, *, nonce=None):
+    return _render_native_cached(document.model_dump_json(), view, group, nonce).copy()
 
 
 @lru_cache(maxsize=16)
-def _render_native_cached(serialized, view, group):
+def _render_native_cached(serialized, view, group, nonce=None):
     if not _RENDER_SLOTS.acquire(timeout=20):
         raise ValueError("architecture_render_busy")
     try:
-        return _render_native(serialized, view, group)
+        return _render_native(serialized, view, group, nonce)
     finally:
         _RENDER_SLOTS.release()
 
@@ -1190,6 +1190,7 @@ def _presentation_svg_css() -> str:
         "transition:opacity .2s ease}"
         "@keyframes srFlowDash{to{stroke-dashoffset:-28}}"
         # Crisp larger typography
+        "svg text{text-rendering:geometricPrecision}"
         f"svg [data-node-id] text[data-node-label]{{"
         f"font-family:{font_sans}!important;font-size:18.5px!important;"
         f"font-weight:700!important;letter-spacing:-0.015em}}"
@@ -1210,7 +1211,7 @@ def _presentation_svg_css() -> str:
         "fill:transparent!important;stroke:transparent!important}"
         f"svg g[data-edge-from] text{{"
         f"font-family:{font_sans}!important;font-size:13px!important;font-weight:700!important;"
-        f"paint-order:stroke fill;stroke-width:5.5px;stroke-linejoin:round}}"
+        f"paint-order:stroke fill;stroke-width:3.6px;stroke-linejoin:round}}"
         '[data-sr-mode="projector"] g[data-edge-from] text{'
         "fill:#0f172a!important;stroke:#edf1f7!important}"
         '[data-sr-mode="dark-hc"] g[data-edge-from] text{'
@@ -1770,7 +1771,7 @@ def _build_explain_map(document, candidate: dict, merged_links=None) -> dict[str
     return payload
 
 
-def _render_native(serialized, view, group):
+def _render_native(serialized, view, group, nonce=None):
     from smartregression.contracts.architecture_system import SystemDocument
 
     document = SystemDocument.model_validate_json(serialized)
@@ -2034,7 +2035,7 @@ def _render_native(serialized, view, group):
     html = html.replace(
         'data-composition-frame-kind="region"', 'data-composition-frame-kind="subsystem"'
     )
-    nonce = secrets.token_hex(16)
+    nonce = nonce or secrets.token_hex(16)
     explain_map = _build_explain_map(document, candidate, merged_links=rendered_links)
     explain_json = (
         json.dumps(explain_map, ensure_ascii=False)
@@ -2067,18 +2068,21 @@ def _render_native(serialized, view, group):
    if(!rect)return;
    const rw=parseFloat(rect.getAttribute('width')||'240');
    const maxW=Math.max(80,rw-22);
-   const fitEl=(el,pad)=>{
+   const fitEl=(el,pad,baseSize,minSize)=>{
     if(!el||!el.getComputedTextLength)return;
     el.removeAttribute('textLength');
     el.removeAttribute('lengthAdjust');
+    el.style.removeProperty('font-size');
+    const limit=Math.max(60,rw-pad);
     const len=el.getComputedTextLength();
-    if(len>rw-pad){
-     el.setAttribute('textLength',String(Math.round(rw-pad)));
-     el.setAttribute('lengthAdjust','spacingAndGlyphs');
+    if(len>limit&&limit>0){
+     const scaled=Math.max(minSize,baseSize*(limit/len)*0.97);
+     el.style.setProperty('font-size',scaled.toFixed(1)+'px','important');
     }
    };
-   fitEl(g.querySelector('text[data-node-label]'),22);
-   fitEl(g.querySelector('text[data-detail="context"]'),18);
+   const baseLabel=displayMode==='projector'?19:18.5;
+   fitEl(g.querySelector('text[data-node-label]'),22,compactMode?21:baseLabel,12.5);
+   fitEl(g.querySelector('text[data-detail="context"]'),18,13,10);
    void maxW;
   });
  };

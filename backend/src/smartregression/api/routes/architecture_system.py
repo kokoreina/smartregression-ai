@@ -1,5 +1,7 @@
 """Verified owner/CSRF boundary for immutable system architecture and native artifacts."""
 
+import hashlib
+import hmac
 import html as html_lib
 import re
 from typing import Annotated
@@ -26,6 +28,27 @@ from smartregression.core.collaboration import ProjectAccess
 
 Owner = Annotated[User, Depends(verified_owner)]
 Access = Annotated[ProjectAccess, Depends(project_access)]
+
+
+def _shared_render_nonce(
+    request: Request,
+    owner: str,
+    project: str,
+    commit: str,
+    view: str,
+    group: str | None,
+    scope: str,
+    revision: str | None,
+) -> str | None:
+    """Derive identical render nonce across all EC2 nodes using shared cluster secret."""
+    auth_settings = getattr(request.app.state, "auth_settings", None)
+    secret = getattr(auth_settings, "csrf_secret", None)
+    if not isinstance(secret, (bytes, bytearray)) or not secret:
+        return None
+    payload = (
+        f"arch-render:{owner}:{project}:{commit}:{view}:{group or ''}:{scope}:{revision or ''}"
+    ).encode()
+    return hmac.new(bytes(secret), payload, hashlib.sha256).hexdigest()[:32]
 
 
 def validated_scope(commit, scope):
@@ -160,8 +183,11 @@ def architecture_system_router():
         revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
     ):
         scope = validated_scope(commit, scope)
+        nonce = _shared_render_nonce(
+            request, access.owner_id, str(project_id), commit, view, group, scope, revision
+        )
         return owned(request, access.owner_id, str(project_id)).render(
-            access.owner_id, str(project_id), commit, view, group, scope, revision
+            access.owner_id, str(project_id), commit, view, group, scope, revision, nonce=nonce
         )
 
     @router.get("/render/frame", include_in_schema=False)
@@ -176,8 +202,11 @@ def architecture_system_router():
         revision: str | None = Query(None, pattern=r"^[a-f0-9]{64}$"),
     ):
         scope = validated_scope(commit, scope)
+        nonce = _shared_render_nonce(
+            request, access.owner_id, str(project_id), commit, view, group, scope, revision
+        )
         rendered = owned(request, access.owner_id, str(project_id)).render(
-            access.owner_id, str(project_id), commit, view, group, scope, revision
+            access.owner_id, str(project_id), commit, view, group, scope, revision, nonce=nonce
         )
         body = rendered["html"] if isinstance(rendered, dict) else rendered.html
         if not body:

@@ -1,6 +1,7 @@
 """Durable, bounded static discovery and separately consented multi-packet AI."""
 
 import hashlib
+import inspect
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1022,7 +1023,7 @@ class SystemArchitectureService:
             complete=record.get("complete", True),
         )
 
-    def render(self, owner, project, commit, view, group, scope="", revision=None):
+    def render(self, owner, project, commit, view, group, scope="", revision=None, *, nonce=None):
         self.projects.get(owner, project)
         doc = self.store.document(
             owner, project, commit, scope=scope, revision=revision, historical=True
@@ -1036,6 +1037,12 @@ class SystemArchitectureService:
         if group and group not in {g.id for g in doc.groups}:
             raise AuthFailure("architecture_group_not_found", 404)
         try:
+            sig = inspect.signature(self.renderer)
+            if nonce is not None and (
+                "nonce" in sig.parameters
+                or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            ):
+                return self.renderer(doc, view, group, nonce=nonce)
             return self.renderer(doc, view, group)
         except Exception as cause:
             code = (

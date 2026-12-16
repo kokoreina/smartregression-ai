@@ -321,3 +321,91 @@ def test_native_renderer_builds_concise_explain_map_with_github_links_and_hides_
     assert "height:auto!important" in html
     assert '"line": 42' in html
     assert "GitHub ↗" in html
+
+
+def test_render_native_uses_crisp_svg_text_without_glyph_squishing():
+    doc = discover_system(
+        "https://github.com/fixture/system",
+        "b" * 40,
+        {
+            "package.json": '{"dependencies":{"express":"1"}}',
+            "app.js": "express();",
+        },
+    )
+    rendered = render_native(doc, nonce="shared-nonce-001")
+    html = rendered["html"]
+    assert rendered["nonce"] == "shared-nonce-001"
+    assert '"shared-nonce-001"' in html
+    assert "spacingAndGlyphs" not in html
+    assert "text-rendering:geometricPrecision" in html
+    assert "fitNodeTexts" in html
+
+
+def test_shared_render_nonce_matches_across_separate_ec2_app_instances():
+    from types import SimpleNamespace as NS
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from smartregression.api.main import create_app
+    from smartregression.api.routes import architecture_system as arch_route
+
+    project_id = str(uuid4())
+    commit = "c" * 40
+    shared_secret = b"shared-cluster-csrf-secret-32bytes"
+
+    def make_node_client(secret: bytes):
+        recorded = []
+
+        def fake_render(owner, project, sha, view, group, scope="", revision=None, *, nonce=None):
+            recorded.append(nonce)
+            return {
+                "html": (
+                    "<!doctype html><html><head>"
+                    '<meta http-equiv="Content-Security-Policy" '
+                    "content=\"default-src 'none'; script-src 'sha256-abc123='\">"
+                    f"</head><body><script>const n={nonce!r};</script></body></html>"
+                ),
+                "nonce": nonce or "",
+                "truncated": False,
+                "components": 1,
+            }
+
+        app = create_app(
+            auth_service=NS(session_user=lambda _t: NS(id="user-1")),
+            auth_settings=NS(session_cookie_name="sr_session", csrf_secret=secret),
+            project_service=NS(get=lambda u, p: NS(id=p, owner_id=u, visibility="private")),
+            system_architecture_service=NS(render=fake_render),
+            mode="product",
+        )
+        app.dependency_overrides[arch_route.project_access] = lambda: NS(
+            owner_id="user-1", project_id=project_id, role="owner"
+        )
+        return TestClient(app), recorded
+
+    client_ec2_a, nonces_a = make_node_client(shared_secret)
+    client_ec2_b, nonces_b = make_node_client(shared_secret)
+    client_other_secret, nonces_other = make_node_client(b"different-secret-0123456789abcdef")
+
+    res_render = client_ec2_a.get(
+        f"/api/v1/projects/{project_id}/architecture/system/render?commit={commit}&view=overview"
+    )
+    assert res_render.status_code == 200
+    res_frame = client_ec2_b.get(
+        f"/api/v1/projects/{project_id}/architecture/system/render/frame?commit={commit}&view=overview",
+        headers={
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Mode": "navigate",
+            "Sec-Fetch-Dest": "iframe",
+        },
+    )
+    assert res_frame.status_code == 200
+    assert len(nonces_a[0]) == 32
+    assert nonces_a[0] == nonces_b[0]
+    assert res_render.json()["nonce"] == nonces_b[0]
+    assert f"const n='{nonces_b[0]}'" in res_frame.text
+
+    client_other_secret.get(
+        f"/api/v1/projects/{project_id}/architecture/system/render?commit={commit}&view=overview"
+    )
+    assert nonces_other[0] != nonces_a[0]
