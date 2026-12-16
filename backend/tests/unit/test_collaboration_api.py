@@ -892,3 +892,103 @@ services:
     )
     assert touches is True
     assert matched == ["@service/rabbitmq"]
+
+
+def test_legacy_notification_dynamically_alerts_cross_service_member():
+    from smartregression.core.collaboration import summarize_commit_batch
+
+    client, store, service, actor, owner, member, _outsider, project_id, _ai_calls = _setup()
+    actor["user"] = owner
+    inv = client.post(
+        f"/api/v1/projects/{project_id}/invites", json={"invited_email": member.email}
+    )
+    assert inv.status_code == 201
+    actor["user"] = member
+    assert (
+        client.post(
+            "/api/v1/invites/accept", json={"token": inv.json()["invite_token"]}
+        ).status_code
+        == 200
+    )
+
+    # Member watches cart-service (HTTP/REST caller, no changed or AST-imported files)
+    service.update_member_watch_paths(owner.id, project_id, member.id, ["cart-service"])
+    service.update_member_watch_paths(owner.id, project_id, owner.id, ["product-service"])
+
+    sha = "b" * 40
+    # Persist a legacy notification whose stored summary has NO cross_service_scopes yet
+    summary, digest = summarize_commit_batch(
+        changes=[{"path": "product-service/src/routes/products.ts", "change": "modified"}],
+        direct_paths=["product-service/src/index.ts"],
+        coverage_status="complete",
+    )
+    summary.pop("cross_service_scopes", None)
+    store.save_commit_notification(
+        owner_id=owner.id,
+        project_id=project_id,
+        branch="main",
+        base_commit="c" * 40,
+        target_commit=sha,
+        commits=[
+            {
+                "sha": sha,
+                "message": "Merge pull request #2",
+                "author_name": owner.display_name,
+                "author_login": owner.github_login,
+            }
+        ],
+        summary=summary,
+        summary_digest=digest,
+    )
+
+    # Wire repository_jobs capable of computing service impact dynamically
+    cached_impact = (
+        {
+            "base": "c" * 40,
+            "changes": [{"path": "product-service/src/routes/products.ts", "change": "modified"}],
+            "impact": {"direct": ["product-service/src/index.ts"], "indirect": []},
+            "impacted_files": [],
+        },
+        None,
+    )
+    service.repository_jobs = SimpleNamespace(
+        store=SimpleNamespace(latest_impact_result=lambda *_a, **_kw: cached_impact),
+        _compute_service_impact_overview_raw=lambda *_a, **_kw: (
+            {
+                "cross_service_impacts": [
+                    {
+                        "label": "cart-service",
+                        "watch_path": "cart-service",
+                        "category": "backend",
+                        "role": "caller",
+                        "confidence": "high",
+                        "reasons": ["Gọi HTTP/REST vào product-service vừa thay đổi"],
+                        "evidence_paths": ["cart-service/src/clients/productClient.js"],
+                    }
+                ]
+            },
+            cached_impact[0],
+            "c" * 40,
+        ),
+    )
+
+    actor["user"] = member
+    counts = client.get("/api/v1/notifications/unread-count")
+    assert counts.status_code == 200
+    assert counts.json()["focus_unread"] == 1
+
+    notifs = client.get("/api/v1/notifications?focus_only=true")
+    assert notifs.status_code == 200
+    items = notifs.json()["items"]
+    assert len(items) == 1
+    assert items[0]["touches_my_scope"] is True
+    assert items[0]["matched_watch_paths"] == ["cart-service"]
+    assert items[0]["matched_strength"] == "high"
+    assert items[0]["cross_service_reasons"] == ["Gọi HTTP/REST vào product-service vừa thay đổi"]
+
+    team_status = client.get(f"/api/v1/projects/{project_id}/commits/{sha}/impact-status")
+    assert team_status.status_code == 200
+    by_name = {m["display_name"]: m for m in team_status.json()["affected_members"]}
+    assert member.display_name in by_name
+    assert by_name[member.display_name]["cross_service_count"] == 1
+    assert team_status.json()["unaffected_member_count"] == 0

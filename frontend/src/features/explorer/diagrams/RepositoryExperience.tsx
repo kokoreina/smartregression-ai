@@ -1111,13 +1111,27 @@ function ChangePanel({
                         {member.is_author && <small> (tác giả)</small>}
                       </strong>
                       <span className="repo-count-chip">
-                        {(member.high_count ?? 0) > 0 ? `${member.high_count} Cao` : `${member.medium_count ?? 0} Trung bình`}
+                        {(member.high_count ?? 0) > 0
+                          ? `${member.high_count} Cao`
+                          : (member.medium_count ?? 0) > 0
+                            ? `${member.medium_count} Trung bình`
+                            : (member.cross_service_count ?? 0) > 0
+                              ? `${member.cross_service_count} Service chéo`
+                              : '0 Trung bình'}
+                        {((member.high_count ?? 0) > 0 || (member.medium_count ?? 0) > 0) && (member.cross_service_count ?? 0) > 0
+                          ? ` · ${member.cross_service_count} Service chéo`
+                          : ''}
                         {(member.test_count ?? 0) > 0 ? ` · ${member.test_count} Test` : ''}
                       </span>
                     </div>
                     {(member.matched_watch_paths?.length ?? 0) > 0 && (
                       <div className="repo-affected-scopes">
                         Vùng chạm: <code>{member.matched_watch_paths!.slice(0, 2).join(', ')}</code>
+                      </div>
+                    )}
+                    {(member.cross_service_reasons?.length ?? 0) > 0 && (
+                      <div className="repo-affected-scopes">
+                        {member.cross_service_reasons![0]}
                       </div>
                     )}
                     <div className="repo-affected-ack">

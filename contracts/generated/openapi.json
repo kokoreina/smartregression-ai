@@ -112,6 +112,18 @@
             ],
             "title": "Avatar Url"
           },
+          "cross_service_count": {
+            "default": 0,
+            "title": "Cross Service Count",
+            "type": "integer"
+          },
+          "cross_service_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cross Service Reasons",
+            "type": "array"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -3128,6 +3140,13 @@
             "title": "Created At",
             "type": "string"
           },
+          "cross_service_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cross Service Reasons",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3317,6 +3336,13 @@
             ],
             "title": "Coverage Status",
             "type": "string"
+          },
+          "cross_service_scopes": {
+            "items": {
+              "$ref": "#/components/schemas/CrossServiceScopeSummary"
+            },
+            "title": "Cross Service Scopes",
+            "type": "array"
           },
           "direct_impact_count": {
             "default": 0,
@@ -3671,6 +3697,14 @@
             "title": "Evidence Chain",
             "type": "array"
           },
+          "evidence_paths": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Evidence Paths",
+            "type": "array"
+          },
           "id": {
             "maxLength": 120,
             "minLength": 1,
@@ -3749,6 +3783,75 @@
           "role"
         ],
         "title": "CrossServiceImpactItem",
+        "type": "object"
+      },
+      "CrossServiceScopeSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "default": "backend",
+            "maxLength": 40,
+            "title": "Category",
+            "type": "string"
+          },
+          "confidence": {
+            "default": "high",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence",
+            "type": "string"
+          },
+          "evidence_paths": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Evidence Paths",
+            "type": "array"
+          },
+          "label": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Reasons",
+            "type": "array"
+          },
+          "role": {
+            "default": "caller",
+            "enum": [
+              "caller",
+              "dependency"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "watch_path": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Path"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CrossServiceScopeSummary",
         "type": "object"
       },
       "CsrfToken": {

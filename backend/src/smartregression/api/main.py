@@ -157,6 +157,7 @@ def create_app(
                     app.state.project_service,
                     app.state.repository_job_service,
                     app.state.web_ai_service,
+                    system_architecture=app.state.system_architecture_service,
                 )
                 if getattr(app.state.project_service, "repository_sync", None) is not None:
                     app.state.project_service.repository_sync.on_new_commits = (

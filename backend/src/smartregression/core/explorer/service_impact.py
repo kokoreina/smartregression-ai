@@ -640,6 +640,7 @@ def build_service_impact_overview(
     cross_confidence: dict[str, str] = {}
     cross_matched_endpoints: dict[str, list[str]] = defaultdict(list)
     cross_evidence_chain: dict[str, list[str]] = defaultdict(list)
+    cross_evidence_paths: dict[str, list[str]] = defaultdict(list)
     graph_edges: list[dict] = []
     seen_edge_keys: set[tuple[str, str, str]] = set()
     _rank = {"high": 3, "medium": 2, "low": 1}
@@ -657,6 +658,11 @@ def build_service_impact_overview(
     def _add_matched(target_id: str, ep: str) -> None:
         if ep and ep not in cross_matched_endpoints[target_id]:
             cross_matched_endpoints[target_id].append(ep)
+
+    def _add_ev_path(target_id: str, fpath: str) -> None:
+        cleaned = fpath.strip().replace("\\", "/").lstrip("/")
+        if cleaned and cleaned not in cross_evidence_paths[target_id]:
+            cross_evidence_paths[target_id].append(cleaned)
 
     for conn in overview_connections or []:
         u = str(conn.get("from") or "")
@@ -728,6 +734,7 @@ def build_service_impact_overview(
                 edge_conf = "high"
                 for ep, t_file, c_file in matched:
                     _add_matched(u, ep)
+                    _add_ev_path(u, c_file)
                     _add_chain(
                         u,
                         f"Khớp {ep}: {_short_path(t_file)} ({service_by_id[v]['label']}) ↔ "
@@ -735,6 +742,8 @@ def build_service_impact_overview(
                     )
             elif core_shared_by_svc.get(v):
                 edge_conf = "high"
+                for p, _ln in code_ev_entries:
+                    _add_ev_path(u, p)
                 caller_ev_txt = (
                     f" qua {_short_path(code_ev_entries[0][0])}" if code_ev_entries else ""
                 )
@@ -746,6 +755,8 @@ def build_service_impact_overview(
                 )
             elif boundary_scope_by_svc.get(v) == "boundary" and code_ev_entries:
                 edge_conf = "high"
+                for p, _ln in code_ev_entries:
+                    _add_ev_path(u, p)
                 _add_chain(
                     u,
                     f"{sample_changed} chạm bề mặt giao tiếp của {service_by_id[v]['label']} ← "
@@ -1018,6 +1029,7 @@ def build_service_impact_overview(
                 "reasons": reasons[:12],
                 "matched_endpoints": cross_matched_endpoints.get(cid, [])[:10],
                 "evidence_chain": cross_evidence_chain.get(cid, [])[:8],
+                "evidence_paths": cross_evidence_paths.get(cid, [])[:12],
                 "related_changed_services": related_changed[:16],
                 "owner_names": owners,
             }

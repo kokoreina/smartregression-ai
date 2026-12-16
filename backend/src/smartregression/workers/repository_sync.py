@@ -13,6 +13,7 @@ from smartregression.composition import (
     product_explorer_service,
     product_repository_job_service,
     product_repository_sync_service,
+    product_system_architecture_service,
 )
 
 
@@ -28,7 +29,10 @@ def main():
         projects = personal_project_service(auth)
         explorer = product_explorer_service(auth)
         jobs = product_repository_job_service(auth, projects, explorer, ai=None, recover=False)
-        collaboration = product_collaboration_service(auth, projects, repository_jobs=jobs, ai=None)
+        arch = product_system_architecture_service(auth, projects, ai=None, recover=False)
+        collaboration = product_collaboration_service(
+            auth, projects, repository_jobs=jobs, ai=None, system_architecture=arch
+        )
         sync = product_repository_sync_service(
             auth, on_new_commits=collaboration.publish_commit_batch
         )

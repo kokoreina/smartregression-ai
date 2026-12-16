@@ -41,10 +41,12 @@ from smartregression.contracts.collaboration import (
 )
 from smartregression.core.collaboration import (
     ProjectAccess,
+    _normalize_cross_service_scopes,
     attribute_commit,
     compute_affected_members,
     extract_watch_scope_options,
     extract_watch_service_options,
+    match_cross_service_scopes,
     match_watch_paths_detailed,
     parse_github_profile_input,
     summarize_commit_batch,
@@ -111,6 +113,7 @@ class CollaborationService:
         repository_jobs=None,
         repository_sync=None,
         projects=None,
+        system_architecture=None,
         ai=None,
         ai_summarizer: Callable[[str, str, dict], dict] | None = None,
         ai_settings=None,
@@ -121,6 +124,7 @@ class CollaborationService:
         self.repository_jobs = repository_jobs
         self.repository_sync = repository_sync
         self.projects = projects
+        self.system_architecture = system_architecture
         self.ai = ai
         self.ai_summarizer = ai_summarizer
         self.ai_settings = ai_settings
@@ -399,6 +403,65 @@ class CollaborationService:
                 created += 1
         return created
 
+    def _cross_service_scopes_for_impact(
+        self, owner_id: str, project_id: str, target_commit: str, impact_dict: dict
+    ) -> list[dict]:
+        assembler = getattr(self.repository_jobs, "_assemble_service_impact_overview", None)
+        if assembler is None:
+            return []
+        try:
+            overview = assembler(
+                owner_id,
+                project_id,
+                target_commit,
+                impact_dict,
+                system_architecture=self.system_architecture,
+                collaboration=self,
+            )
+            return _normalize_cross_service_scopes(overview.get("cross_service_impacts") or [])
+        except Exception:
+            return []
+
+    def _resolve_cross_service_scopes(
+        self,
+        owner_id: str,
+        project_id: str,
+        target_commit: str,
+        base_commit: str | None = None,
+        *,
+        existing=None,
+        changed_count: int = 1,
+        cache: dict[tuple[str, str, str, str | None], list[dict]] | None = None,
+    ) -> list[dict]:
+        if existing:
+            return _normalize_cross_service_scopes(
+                [item.model_dump() if hasattr(item, "model_dump") else item for item in existing]
+            )
+        if changed_count <= 0:
+            return []
+        cache_key = (owner_id, project_id, target_commit, base_commit)
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
+        raw_fn = getattr(self.repository_jobs, "_compute_service_impact_overview_raw", None)
+        if raw_fn is None:
+            return []
+        resolved: list[dict] = []
+        try:
+            overview, _, _ = raw_fn(
+                owner_id,
+                project_id,
+                target_commit,
+                base_commit,
+                system_architecture=self.system_architecture,
+                collaboration=self,
+            )
+            resolved = _normalize_cross_service_scopes(overview.get("cross_service_impacts") or [])
+        except Exception:
+            resolved = []
+        if cache is not None:
+            cache[cache_key] = resolved
+        return resolved
+
     def _compute_static_summary(
         self, owner_id: str, project_id: str, base_commit: str | None, target_commit: str
     ) -> tuple[dict, str]:
@@ -423,11 +486,15 @@ class CollaborationService:
                         owner_id, project_id, job, target, old
                     )
                     dumped = impact_obj.model_dump(mode="json")
+                cross_scopes = self._cross_service_scopes_for_impact(
+                    owner_id, project_id, target_commit, dumped
+                )
                 return summarize_commit_batch(
                     changes=dumped.get("changes", []),
                     direct_paths=dumped.get("impact", {}).get("direct", []),
                     indirect_paths=dumped.get("impact", {}).get("indirect", []),
                     impacted_files=dumped.get("impacted_files", []),
+                    cross_service_scopes=cross_scopes,
                     source_roots=dumped.get("source_roots", []),
                     unresolved_clue_count=len(dumped.get("unresolved_clues", [])),
                     coverage_status=dumped.get("impact", {})
@@ -455,6 +522,7 @@ class CollaborationService:
         *,
         actor_id: str | None = None,
         acks_by_project_commit: dict[tuple[str, str, str], dict[str, dict]] | None = None,
+        cross_cache: dict[tuple[str, str, str, str | None], list[dict]] | None = None,
     ) -> CommitNotificationItem:
         key = (str(row["owner_id"]), str(row["project_id"]))
         if key not in participants_cache:
@@ -490,6 +558,15 @@ class CollaborationService:
         authored_by_me = bool(actor_id and author_user_ids and author_user_ids == {str(actor_id)})
         summary = CommitNotificationSummary.model_validate(row.get("summary") or {})
         watch_paths = list(row.get("my_watch_paths") or [])
+        cross_scopes = self._resolve_cross_service_scopes(
+            key[0],
+            key[1],
+            str(row["target_commit"]),
+            row.get("base_commit"),
+            existing=summary.cross_service_scopes,
+            changed_count=summary.changed_file_count,
+            cache=cross_cache,
+        )
         touches, matched_paths, matched_files, reason, strength = match_watch_paths_detailed(
             summary.changed_paths,
             summary.direct_impact_paths,
@@ -497,6 +574,10 @@ class CollaborationService:
             watch_paths,
             high_impact_paths=summary.high_impact_paths or None,
             medium_impact_paths=summary.medium_impact_paths or None,
+            cross_service_scopes=cross_scopes or None,
+        )
+        _cs_wps, _cs_files, cross_reasons, _cs_strength, _cs_n = match_cross_service_scopes(
+            watch_paths, cross_scopes
         )
         ack_map = (acks_by_project_commit or {}).get(
             (key[0], key[1], str(row["target_commit"])), {}
@@ -508,6 +589,7 @@ class CollaborationService:
             indirect_paths=summary.indirect_impact_paths,
             high_impact_paths=summary.high_impact_paths or None,
             medium_impact_paths=summary.medium_impact_paths or None,
+            cross_service_scopes=cross_scopes or None,
             author_user_ids=author_user_ids,
             acks_by_user=ack_map,
         )
@@ -534,6 +616,7 @@ class CollaborationService:
             touches_my_scope=touches,
             matched_watch_paths=matched_paths,
             matched_impact_files=matched_files,
+            cross_service_reasons=cross_reasons[:4],
             matched_strength=strength,
             matched_reason=reason,
             my_ack=my_ack,
@@ -576,9 +659,16 @@ class CollaborationService:
             limit=fetch_limit,
         )
         cache: dict[tuple[str, str], list[dict]] = {}
+        cross_cache: dict[tuple[str, str, str, str | None], list[dict]] = {}
         acks_map = self._batch_load_acks(rows)
         items = [
-            self._hydrate_notification(r, cache, actor_id=actor_id, acks_by_project_commit=acks_map)
+            self._hydrate_notification(
+                r,
+                cache,
+                actor_id=actor_id,
+                acks_by_project_commit=acks_map,
+                cross_cache=cross_cache,
+            )
             for r in rows
         ]
         if focus_only:
@@ -593,9 +683,19 @@ class CollaborationService:
                 unread_rows = self.store.list_notifications_for_user(
                     actor_id, unread_only=True, limit=40
                 )
+                cross_cache: dict[tuple[str, str, str, str | None], list[dict]] = {}
                 for row in unread_rows:
                     summary = CommitNotificationSummary.model_validate(row.get("summary") or {})
                     watch_paths = list(row.get("my_watch_paths") or [])
+                    cross_scopes = self._resolve_cross_service_scopes(
+                        str(row["owner_id"]),
+                        str(row["project_id"]),
+                        str(row["target_commit"]),
+                        row.get("base_commit"),
+                        existing=summary.cross_service_scopes,
+                        changed_count=summary.changed_file_count,
+                        cache=cross_cache,
+                    )
                     touches, *_ = match_watch_paths_detailed(
                         summary.changed_paths,
                         summary.direct_impact_paths,
@@ -603,6 +703,7 @@ class CollaborationService:
                         watch_paths,
                         high_impact_paths=summary.high_impact_paths or None,
                         medium_impact_paths=summary.medium_impact_paths or None,
+                        cross_service_scopes=cross_scopes or None,
                     )
                     if touches:
                         focus_unread += 1
@@ -627,11 +728,21 @@ class CollaborationService:
 
         if self.repository_jobs is not None:
             latest_fn = getattr(self.repository_jobs.store, "latest_impact_result", None)
+            lookup_base = base_commit
+            if lookup_base is None:
+                auto_parent_fn = getattr(self.repository_jobs, "_resolve_auto_parent", None)
+                if auto_parent_fn is not None:
+                    try:
+                        lookup_base = auto_parent_fn(owner_id, project_id, target_commit)
+                    except Exception:
+                        lookup_base = None
             cached = (
-                latest_fn(owner_id, project_id, target_commit, base_commit)
+                latest_fn(owner_id, project_id, target_commit, lookup_base)
                 if latest_fn is not None
                 else None
             )
+            if cached is None and base_commit is None and lookup_base is not None and latest_fn:
+                cached = latest_fn(owner_id, project_id, target_commit, None)
             if cached and isinstance(cached[0], dict):
                 dumped = cached[0]
                 changed = [c["path"] for c in dumped.get("changes", []) if isinstance(c, dict)]
@@ -688,6 +799,13 @@ class CollaborationService:
         changed, direct, indirect, high, medium, author_ids = self._impact_paths_for_commit(
             access.owner_id, access.project_id, target_commit, base_commit
         )
+        cross_scopes = self._resolve_cross_service_scopes(
+            access.owner_id,
+            access.project_id,
+            target_commit,
+            base_commit,
+            changed_count=len(changed) or 1,
+        )
         acks_loader = getattr(self.store, "list_impact_acks_for_commits", None)
         acks_by_user = (
             acks_loader(access.owner_id, access.project_id, [target_commit]).get(target_commit, {})
@@ -701,6 +819,7 @@ class CollaborationService:
             indirect_paths=indirect,
             high_impact_paths=high or None,
             medium_impact_paths=medium or None,
+            cross_service_scopes=cross_scopes or None,
             author_user_ids=author_ids,
             acks_by_user=acks_by_user,
         )
@@ -733,6 +852,9 @@ class CollaborationService:
         changed, direct, indirect, high, medium, _authors = self._impact_paths_for_commit(
             access.owner_id, access.project_id, target_commit
         )
+        cross_scopes = self._resolve_cross_service_scopes(
+            access.owner_id, access.project_id, target_commit, changed_count=len(changed) or 1
+        )
         _touches, matched_wps, _files, _reason, _strength = match_watch_paths_detailed(
             changed,
             direct,
@@ -740,6 +862,7 @@ class CollaborationService:
             my_watch_paths,
             high_impact_paths=high or None,
             medium_impact_paths=medium or None,
+            cross_service_scopes=cross_scopes or None,
         )
         saved = self.store.upsert_impact_ack(
             access.owner_id,
