@@ -719,13 +719,13 @@
 }
 
 .system-fullscreen.is-stage {
-  --stage-bg: #edf1f7;
-  --stage-pill-bg: rgb(248 250 252 / 94%);
+  --stage-bg: #dde4ee;
+  --stage-pill-bg: rgb(232 238 246 / 94%);
   --stage-pill-border: rgb(15 23 42 / 14%);
   --stage-pill-shadow: 0 8px 24px -4px rgb(15 23 42 / 14%), 0 2px 6px rgb(15 23 42 / 6%);
   --stage-text: #0f172a;
   --stage-muted: #475569;
-  --stage-hover: #f1f5f9;
+  --stage-hover: #d5dfec;
   --stage-active-bg: #0f172a;
   --stage-active-text: #ffffff;
   width: 100vw;
